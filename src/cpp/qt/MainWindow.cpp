@@ -194,6 +194,8 @@ MainWindow::MainWindow(std::shared_ptr<fdp::Client> client, const QString &remot
     tb->addSeparator();
     token_ = new TokenStatusWidget(client_);
     connect(token_, &TokenStatusWidget::logLine, this, &MainWindow::log);
+    connect(remote_, &RemoteBrowser::pathChanged, token_, &TokenStatusWidget::followPath);
+    token_->followPath(remote_->currentPath());
     tb->addWidget(token_);
 
     QMenu *file = menuBar()->addMenu(tr("&File"));

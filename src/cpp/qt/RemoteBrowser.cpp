@@ -170,6 +170,7 @@ void RemoteBrowser::navigate(const QString &pathIn) {
     }
     model_->rootPath = path;
     path_->setText(path);
+    emit pathChanged(path);
     model_->removeRows(0, model_->rowCount());
     loadChildren(model_->invisibleRootItem(), path);
 }

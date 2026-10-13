@@ -53,6 +53,15 @@ void TokenStatusWidget::reloadRoles() {
     refresh();
 }
 
+void TokenStatusWidget::followPath(const QString &path) {
+    try {
+        std::string role = client_->tokens().role_for(client_->location(path.toStdString()).path, fdp::Access::Read);
+        int i = role.empty() ? -1 : roles_->findText(QString::fromStdString(role));
+        if (i >= 0) roles_->setCurrentIndex(i);
+    } catch (const std::exception &) {
+    }
+}
+
 void TokenStatusWidget::refresh() {
     QString role = roles_->currentText();
     if (role.isEmpty()) return;

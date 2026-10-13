@@ -55,6 +55,7 @@ signals:
     void uploadRequested(const QStringList &localPaths, const QString &remoteDir);
     void declareRequested(const QStringList &remotePaths);
     void statusMessage(const QString &text);
+    void pathChanged(const QString &path);
     void logLine(const QString &line);
 
 private:

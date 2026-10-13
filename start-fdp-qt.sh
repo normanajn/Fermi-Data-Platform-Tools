@@ -19,6 +19,8 @@ fi
 export PATH="$PWD/venv/bin:$PATH"
 mkdir -p "${TMPDIR:-/tmp}"
 PIDFILE="${TMPDIR:-/tmp}/fdp-qt.$(id -u).pid"
-"$EXE" "$@" &
+LOG="${TMPDIR:-/tmp}/fdp-qt.$(id -u).log"
+# Detach from the terminal: GUI output goes to a log file.
+nohup "$EXE" "$@" >"$LOG" 2>&1 </dev/null &
 echo $! > "$PIDFILE"
-echo "fdp-qt started (pid $(cat "$PIDFILE")); stop with ./stop-fdp-qt.sh"
+echo "fdp-qt started (pid $(cat "$PIDFILE"), log $LOG); stop with ./stop-fdp-qt.sh"

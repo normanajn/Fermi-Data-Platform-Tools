@@ -10,6 +10,7 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -71,7 +72,9 @@ QVariant TransferModel::data(const QModelIndex &index, int role) const {
     }
     if (role == Qt::ForegroundRole && index.column() == Status) {
         if (r.state == State::Failed) return QColor(Qt::red);
-        if (r.state == State::Done && !r.message.isEmpty() && r.message.contains("skipped")) return QColor(200, 120, 0);
+        // Highlight transfers that skipped something ("2 skipped"), not "0 skipped".
+        static const QRegularExpression skipped(QStringLiteral("\\b[1-9][0-9]* skipped"));
+        if (r.state == State::Done && skipped.match(r.message).hasMatch()) return QColor(200, 120, 0);
     }
     if (role != Qt::DisplayRole) return {};
     switch (index.column()) {
