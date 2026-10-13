@@ -87,7 +87,10 @@ add_library(fdp ${_fdp_lib_type}
     src/cpp/core/process.cpp
     src/cpp/core/token.cpp
     src/cpp/core/util.cpp
+    src/cpp/meta/amsc_metadata.cpp
+    src/cpp/meta/metacat.cpp
     src/cpp/storage/location.cpp
+    src/cpp/storage/tpc.cpp
     src/cpp/storage/webdav.cpp
     src/cpp/storage/xrootd.cpp
 )
@@ -129,10 +132,10 @@ else()
 endif()
 
 # ---------------------------------------------------------------- CLI tools
-set(FDP_CLI_TOOLS fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-token fdp-diag)
+set(FDP_CLI_TOOLS fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-token fdp-diag)
 if(FDP_BUILD_CLI)
     add_library(fdp_cli_common STATIC src/cpp/cli/common_cli.cpp)
-    target_link_libraries(fdp_cli_common PUBLIC FDP::fdp Boost::program_options)
+    target_link_libraries(fdp_cli_common PUBLIC FDP::fdp Boost::program_options Boost::json)
     foreach(_tool ${FDP_CLI_TOOLS})
         add_executable(${_tool} src/cpp/cli/${_tool}.cpp)
         target_link_libraries(${_tool} PRIVATE fdp_cli_common)

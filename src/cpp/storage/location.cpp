@@ -214,6 +214,12 @@ std::string TransferResult::to_json() const {
     return json::serialize(o);
 }
 
+void StorageBackend::read(const Location &src, const std::function<bool(const char *, size_t)> &,
+                          const TransferOptions &, const Progress &) {
+    throw Error(ErrorCode::Unsupported, std::string("streaming reads are not supported over ") +
+                                            protocol_name(protocol()) + " (" + src.path + ")");
+}
+
 bool StorageBackend::exists(const Location &loc) {
     try {
         stat(loc);

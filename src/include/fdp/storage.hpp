@@ -124,6 +124,11 @@ public:
                                  const TransferOptions &opts, const Progress &base) = 0;
     virtual std::string upload(const std::string &local_path, const Location &dst,
                                const TransferOptions &opts, const Progress &base) = 0;
+
+    // Stream a file's content to sink (return false from sink to stop).
+    // Default: Error(Unsupported).
+    virtual void read(const Location &src, const std::function<bool(const char *, size_t)> &sink,
+                      const TransferOptions &opts, const Progress &base);
 };
 
 FDP_API std::unique_ptr<StorageBackend> make_backend(Protocol protocol, const Config &config,

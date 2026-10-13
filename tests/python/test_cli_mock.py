@@ -206,3 +206,20 @@ def test_usage_errors(run):
     assert run("fdp-get", "/only/one").returncode == 2
     assert run("fdp-ls", "--bogus").returncode == 2
     assert run("fdp-put", "--replace", "--skip-existing", "a", "b").returncode == 2
+
+
+def test_tpc_pull(run, mock):
+    src = mock.url + "/amsc/dune/private.dat"
+    original = (mock.root / "amsc" / "dune" / "private.dat").read_bytes()
+    # Both ends on the (mock) FDP door: both tokens come from the role map.
+    r = run("fdp-tpc", "-v", src, "/amsc/dune/copy.dat")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "copy.dat").read_bytes() == original
+    r = run("fdp-tpc", src, "/amsc/dune/copy.dat")
+    assert r.returncode != 0 and "destination exists" in r.stderr
+    from conftest import make_jwt
+    tok = mock.root.parent / "other.tok"
+    tok.write_text(make_jwt())
+    r = run("fdp-tpc", "--other-token-file", tok, src, "/amsc/dune/copy2.dat")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "copy2.dat").read_bytes() == original

@@ -6,6 +6,7 @@
 #include <fdp/storage.hpp>
 #include <fdp/token.hpp>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -42,6 +43,10 @@ public:
     // (created if missing).
     TransferResult get(const std::vector<std::string> &remotes, const std::string &local_dest,
                        const TransferOptions &opts);
+    // Stream a remote file through sink without storing it.
+    void read(const std::string &remote, const std::function<bool(const char *, size_t)> &sink,
+              const TransferOptions &opts = {});
+
     // Upload local files to remote_dest (a directory if several sources or
     // a trailing '/' or an existing remote directory).
     TransferResult put(const std::vector<std::string> &locals, const std::string &remote_dest,

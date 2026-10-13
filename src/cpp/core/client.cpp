@@ -76,6 +76,15 @@ std::vector<Entry> Client::list(const std::string &remote, bool recursive) {
     return out;
 }
 
+void Client::read(const std::string &remote, const std::function<bool(const char *, size_t)> &sink,
+                  const TransferOptions &opts) {
+    Location loc = location(remote);
+    Progress base;
+    base.source = loc.path;
+    base.file_index = base.file_count = 1;
+    backend(loc.protocol).read(loc, sink, opts, base);
+}
+
 void Client::mkdir(const std::string &remote, bool parents) {
     Location loc = location(remote);
     auto &be = backend(loc.protocol);

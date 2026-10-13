@@ -18,8 +18,11 @@ Run standalone:  python mock_dcache.py --port 8080 --root /tmp/mockroot
 """
 
 import argparse
+import base64
 import email.utils
+import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -43,9 +46,28 @@ def adler32_file(path):
     return "%08x" % (value & 0xFFFFFFFF)
 
 
+def make_session_token(user, lifetime=3600):
+    def b64(d):
+        return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    return b64({"alg": "HS256"}) + "." + b64({"sub": user, "exp": int(time.time()) + lifetime,
+                                               "iat": int(time.time()), "n": uuid.uuid4().hex}) + ".sig"
+
+
+class MetaCatState:
+    """In-memory MetaCat: namespaces, datasets and files."""
+
+    def __init__(self):
+        self.namespaces = {}     # name -> dict
+        self.datasets = {}       # "ns:name" -> dict
+        self.files = {}          # "ns:name" -> dict
+        self.members = {}        # "ns:ds" -> [file did]
+        self.sessions = set()
+
+
 class State:
     def __init__(self, root):
         self.root = root
+        self.metacat = MetaCatState()
         self.requests = []          # (method, path, has_auth)
         self.lock = threading.Lock()
         self.fail_next_put = 0      # inject transient 503s
@@ -173,8 +195,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, query = self._path()
-        if path == "/data/version":
-            return self._send(200, "4.1.4")
+        if path.startswith("/mc/") or path.startswith("/mcauth/"):
+            return self._metacat("GET", path, query, b"")
         if not self._authorized(path, False):
             return self._deny()
         fs_path = self._fs(path)
@@ -230,6 +252,132 @@ class Handler(BaseHTTPRequestHandler):
         with open(fs_path, "wb") as f:
             f.write(data)
         self._send(201, "")
+
+    def do_POST(self):
+        path, query = self._path()
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n) if n else b""
+        if path.startswith("/mc/"):
+            return self._metacat("POST", path, query, body)
+        self._send(404, "Not Found")
+
+    # ------------------------------------------------------------ MetaCat
+    def _json(self, code, obj, seq=False):
+        if seq:
+            body = "".join("\x1e" + json.dumps(o) + "\n" for o in obj)
+            return self._send(code, body, ctype="application/json-seq")
+        return self._send(code, json.dumps(obj), ctype="application/json")
+
+    def _metacat(self, method, path, query, body):
+        mc = self.state.metacat
+        q = {k: v[0] for k, v in query.items()}
+        if path == "/mcauth/auth":
+            auth = self.headers.get("Authorization", "")
+            if not auth.lower().startswith("bearer ") or q.get("method") != "token":
+                return self._send(401, "no token")
+            tok = make_session_token(q.get("username", "nobody"))
+            mc.sessions.add(tok)
+            return self._send(200, "", {"X-Authentication-Token": tok})
+        op = path[len("/mc/"):]
+        authed = self.headers.get("X-Authentication-Token") in mc.sessions
+        if op == "data/version":
+            return self._send(200, "4.1.4")
+        if op == "data/namespaces":
+            return self._json(200, list(mc.namespaces.values()))
+        if op == "data/namespace":
+            ns = mc.namespaces.get(q.get("name"))
+            return self._json(200, ns) if ns else self._send(404, "Namespace not found")
+        if op == "data/datasets":
+            return self._json(200, list(mc.datasets.values()))
+        if op == "data/dataset":
+            ds = mc.datasets.get(q.get("dataset"))
+            return self._json(200, ds) if ds else self._send(404, "Dataset not found")
+        if op == "data/dataset_files":
+            dids = mc.members.get(q.get("dataset"))
+            if dids is None:
+                return self._send(404, "Dataset not found")
+            return self._json(200, [mc.files[d] for d in dids], seq=True)
+        if op == "data/file":
+            did = "%s:%s" % (q.get("namespace"), q.get("name"))
+            f = mc.files.get(did)
+            return self._json(200, f) if f else self._send(404, "File not found")
+        if op == "data/query":
+            mql = body.decode()
+            out = list(mc.files.values())
+            m = re.match(r"files from (\S+)", mql)
+            if m:
+                out = [mc.files[d] for d in mc.members.get(m.group(1), [])]
+            m = re.match(r"files where (name|fn\.path) = '(.*)'", mql)
+            if m:
+                key, val = m.groups()
+                out = [f for f in out if (f["name"] if key == "name" else f["metadata"].get("fn.path")) == val]
+            if q.get("with_meta") != "yes":
+                out = [{k: v for k, v in f.items() if k != "metadata"} for f in out]
+            return self._json(200, out, seq=True)
+        # ---- writes
+        if not authed:
+            return self._send(401, "Authentication required")
+        if op == "data/create_namespace":
+            name = q["name"]
+            if name in mc.namespaces:
+                return self._send(409, "Namespace already exists")
+            mc.namespaces[name] = {"name": name, "owner_role": q.get("owner_role"), "owner_user": "tester",
+                                   "description": q.get("description")}
+            return self._json(200, mc.namespaces[name])
+        if op == "data/create_dataset":
+            p = json.loads(body)
+            did = "%s:%s" % (p["namespace"], p["name"])
+            if p["namespace"] not in mc.namespaces:
+                return self._send(404, "Namespace not found")
+            if did in mc.datasets:
+                return self._send(409, "Dataset already exists")
+            mc.datasets[did] = dict(p, file_count=0)
+            mc.members[did] = []
+            return self._json(200, mc.datasets[did])
+        if op == "data/update_dataset":
+            ds = mc.datasets.get(q.get("dataset"))
+            if not ds:
+                return self._send(404, "Dataset not found")
+            p = json.loads(body)
+            ds["metadata"].update(p.get("metadata", {}))
+            return self._json(200, ds)
+        if op == "data/declare_files":
+            did = q.get("dataset")
+            if did not in mc.datasets:
+                return self._send(404, "Dataset not found")
+            files = json.loads(body)
+            for f in files:
+                for k in f.get("metadata", {}):
+                    if "." not in k:
+                        return self._send(488, "Invalid metadata key " + k)
+                fd = "%s:%s" % (f["namespace"], f["name"])
+                if fd in mc.files:
+                    return self._send(409, "Files already exist\n" + fd)
+            out = []
+            if q.get("dry_run") != "yes":
+                for f in files:
+                    fd = "%s:%s" % (f["namespace"], f["name"])
+                    rec = dict(f, fid=uuid.uuid4().hex[:16])
+                    mc.files[fd] = rec
+                    mc.members[did].append(fd)
+                    out.append({"namespace": f["namespace"], "name": f["name"], "fid": rec["fid"]})
+                mc.datasets[did]["file_count"] = len(mc.members[did])
+            return self._json(200, out)
+        if op == "data/update_file_meta":
+            p = json.loads(body)
+            out = []
+            for spec in p["files"]:
+                fd = "%s:%s" % (spec.get("namespace"), spec.get("name"))
+                f = mc.files.get(fd)
+                if not f:
+                    return self._send(404, "File not found " + fd)
+                if p.get("mode") == "replace":
+                    f["metadata"] = dict(p["metadata"])
+                else:
+                    f["metadata"].update(p["metadata"])
+                out.append({"namespace": f["namespace"], "name": f["name"], "fid": f["fid"]})
+            return self._json(200, out)
+        return self._send(404, "unknown MetaCat call " + op)
 
     def do_DELETE(self):
         path, _ = self._path()

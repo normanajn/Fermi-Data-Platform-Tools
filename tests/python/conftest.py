@@ -79,7 +79,8 @@ def mock(tmp_path):
 def env(mock, tmp_path):
     """Environment for running the CLIs against the mock server, isolated from user config."""
     cfg = tmp_path / "fdp.yaml"
-    cfg.write_text("endpoints:\n  webdav: %s\n  metacat: %s\n" % (mock.url, mock.url))
+    cfg.write_text("endpoints:\n  webdav: %s\n  xrootd: root://mock.invalid\n  metacat: %s/mc\n  metacat_auth: %s/mcauth\n"
+                   % (mock.url, mock.url, mock.url))
     e = {k: v for k, v in os.environ.items() if not k.startswith("FDP_") and not k.startswith("BEARER_TOKEN")}
     e.update({
         "FDP_CONFIG": str(cfg),
@@ -87,6 +88,7 @@ def env(mock, tmp_path):
         "FDP_TOKEN_HTGETTOKEN": "/nonexistent/htgettoken",
         "FDP_TOKEN_DIR": str(tmp_path / "tokens"),
         "FDP_TRANSFER_RETRIES": "1",
+        "FDP_METACAT_TOKEN_FILE": str(tmp_path / "metacat_token"),
     })
     return e
 

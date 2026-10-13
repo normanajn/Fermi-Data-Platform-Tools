@@ -262,6 +262,15 @@ public:
         return "adler32:" + local_sum;
     }
 
+    void read(const Location &src, const std::function<bool(const char *, size_t)> &sink,
+              const TransferOptions &opts, const Progress &base) override {
+        auto req = request("GET", src, Access::Read);
+        req.sink = sink;
+        req.progress = progress_fn(opts, base, 0);
+        auto r = http::perform(req);
+        if (r.status != 200 || !r.error.empty()) http::raise(r, "GET " + src.path);
+    }
+
 private:
     http::Request request(const std::string &method, const Location &loc, Access access) {
         auto req = http::make_request(config_, method, loc.url());
