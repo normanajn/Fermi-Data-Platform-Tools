@@ -20,7 +20,7 @@ bj::value parse(const std::string &text, const std::string &what) {
 std::string get_string(const bj::object &o, const char *key, const std::string &dflt) {
     auto it = o.find(key);
     if (it == o.end() || it->value().is_null()) return dflt;
-    if (it->value().is_string()) return std::string(it->value().as_string());
+    if (it->value().is_string()) return std::string(it->value().as_string().data(), it->value().as_string().size());
     return bj::serialize(it->value());
 }
 
@@ -33,7 +33,7 @@ std::int64_t get_int(const bj::object &o, const char *key, std::int64_t dflt) {
     if (v.is_double()) return static_cast<std::int64_t>(v.as_double());
     if (v.is_string()) {
         try {
-            return std::stoll(std::string(v.as_string()));
+            return std::stoll(std::string(v.as_string().data(), v.as_string().size()));
         } catch (...) {
             return dflt;
         }
@@ -52,10 +52,10 @@ std::vector<std::string> get_string_list(const bj::object &o, const char *key) {
     auto it = o.find(key);
     if (it == o.end()) return out;
     if (it->value().is_string()) {
-        out.emplace_back(it->value().as_string());
+        out.emplace_back(it->value().as_string().data(), it->value().as_string().size());
     } else if (it->value().is_array()) {
         for (const auto &e : it->value().as_array())
-            if (e.is_string()) out.emplace_back(e.as_string());
+            if (e.is_string()) out.emplace_back(e.as_string().data(), e.as_string().size());
     }
     return out;
 }

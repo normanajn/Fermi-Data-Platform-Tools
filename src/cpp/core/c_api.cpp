@@ -82,7 +82,7 @@ std::int64_t get_i(const value &v, const char *k, std::int64_t d = 0) { return f
 std::string get_json(const value &v, const char *k, const std::string &d) {
     auto it = as_obj(v).find(k);
     if (it == as_obj(v).end() || it->value().is_null()) return d;
-    if (it->value().is_string()) return std::string(it->value().as_string());   // already-serialised JSON
+    if (it->value().is_string()) return std::string(it->value().as_string().data(), it->value().as_string().size());   // already-serialised JSON
     return fdp::json::serialize(it->value());
 }
 
@@ -417,7 +417,7 @@ int fdp_globus(fdp_client *c, const char *op_c, const char *args_json, char **js
             auto it = as_obj(a).find("collections");
             if (it != as_obj(a).end() && it->value().is_array())
                 for (const auto &x : it->value().as_array())
-                    if (x.is_string()) cols.emplace_back(x.as_string());
+                    if (x.is_string()) cols.emplace_back(x.as_string().data(), x.as_string().size());
             auto r = auth.start_login(cols, get_s(a, "domain"));
             o["url"] = r.url;
             o["verifier"] = r.verifier;

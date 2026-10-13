@@ -89,7 +89,7 @@ void print_json(const std::string &text) {
 std::string str(const bj::object &o, const char *k) {
     auto it = o.find(k);
     if (it == o.end() || it->value().is_null()) return "";
-    return it->value().is_string() ? std::string(it->value().as_string()) : bj::serialize(it->value());
+    return it->value().is_string() ? std::string(it->value().as_string().data(), it->value().as_string().size()) : bj::serialize(it->value());
 }
 
 int report_problems(const std::vector<amsc::Problem> &problems) {

@@ -228,7 +228,7 @@ std::vector<Problem> validate(const std::string &namespace_name, const std::stri
                        false});
     auto check_meta = [&](const std::string &item, const json::bj::object &m, const char *type) {
         for (const auto &kv : m) {
-            std::string k(kv.key());
+            std::string k(kv.key().data(), kv.key().size());
             if (k.find('.') == std::string::npos)
                 out.push_back({item, "metadata key '" + k + "' must have the form category.name"});
         }

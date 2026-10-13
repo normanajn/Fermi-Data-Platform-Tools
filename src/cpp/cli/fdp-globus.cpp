@@ -35,7 +35,7 @@ std::string field(const std::string &json, const char *key) {
     if (!o) return "";
     auto it = o->find(key);
     if (it == o->end() || it->value().is_null()) return "";
-    return it->value().is_string() ? std::string(it->value().as_string()) : bj::serialize(it->value());
+    return it->value().is_string() ? std::string(it->value().as_string().data(), it->value().as_string().size()) : bj::serialize(it->value());
 }
 
 }  // namespace
