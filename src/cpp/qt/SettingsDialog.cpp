@@ -1,0 +1,106 @@
+// SettingsDialog.cpp - edit the main configuration keys and the roles map.
+#include "SettingsDialog.hpp"
+
+#include <fdp/config.hpp>
+#include <fdp/error.hpp>
+
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+namespace {
+const char *kKeys[] = {
+    "endpoints.webdav", "endpoints.xrootd", "endpoints.metacat", "endpoints.metacat_auth", "endpoints.amsc_data_api",
+    "storage.base_path", "storage.public_path", "storage.default_protocol", "token.vault", "token.issuer",
+    "token.htgettoken", "token.min_lifetime", "metacat.username", "transfer.parallel", "transfer.retries",
+    "transfer.timeout", "transfer.verify_checksum", "transfer.ca_path", "transfer.ca_file",
+};
+}
+
+SettingsDialog::SettingsDialog(const fdp::Config &config, QWidget *parent) : QDialog(parent), base_(config) {
+    setWindowTitle(tr("Settings"));
+    resize(700, 560);
+    auto *layout = new QVBoxLayout(this);
+    auto *tabs = new QTabWidget;
+    auto *general = new QWidget;
+    auto *form = new QFormLayout(general);
+    for (const char *k : kKeys) {
+        auto *e = new QLineEdit(QString::fromStdString(config.get(k)));
+        fields_[k] = e;
+        form->addRow(QString(k) + ":", e);
+    }
+    tabs->addTab(general, tr("General"));
+
+    auto *rolesPage = new QWidget;
+    auto *rl = new QVBoxLayout(rolesPage);
+    rl->addWidget(new QLabel(tr("Paths /amsc/<project>/... use the project's read role for reads and write role for "
+                                "writes.  Unlisted projects use <project>read / <project>write.")));
+    roles_ = new QTableWidget(0, 3);
+    roles_->setHorizontalHeaderLabels({tr("Project"), tr("Read role"), tr("Write role")});
+    roles_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    for (const auto &[project, rs] : config.roles) {
+        int r = roles_->rowCount();
+        roles_->insertRow(r);
+        roles_->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(project)));
+        roles_->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(rs.read)));
+        roles_->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(rs.write)));
+    }
+    rl->addWidget(roles_, 1);
+    auto *rb = new QHBoxLayout;
+    auto *add = new QPushButton(tr("Add"));
+    auto *del = new QPushButton(tr("Remove"));
+    rb->addWidget(add);
+    rb->addWidget(del);
+    rb->addStretch();
+    rl->addLayout(rb);
+    connect(add, &QPushButton::clicked, this, [this] { roles_->insertRow(roles_->rowCount()); });
+    connect(del, &QPushButton::clicked, this, [this] {
+        if (roles_->currentRow() >= 0) roles_->removeRow(roles_->currentRow());
+    });
+    tabs->addTab(rolesPage, tr("Roles"));
+    layout->addWidget(tabs, 1);
+
+    auto *pl = new QHBoxLayout;
+    std::string where = config.sources.empty() ? fdp::user_config_dir() + "/fdp.yaml" : config.sources.front();
+    for (const auto &s : config.sources)
+        if (s.size() > 5 && s.compare(s.size() - 5, 5, ".yaml") == 0) where = s;
+    path_ = new QLineEdit(QString::fromStdString(where));
+    pl->addWidget(new QLabel(tr("Save to:")));
+    pl->addWidget(path_, 1);
+    layout->addLayout(pl);
+    layout->addWidget(new QLabel(tr("Environment variables (FDP_*) and .env still override the saved file.")));
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        try {
+            result();
+            accept();
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, windowTitle(), QString::fromStdString(e.what()));
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(buttons);
+}
+
+fdp::Config SettingsDialog::result() const {
+    fdp::Config c = base_;
+    for (auto it = fields_.begin(); it != fields_.end(); ++it) c.set(it.key().toStdString(), it.value()->text().trimmed().toStdString());
+    c.roles.clear();
+    for (int r = 0; r < roles_->rowCount(); ++r) {
+        auto text = [&](int col) { return roles_->item(r, col) ? roles_->item(r, col)->text().trimmed() : QString(); };
+        if (text(0).isEmpty()) continue;
+        c.roles[text(0).toStdString()] = {text(1).toStdString(), text(2).toStdString()};
+    }
+    return c;
+}
+
+QString SettingsDialog::savePath() const { return path_->text().trimmed(); }

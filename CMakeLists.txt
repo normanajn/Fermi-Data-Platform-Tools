@@ -28,6 +28,9 @@ option(FDP_WITH_XROOTD "XRootD backend (XrdCl); skipped with a warning if not fo
 option(FDP_WITH_OPENMP "Parallel transfers with OpenMP (serial without it)" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+if(FDP_BUILD_TESTS)
+    enable_testing()
+endif()
 
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)
@@ -175,7 +178,6 @@ endif()
 
 # ---------------------------------------------------------------- tests
 if(FDP_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(tests/cpp)
 endif()
 

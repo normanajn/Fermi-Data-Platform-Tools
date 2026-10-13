@@ -2,6 +2,7 @@
 #pragma once
 
 #include <fdp/config.hpp>
+#include <fdp/error.hpp>
 #include <fdp/export.hpp>
 #include <fdp/storage.hpp>
 #include <fdp/token.hpp>
