@@ -99,7 +99,8 @@ public:
         std::string a = tm.token_file(tm.spec("duneread"));
         std::string b = tm.token_file(tm.spec("dunewrite"));
         CPPUNIT_ASSERT(a != b);
-        CPPUNIT_ASSERT(a.find("/tmp/fdp-test-tokens/fdp_bt_u") == 0);
+        CPPUNIT_ASSERT(a.find("fdp-test-tokens") != std::string::npos);
+        CPPUNIT_ASSERT(a.find("fdp_bt_u") != std::string::npos);
         CPPUNIT_ASSERT(a.find("_amsc_duneread") != std::string::npos);
         CPPUNIT_ASSERT(!tm.cached(tm.spec("nosuchrole")).has_value());
     }

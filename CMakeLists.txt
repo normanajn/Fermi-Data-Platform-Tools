@@ -33,6 +33,10 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(FDP_BUILD_TESTS)
     enable_testing()
 endif()
+if(WIN32)
+    # Executables (CLIs, tests) next to fdp.dll so they find it at run time.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+endif()
 
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)

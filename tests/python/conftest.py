@@ -26,8 +26,13 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "live: talks to the real Fermi Data Platform (needs --live)")
     # The Python bindings under test are the ones built next to the CLIs.
     d = _find_bindir(config.getoption("--bindir"))
-    if d and os.path.isdir(os.path.join(d, "python", "fdptools")):
-        os.environ.setdefault("FDP_PYTHONPATH", os.path.join(d, "python"))
+    if d:
+        os.environ.setdefault("FDP_DLL_DIR", d)    # Windows: where fdp.dll lives
+        # Visual Studio builds put binaries in <build>/<config>; the package is in <build>/python.
+        for py in (os.path.join(d, "python"), os.path.join(os.path.dirname(d), "python")):
+            if os.path.isdir(os.path.join(py, "fdptools")):
+                os.environ.setdefault("FDP_PYTHONPATH", py)
+                break
 
 
 def pytest_collection_modifyitems(config, items):
@@ -41,7 +46,8 @@ def pytest_collection_modifyitems(config, items):
 
 def _find_bindir(opt):
     candidates = [opt] if opt else []
-    candidates += [os.path.join(ROOT, d) for d in ("build", "build-dbg", "build-release")]
+    for d in ("build", "build-dbg", "build-release"):
+        candidates += [os.path.join(ROOT, d)] + [os.path.join(ROOT, d, c) for c in ("RelWithDebInfo", "Release", "Debug")]
     for c in candidates:
         if c and os.path.exists(os.path.join(c, "fdp-ls" + (".exe" if os.name == "nt" else ""))):
             return os.path.abspath(c)

@@ -19,7 +19,7 @@ int main(void) {
     CHECK(strlen(fdp_version()) > 0);
     CHECK(strcmp(fdp_error_name(FDP_E_AUTH), "auth") == 0);
 
-    fdp_client *c = fdp_client_new("", "/dev/null", &err);
+    fdp_client *c = fdp_client_new("", NULL, &err);
     CHECK(c != NULL);
     if (!c) {
         fprintf(stderr, "%s\n", err ? err : "?");

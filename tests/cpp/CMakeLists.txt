@@ -1,29 +1,9 @@
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
-    pkg_check_modules(CPPUNIT QUIET IMPORTED_TARGET cppunit)
-endif()
-if(NOT CPPUNIT_FOUND)
-    message(WARNING "CppUnit not found: C++ unit tests disabled")
-    return()
-endif()
-
-add_executable(fdp-unit-tests
-    main.cpp
-    test_config.cpp
-    test_token.cpp
-    test_location.cpp
-    test_webdav_parse.cpp
-    test_checksum.cpp
-)
-target_include_directories(fdp-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cpp)
-target_link_libraries(fdp-unit-tests PRIVATE FDP::fdp PkgConfig::CPPUNIT)
-target_compile_definitions(fdp-unit-tests PRIVATE FDP_TEST_DATA="${PROJECT_SOURCE_DIR}/tests/data")
-add_test(NAME fdp-unit-tests COMMAND fdp-unit-tests)
-
+# C ABI test: plain C, no test framework needed.
 add_executable(fdp-c-api-tests test_c_api.c)
 target_link_libraries(fdp-c-api-tests PRIVATE FDP::fdp)
 add_test(NAME fdp-c-api-tests COMMAND fdp-c-api-tests)
 
+# End-to-end CLI / Python tests against the mock servers (pytest).
 if(FDP_BUILD_CLI)
     find_package(Python3 3.9 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
@@ -39,3 +19,40 @@ if(FDP_BUILD_CLI)
         endif()
     endif()
 endif()
+
+# CppUnit: pkg-config (Linux/macOS), else plain library/header lookup (vcpkg on Windows).
+set(_cppunit_target "")
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(CPPUNIT QUIET IMPORTED_TARGET cppunit)
+    if(CPPUNIT_FOUND)
+        set(_cppunit_target PkgConfig::CPPUNIT)
+    endif()
+endif()
+if(NOT _cppunit_target)
+    find_path(CPPUNIT_INCLUDE_DIR cppunit/TestCase.h)
+    find_library(CPPUNIT_LIBRARY NAMES cppunit cppunit_dll)
+    if(CPPUNIT_INCLUDE_DIR AND CPPUNIT_LIBRARY)
+        add_library(fdp_cppunit INTERFACE)
+        target_include_directories(fdp_cppunit INTERFACE ${CPPUNIT_INCLUDE_DIR})
+        target_link_libraries(fdp_cppunit INTERFACE ${CPPUNIT_LIBRARY})
+        set(_cppunit_target fdp_cppunit)
+    endif()
+endif()
+if(NOT _cppunit_target)
+    message(WARNING "CppUnit not found: C++ unit tests disabled")
+    return()
+endif()
+
+add_executable(fdp-unit-tests
+    main.cpp
+    test_config.cpp
+    test_token.cpp
+    test_location.cpp
+    test_webdav_parse.cpp
+    test_checksum.cpp
+)
+target_include_directories(fdp-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cpp)
+target_link_libraries(fdp-unit-tests PRIVATE FDP::fdp ${_cppunit_target})
+target_compile_definitions(fdp-unit-tests PRIVATE FDP_TEST_DATA="${PROJECT_SOURCE_DIR}/tests/data")
+add_test(NAME fdp-unit-tests COMMAND fdp-unit-tests)

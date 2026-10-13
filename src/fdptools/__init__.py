@@ -12,6 +12,15 @@ Errors raise FDPError(message, code, code_name, http_status).
 """
 
 import json as _json
+import os as _os
+
+if _os.name == "nt":
+    # Python >= 3.8 does not search PATH for extension DLLs: register the
+    # package directory (wheel: fdp.dll is installed next to _native) and
+    # $FDP_DLL_DIR (build tree: <build>/<config>).
+    for _d in (_os.path.dirname(__file__), _os.environ.get("FDP_DLL_DIR", "")):
+        if _d and _os.path.isdir(_d):
+            _os.add_dll_directory(_d)
 
 from . import _native
 from ._native import (  # noqa: F401
