@@ -1,0 +1,15 @@
+build/
+build-*/
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+core/*
+!core/.gitkeep
+.env
+.DS_Store
+*.xcodeproj/xcuserdata/
+DerivedData/
+.pytest_cache/

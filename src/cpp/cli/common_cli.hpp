@@ -1,0 +1,74 @@
+// common_cli.hpp - shared option handling, output and error reporting for fdp-* tools.
+#pragma once
+
+#include <fdp/fdp.hpp>
+
+#include <boost/program_options.hpp>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace fdp::cli {
+
+namespace po = boost::program_options;
+
+struct Common {
+    std::string config_file;
+    std::string env_file;
+    std::vector<std::string> sets;     // --set key=value
+    std::string role;
+    std::string issuer;
+    std::string token_file;
+    std::string protocol;
+    std::string server;
+    std::string ca_path;
+    int parallel = 0;
+    bool verbose = false;
+    bool quiet = false;
+    bool json = false;
+    bool no_verify = false;
+    bool no_browser = false;
+};
+
+// Options shared by every tool.  transfer=true adds --parallel / --no-verify.
+po::options_description common_options(Common &c, bool transfer);
+
+// Build the effective configuration: file < .env < environment < command line.
+Config make_config(const Common &c);
+
+// Client with the login mode derived from the options.
+std::unique_ptr<Client> make_client(const Common &c);
+
+// Run main_fn, mapping exceptions to messages and exit statuses
+// (fdp::ErrorCode values; 2 for usage errors).
+int run(const char *prog, const std::function<int()> &main_fn);
+
+// Parse argv with the given visible options and positionals.  Prints
+// help/version and returns false when the program should exit 0.
+bool parse(int argc, char **argv, const char *prog, const char *synopsis, const char *description,
+           const po::options_description &visible, const po::positional_options_description &pos,
+           const po::options_description &hidden, po::variables_map &vm);
+
+// Thread-safe one-line progress display on stderr (only when it is a TTY
+// and not quiet).
+class ProgressPrinter {
+public:
+    explicit ProgressPrinter(bool enabled);
+    ~ProgressPrinter();
+    ProgressCallback callback();
+    void finish();
+
+private:
+    struct Impl;
+    Impl *impl_;
+};
+
+// Print a transfer result: one line per non-done item (and per done item
+// when verbose), then a summary.  Returns the exit status.
+int report(const TransferResult &r, const Common &c, const char *verb);
+
+bool stderr_is_tty();
+std::string format_entry_long(const Entry &e, bool human);
+
+}  // namespace fdp::cli

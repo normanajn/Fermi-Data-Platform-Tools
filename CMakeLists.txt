@@ -1,0 +1,202 @@
+cmake_minimum_required(VERSION 3.20)
+
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" FDP_VERSION LIMIT_COUNT 1)
+project(fermi-data-platform-tools VERSION ${FDP_VERSION} LANGUAGES C CXX)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+if(WIN32)
+    set(_fdp_xrootd_default OFF)
+else()
+    set(_fdp_xrootd_default ON)
+endif()
+
+option(FDP_SHARED "Build libfdp as a shared library (needed by the Swift app and Python wheel)" ON)
+option(FDP_BUILD_CLI "Build the fdp-* command-line tools" ON)
+option(FDP_BUILD_PYTHON "Build the fdptools Python extension (pybind11)" OFF)
+option(FDP_BUILD_TESTS "Build the CppUnit tests" ON)
+option(FDP_BUILD_QT "Build the fdp-qt Qt6 GUI" OFF)
+option(FDP_WITH_XROOTD "XRootD backend (XrdCl); skipped with a warning if not found" ${_fdp_xrootd_default})
+option(FDP_WITH_OPENMP "Parallel transfers with OpenMP (serial without it)" ON)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+# ---------------------------------------------------------------- dependencies
+find_package(CURL 7.62 REQUIRED)
+find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+find_package(Boost 1.75 CONFIG REQUIRED COMPONENTS json program_options)
+find_package(yaml-cpp CONFIG REQUIRED)
+if(TARGET yaml-cpp::yaml-cpp)
+    set(FDP_YAML_TARGET yaml-cpp::yaml-cpp)
+else()
+    set(FDP_YAML_TARGET yaml-cpp)
+endif()
+
+set(FDP_HAVE_XROOTD OFF)
+if(FDP_WITH_XROOTD)
+    find_package(XRootD CONFIG QUIET)
+    if(XRootD_FOUND AND TARGET XRootD::XrdCl)
+        set(FDP_HAVE_XROOTD ON)
+        message(STATUS "XRootD ${XRootD_VERSION}: XRootD backend enabled")
+    else()
+        message(WARNING "XRootD client not found: building without the root:// backend")
+    endif()
+endif()
+
+set(FDP_HAVE_OPENMP OFF)
+if(FDP_WITH_OPENMP)
+    if(APPLE AND NOT OpenMP_ROOT)
+        foreach(_p /opt/homebrew/opt/libomp /usr/local/opt/libomp)
+            if(EXISTS "${_p}/include/omp.h")
+                set(OpenMP_ROOT "${_p}")
+                break()
+            endif()
+        endforeach()
+    endif()
+    find_package(OpenMP COMPONENTS CXX)
+    if(OpenMP_CXX_FOUND)
+        set(FDP_HAVE_OPENMP ON)
+    else()
+        message(WARNING "OpenMP not found: transfers will run serially")
+    endif()
+endif()
+
+# ---------------------------------------------------------------- libfdp
+if(FDP_SHARED)
+    set(_fdp_lib_type SHARED)
+else()
+    set(_fdp_lib_type STATIC)
+endif()
+add_library(fdp ${_fdp_lib_type}
+    src/cpp/core/checksum.cpp
+    src/cpp/core/client.cpp
+    src/cpp/core/config.cpp
+    src/cpp/core/diag.cpp
+    src/cpp/core/error.cpp
+    src/cpp/core/format.cpp
+    src/cpp/core/http.cpp
+    src/cpp/core/json.cpp
+    src/cpp/core/process.cpp
+    src/cpp/core/token.cpp
+    src/cpp/core/util.cpp
+    src/cpp/storage/location.cpp
+    src/cpp/storage/webdav.cpp
+    src/cpp/storage/xrootd.cpp
+)
+add_library(FDP::fdp ALIAS fdp)
+target_compile_definitions(fdp PRIVATE FDP_BUILDING_LIBRARY FDP_VERSION_STRING="${PROJECT_VERSION}")
+if(NOT FDP_SHARED)
+    target_compile_definitions(fdp PUBLIC FDP_STATIC)
+endif()
+target_include_directories(fdp
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(fdp PRIVATE CURL::libcurl OpenSSL::Crypto Boost::json Boost::headers ${FDP_YAML_TARGET})
+if(FDP_HAVE_XROOTD)
+    target_compile_definitions(fdp PRIVATE FDP_HAVE_XROOTD)
+    target_link_libraries(fdp PRIVATE XRootD::XrdCl)
+endif()
+if(FDP_HAVE_OPENMP)
+    target_link_libraries(fdp PRIVATE OpenMP::OpenMP_CXX)
+endif()
+# Executables find libfdp next to them in the build tree and in ../lib once installed.
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
+elseif(UNIX)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+endif()
+set_target_properties(fdp PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+    POSITION_INDEPENDENT_CODE YES
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
+)
+if(MSVC)
+    target_compile_options(fdp PRIVATE /W3 /utf-8)
+else()
+    target_compile_options(fdp PRIVATE -Wall -Wextra)
+endif()
+
+# ---------------------------------------------------------------- CLI tools
+set(FDP_CLI_TOOLS fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-token fdp-diag)
+if(FDP_BUILD_CLI)
+    add_library(fdp_cli_common STATIC src/cpp/cli/common_cli.cpp)
+    target_link_libraries(fdp_cli_common PUBLIC FDP::fdp Boost::program_options)
+    foreach(_tool ${FDP_CLI_TOOLS})
+        add_executable(${_tool} src/cpp/cli/${_tool}.cpp)
+        target_link_libraries(${_tool} PRIVATE fdp_cli_common)
+    endforeach()
+endif()
+
+# ---------------------------------------------------------------- Python
+if(FDP_BUILD_PYTHON)
+    find_package(Python3 3.9 COMPONENTS Interpreter Development.Module REQUIRED)
+    find_package(pybind11 CONFIG REQUIRED)
+    pybind11_add_module(_native MODULE python/bindings.cpp)
+    target_link_libraries(_native PRIVATE FDP::fdp)
+    if(SKBUILD)
+        # Wheel: ship libfdp next to the extension.
+        set_target_properties(_native PROPERTIES INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path,$ORIGIN>")
+        install(TARGETS _native fdp LIBRARY DESTINATION fdptools RUNTIME DESTINATION fdptools)
+    endif()
+endif()
+
+# ---------------------------------------------------------------- Qt GUI
+if(FDP_BUILD_QT)
+    add_subdirectory(src/cpp/qt)
+endif()
+
+# ---------------------------------------------------------------- tests
+if(FDP_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests/cpp)
+endif()
+
+# ---------------------------------------------------------------- install
+if(NOT SKBUILD)
+    install(TARGETS fdp EXPORT fdpTargets
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+    install(DIRECTORY src/include/fdp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    if(FDP_BUILD_CLI)
+        install(TARGETS ${FDP_CLI_TOOLS} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
+    file(GLOB _man1 "${CMAKE_CURRENT_SOURCE_DIR}/man/man1/*.1")
+    file(GLOB _man3 "${CMAKE_CURRENT_SOURCE_DIR}/man/man3/*.3")
+    install(FILES ${_man1} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+    install(FILES ${_man3} DESTINATION ${CMAKE_INSTALL_MANDIR}/man3)
+    install(FILES config/fdp.yaml DESTINATION ${CMAKE_INSTALL_DATADIR}/fdp)
+
+    write_basic_package_version_file(
+        ${CMAKE_CURRENT_BINARY_DIR}/fdp-config-version.cmake
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMinorVersion
+    )
+    configure_package_config_file(
+        cmake/fdp-config.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/fdp-config.cmake
+        INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/fdp
+    )
+    install(EXPORT fdpTargets FILE fdp-targets.cmake NAMESPACE FDP:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/fdp)
+    install(FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/fdp-config.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/fdp-config-version.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/fdp
+    )
+endif()
+
+message(STATUS "fdp ${PROJECT_VERSION}: xrootd=${FDP_HAVE_XROOTD} openmp=${FDP_HAVE_OPENMP} cli=${FDP_BUILD_CLI} python=${FDP_BUILD_PYTHON} qt=${FDP_BUILD_QT} tests=${FDP_BUILD_TESTS}")

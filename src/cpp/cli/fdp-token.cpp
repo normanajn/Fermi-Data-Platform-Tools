@@ -1,0 +1,150 @@
+// fdp-token - obtain, inspect and remove FDP bearer tokens (via htgettoken).
+#include "common_cli.hpp"
+
+#include <iomanip>
+#include <iostream>
+#include <set>
+
+using namespace fdp;
+using namespace fdp::cli;
+
+namespace {
+
+void print_info(const TokenInfo &t, const TokenSpec &spec) {
+    std::cout << "role:     " << (spec.role.empty() ? "(default)" : spec.role) << "  issuer: " << spec.issuer << "\n"
+              << "file:     " << t.source << "\n"
+              << "subject:  " << t.subject << (t.username.empty() ? "" : "  (" + t.username + ")") << "\n"
+              << "iss:      " << t.issuer << "\n"
+              << "expires:  " << (t.expires ? format_time_utc(t.expires) : "never") << "  ("
+              << human_duration(t.seconds_left()) << " left)\n";
+    std::cout << "scopes:   ";
+    for (size_t i = 0; i < t.scopes.size(); ++i) std::cout << (i ? "\n          " : "") << t.scopes[i];
+    std::cout << "\n";
+    if (!t.groups.empty()) {
+        std::cout << "groups:  ";
+        for (const auto &g : t.groups) std::cout << " " << g;
+        std::cout << "\n";
+    }
+    if (!t.audience.empty()) {
+        std::cout << "aud:     ";
+        for (const auto &a : t.audience) std::cout << " " << a;
+        std::cout << "\n";
+    }
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+    return run("fdp-token", [&]() {
+        Common c;
+        std::string command, for_path;
+        bool write = false, force = false, headless = false, raw = false;
+        auto visible = common_options(c, false);
+        visible.add_options()
+            ("for", po::value(&for_path)->value_name("PATH"), "pick the role from the roles map for PATH")
+            ("write,w", po::bool_switch(&write), "with --for: the write role instead of the read role")
+            ("force", po::bool_switch(&force), "get: fetch a new token even if the cached one is valid")
+            ("headless", po::bool_switch(&headless), "get: print the login URL instead of opening a browser")
+            ("raw", po::bool_switch(&raw), "show: print only the encoded token");
+        po::options_description hidden;
+        hidden.add_options()("command", po::value(&command));
+        po::positional_options_description pos;
+        pos.add("command", 1);
+        po::variables_map vm;
+        if (!parse(argc, argv, "fdp-token", "COMMAND [options]",
+                   "Manage FDP bearer tokens.  Tokens are obtained with htgettoken and kept in\n"
+                   "one file per (issuer, role), so read and write roles do not overwrite each\n"
+                   "other.\n\n"
+                   "Commands:\n"
+                   "  get      obtain or refresh a token (runs htgettoken; may open a browser)\n"
+                   "  show     decode and show the cached token (--raw: print it)\n"
+                   "  list     show the role map and the state of each cached token\n"
+                   "  path     print the token file path\n"
+                   "  env      print 'export BEARER_TOKEN_FILE=...' for use with curl/gfal\n"
+                   "  destroy  delete the cached token file",
+                   visible, pos, hidden, vm))
+            return 0;
+        if (command.empty()) throw po::error("no COMMAND given (get, show, list, path, env, destroy)");
+        Config cfg = make_config(c);
+        TokenManager tm(cfg);
+
+        if (command == "list") {
+            std::set<std::string> projects;
+            for (const auto &[p, rs] : cfg.roles) projects.insert(p);
+            if (c.json) std::cout << "[";
+            bool first = true;
+            if (!c.json)
+                std::cout << std::left << std::setw(12) << "PROJECT" << std::setw(8) << "ACCESS" << std::setw(14) << "ROLE"
+                          << "TOKEN\n";
+            for (const auto &p : projects) {
+                RoleSet rs = cfg.roles_for(p);
+                for (const auto &[access, role] : {std::pair<std::string, std::string>{"read", rs.read}, {"write", rs.write}}) {
+                    auto t = tm.cached(tm.spec(role));
+                    std::string state = !t ? "none" : (t->expired() ? "expired" : human_duration(t->seconds_left()) + " left");
+                    if (c.json) {
+                        std::cout << (first ? "" : ",") << "{\"project\":\"" << p << "\",\"access\":\"" << access
+                                  << "\",\"role\":\"" << role << "\",\"seconds_left\":"
+                                  << (t ? t->seconds_left() : 0) << ",\"file\":\"" << tm.token_file(tm.spec(role)) << "\"}";
+                        first = false;
+                    } else {
+                        std::cout << std::left << std::setw(12) << p << std::setw(8) << access << std::setw(14) << role
+                                  << state << "\n";
+                    }
+                }
+            }
+            if (c.json) std::cout << "]\n";
+            if (auto o = tm.override_token(); o && !c.json)
+                std::cout << "\nnote: " << o->source << " is set and is used instead of the role tokens"
+                          << " (token.honor_env=false to disable)\n";
+            return 0;
+        }
+
+        std::string role = cfg.role;
+        if (!for_path.empty()) {
+            Location loc = Location::parse(for_path, cfg);
+            role = tm.role_for(loc.path, write ? Access::Write : Access::Read);
+            if (role.empty()) {
+                std::cout << loc.path << " is public: no token needed for reading\n";
+                return 0;
+            }
+        }
+        if (role.empty() && command != "show")
+            throw po::error("specify a role with -r ROLE or a path with --for PATH");
+        TokenSpec spec{cfg.issuer, role};
+
+        if (command == "get") {
+            TokenInfo t = tm.get(spec, !c.no_browser, force, headless);
+            if (c.json) std::cout << t.to_json() << "\n";
+            else if (!c.quiet) print_info(t, spec);
+            return 0;
+        }
+        if (command == "show") {
+            std::optional<TokenInfo> t;
+            if (role.empty()) {
+                t = tm.override_token();
+                if (!t) throw Error(ErrorCode::Auth, "no role given and no $BEARER_TOKEN / $BEARER_TOKEN_FILE set");
+            } else {
+                t = tm.cached(spec);
+                if (!t) throw Error(ErrorCode::Auth, "no cached token for role " + role + " (run: fdp-token get -r " + role + ")");
+            }
+            if (raw) std::cout << t->raw << "\n";
+            else if (c.json) std::cout << t->to_json() << "\n";
+            else print_info(*t, spec);
+            return t->expired() ? static_cast<int>(ErrorCode::Auth) : 0;
+        }
+        if (command == "path") {
+            std::cout << tm.token_file(spec) << "\n";
+            return 0;
+        }
+        if (command == "env") {
+            std::cout << "export BEARER_TOKEN_FILE=" << tm.token_file(spec) << "\n";
+            return 0;
+        }
+        if (command == "destroy") {
+            bool removed = tm.destroy(spec);
+            if (!c.quiet) std::cout << (removed ? "removed " : "no token at ") << tm.token_file(spec) << "\n";
+            return 0;
+        }
+        throw po::error("unknown command '" + command + "'");
+    });
+}

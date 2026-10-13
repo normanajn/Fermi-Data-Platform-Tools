@@ -1,0 +1,208 @@
+"""End-to-end tests of the fdp-* CLIs against the mock dCache server."""
+
+import json
+import os
+import zlib
+
+import pytest
+
+
+def adler(data):
+    return "%08x" % (zlib.adler32(data) & 0xFFFFFFFF)
+
+
+def test_ls_public_without_token(run):
+    r = run("fdp-ls", "/amsc/public/dune", token=False)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ["hello.txt"]
+
+
+def test_ls_long_and_json(run):
+    r = run("fdp-ls", "-l", "/amsc/public/dune", token=False)
+    assert r.returncode == 0
+    assert r.stdout.startswith("-")
+    assert "hello.txt" in r.stdout
+    r = run("fdp-ls", "--json", "/amsc/public", token=False)
+    entries = json.loads(r.stdout)
+    assert entries[0]["name"] == "dune" and entries[0]["type"] == "dir"
+
+
+def test_private_needs_token(run, mock):
+    r = run("fdp-ls", "/amsc/dune", token=False, extra_env={"FDP_TOKEN_HONOR_ENV": "false"})
+    assert r.returncode == 4, (r.returncode, r.stderr)       # Auth: htgettoken not found
+    assert "htgettoken" in r.stderr
+    r = run("fdp-ls", "/amsc/dune")
+    assert r.returncode == 0 and "private.dat" in r.stdout
+    # The public read went out without Authorization even with a token in the environment.
+    run("fdp-ls", "/amsc/public/dune")
+    public = [x for x in mock.state.requests if x[1] == "/amsc/public/dune"]
+    assert public and not public[-1][2]
+
+
+def test_ls_recursive(run, mock):
+    (mock.root / "amsc" / "public" / "dune" / "sub").mkdir()
+    (mock.root / "amsc" / "public" / "dune" / "sub" / "a.txt").write_text("a")
+    r = run("fdp-ls", "-R", "/amsc/public/dune", token=False)
+    assert r.stdout.split() == ["hello.txt", "sub/", "sub/a.txt"]
+
+
+def test_stat(run):
+    r = run("fdp-stat", "/amsc/public/dune/hello.txt", token=False)
+    assert r.returncode == 0
+    assert "adler32:  %s" % adler(b"hello world\n") in r.stdout
+    r = run("fdp-stat", "/amsc/public/dune/nope", token=False)
+    assert r.returncode == 5
+
+
+def test_get_verifies_and_renames(run, tmp_path):
+    r = run("fdp-get", "-v", "/amsc/dune/private.dat", tmp_path / "out.dat")
+    assert r.returncode == 0, r.stderr
+    data = (tmp_path / "out.dat").read_bytes()
+    assert len(data) == 5000
+    assert "adler32:" + adler(data) in r.stdout
+    assert not (tmp_path / "out.dat.fdp-part").exists()
+
+
+def test_get_existing_local(run, tmp_path):
+    (tmp_path / "hello.txt").write_text("old")
+    r = run("fdp-get", "/amsc/public/dune/hello.txt", str(tmp_path) + "/", token=False)
+    assert r.returncode == 6
+    assert (tmp_path / "hello.txt").read_text() == "old"
+    r = run("fdp-get", "-f", "/amsc/public/dune/hello.txt", str(tmp_path) + "/", token=False)
+    assert r.returncode == 0
+    assert (tmp_path / "hello.txt").read_text() == "hello world\n"
+
+
+def test_get_resume(run, tmp_path, mock):
+    full = (mock.root / "amsc" / "dune" / "private.dat").read_bytes()
+    (tmp_path / "p.dat.fdp-part").write_bytes(full[:1234])
+    r = run("fdp-get", "--resume", "-v", "/amsc/dune/private.dat", tmp_path / "p.dat")
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "p.dat").read_bytes() == full
+
+
+def test_put_and_no_overwrite(run, tmp_path, mock):
+    src = tmp_path / "up.bin"
+    src.write_bytes(os.urandom(3 << 20))   # > 1 MiB: curl uses Expect: 100-continue across the redirect
+    r = run("fdp-put", "-v", src, "/amsc/dune/new/")
+    assert r.returncode == 0, r.stderr
+    stored = mock.root / "amsc" / "dune" / "new" / "up.bin"
+    assert stored.read_bytes() == src.read_bytes()
+    assert "adler32:" + adler(src.read_bytes()) in r.stdout
+    # dCache semantics: second upload refused unless --replace / --skip-existing
+    r = run("fdp-put", src, "/amsc/dune/new/")
+    assert r.returncode == 6 and "exists" in r.stderr
+    r = run("fdp-put", "--skip-existing", src, "/amsc/dune/new/")
+    assert r.returncode == 0 and "skipped" in r.stdout
+    src.write_bytes(b"replaced")
+    r = run("fdp-put", "--replace", src, "/amsc/dune/new/up.bin")
+    assert r.returncode == 0, r.stderr
+    assert stored.read_bytes() == b"replaced"
+
+
+def test_put_without_token_fails(run, tmp_path):
+    src = tmp_path / "x.txt"
+    src.write_text("x")
+    r = run("fdp-put", src, "/amsc/public/dune/x.txt", token=False)
+    assert r.returncode == 4
+
+
+def test_put_recursive_parallel(run, tmp_path, mock):
+    tree = tmp_path / "tree"
+    for i in range(12):
+        d = tree / ("d%d" % (i % 3))
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ("f%02d.dat" % i)).write_bytes(os.urandom(1000 + i))
+    r = run("fdp-put", "-r", "-j", "4", tree, "/amsc/dune/")
+    assert r.returncode == 0, r.stderr
+    for f in tree.rglob("*.dat"):
+        rel = f.relative_to(tmp_path)
+        assert (mock.root / "amsc" / "dune" / rel).read_bytes() == f.read_bytes()
+    # and back again
+    r = run("fdp-get", "-r", "-j", "4", "/amsc/dune/tree", tmp_path / "back")
+    assert r.returncode == 0, r.stderr
+    for f in tree.rglob("*.dat"):
+        assert (tmp_path / "back" / f.relative_to(tree)).read_bytes() == f.read_bytes()
+
+
+def test_put_retries_transient_failure(run, tmp_path, mock):
+    src = tmp_path / "r.txt"
+    src.write_text("retry me")
+    mock.state.fail_next_put = 1
+    r = run("fdp-put", src, "/amsc/dune/r.txt")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "r.txt").read_text() == "retry me"
+
+
+def test_dry_run_changes_nothing(run, tmp_path, mock):
+    src = tmp_path / "d.txt"
+    src.write_text("d")
+    r = run("fdp-put", "-n", src, "/amsc/dune/dry/")
+    assert r.returncode == 0 and "would put" in r.stdout
+    assert not (mock.root / "amsc" / "dune" / "dry").exists()
+
+
+def test_mkdir_and_rm(run, mock):
+    r = run("fdp-mkdir", "-p", "/amsc/dune/a/b/c")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "a" / "b" / "c").is_dir()
+    r = run("fdp-mkdir", "/amsc/dune/a")
+    assert r.returncode == 6
+    (mock.root / "amsc" / "dune" / "a" / "b" / "f.txt").write_text("f")
+    r = run("fdp-rm", "-f", "/amsc/dune/a")
+    assert r.returncode == 2 and "is a directory" in r.stderr
+    r = run("fdp-rm", "-n", "-r", "/amsc/dune/a")
+    assert r.stdout.count("would rm") == 4
+    r = run("fdp-rm", "-rf", "/amsc/dune/a")
+    assert r.returncode == 0, r.stderr
+    assert not (mock.root / "amsc" / "dune" / "a").exists()
+
+
+def test_rm_prompt_declined(run, mock):
+    r = run("fdp-rm", "/amsc/dune/private.dat", input="n\n")
+    assert r.returncode == 0
+    assert (mock.root / "amsc" / "dune" / "private.dat").exists()
+
+
+def test_token_tool(run, tmp_path):
+    r = run("fdp-token", "list", token=False)
+    assert r.returncode == 0
+    assert "duneread" in r.stdout and "amscana" in r.stdout
+    r = run("fdp-token", "show")
+    assert r.returncode == 0 and "tester" in r.stdout
+    r = run("fdp-token", "path", "-r", "duneread", token=False)
+    assert r.stdout.strip().endswith("_amsc_duneread")
+    r = run("fdp-token", "path", "--for", "/amsc/dune/x", "--write", token=False)
+    assert r.stdout.strip().endswith("_amsc_dunewrite")
+    r = run("fdp-token", "get", "-r", "duneread", "--no-browser", token=False)
+    assert r.returncode == 4 and "htgettoken not found" in r.stderr
+
+
+def test_cached_role_token_is_used(run, tmp_path, env):
+    # Simulate a token written by htgettoken for role duneread.
+    from conftest import make_jwt
+    r = run("fdp-token", "path", "-r", "duneread", token=False)
+    path = r.stdout.strip()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(make_jwt("storage.read:/dune") + "\n")
+    r = run("fdp-ls", "/amsc/dune", token=False)
+    assert r.returncode == 0, r.stderr
+    r = run("fdp-diag", "--json", "/amsc/dune/x", token=False)
+    checks = {c["name"]: c for c in json.loads(r.stdout)}
+    assert checks["path read"]["status"] == "ok"
+    assert checks["path write"]["status"] == "warn"   # no dunewrite token cached
+
+
+def test_config_override_order(run, tmp_path, mock):
+    r = run("fdp-diag", "--show-config", "--set", "transfer.parallel=7", token=False,
+            extra_env={"FDP_TRANSFER_PARALLEL": "5"})
+    assert "parallel: 7" in r.stdout
+    r = run("fdp-diag", "--show-config", token=False, extra_env={"FDP_TRANSFER_PARALLEL": "5"})
+    assert "parallel: 5" in r.stdout
+
+
+def test_usage_errors(run):
+    assert run("fdp-get", "/only/one").returncode == 2
+    assert run("fdp-ls", "--bogus").returncode == 2
+    assert run("fdp-put", "--replace", "--skip-existing", "a", "b").returncode == 2

@@ -1,0 +1,59 @@
+# Fermi Data Platform tools configuration.
+#
+# Precedence: command line > environment (FDP_*) > .env > this file > defaults.
+# Environment name of a key: FDP_ + upper-cased key with '.' -> '_'
+#   endpoints.webdav     -> FDP_ENDPOINTS_WEBDAV
+#   roles.dune.write     -> FDP_ROLES_DUNE_WRITE
+# Search order for this file: --config, $FDP_CONFIG, ./config/fdp.yaml,
+# ~/.config/fdp/fdp.yaml.
+
+endpoints:
+  webdav: https://amsc.fnal.gov:2880          # dCache WebDAV door
+  xrootd: root://amsc.fnal.gov                # dCache xrootd door
+  metacat: https://metacat.fnal.gov:9443/amsc_meta_prod/app
+  metacat_auth: https://metacat.fnal.gov:8143/auth/amsc
+  amsc_data_api: https://amsc-data-api.nersc.gov   # demo instance (LBNL)
+
+storage:
+  base_path: /amsc                  # root of the FDP namespace
+  public_path: /amsc/public         # readable without a token
+  default_protocol: webdav          # webdav | xrootd, used for bare /amsc/... paths
+
+token:
+  vault: htvaultprod.fnal.gov
+  issuer: amsc                      # htgettoken -i
+  htgettoken: htgettoken            # executable name or absolute path
+  dir: ""                           # token cache dir; "" = $XDG_RUNTIME_DIR or temp dir
+  min_lifetime: 300                 # seconds; refresh tokens with less time left
+  honor_env: true                   # use $BEARER_TOKEN / $BEARER_TOKEN_FILE if set
+  role: ""                          # force one role for every operation
+  file: ""                          # force one token file for every operation
+
+# Project -> vault roles.  /amsc/<project>/... uses <project>'s read role for
+# reads and write role for writes.  Projects not listed default to
+# <project>read / <project>write.  Override per command with -r ROLE.
+roles:
+  dune: {read: duneread, write: dunewrite}
+  mu2e: {read: mu2eread, write: mu2ewrite}
+  nova: {read: novaread, write: novawrite}
+  amsc: {read: amscana, write: amscana}
+
+metacat:
+  username: ""                      # "" = login user name
+  token_file: ""                    # "" = ~/.config/fdp/metacat_token
+
+globus:
+  client_id: ""                     # Globus native-app client id (app.globus.org/settings/developers)
+  token_file: ""                    # "" = ~/.config/fdp/globus_tokens.json
+  collections:
+    fdp_public: 73edb319-d876-4143-b5fc-5a47c61b0c02
+
+transfer:
+  parallel: 4                       # concurrent files
+  retries: 3                        # per request, transient failures only
+  timeout: 600                      # seconds per request, 0 = none
+  connect_timeout: 30
+  verify_checksum: true             # compare adler32 after get/put
+  ca_path: ""                       # e.g. /etc/grid-security/certificates
+  ca_file: ""
+  verbose: false
