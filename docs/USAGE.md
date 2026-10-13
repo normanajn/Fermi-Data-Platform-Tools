@@ -1,0 +1,358 @@
+# Using the Fermi Data Platform tools
+
+This guide is organised by task. Every example is a complete command line.
+Man pages: `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
+`fdp-stat(1)`, `fdp-tpc(1)`, `fdp-meta(1)`, `fdp-token(1)`, `fdp-diag(1)`,
+`libfdp(3)`, `fdp_c(3)`, `fdptools(3)`. Read them in place with:
+
+```sh
+MANPATH="$PWD/man:$MANPATH" man fdp-get
+```
+
+The examples assume the tools are on `PATH` (`build/` after a build, or the
+install prefix). The FDP documentation is at
+<https://fnal-scd.github.io/fdpdocs/>.
+
+## 1. Paths, roles and configuration in one page
+
+* Remote paths can be absolute (`/amsc/dune/scratch/x`), relative to `/amsc`
+  (`dune/scratch/x`), or URLs: `https://amsc.fnal.gov:2880/amsc/...`,
+  `davs://...`, `root://amsc.fnal.gov//amsc/...`.
+* `/amsc/public/...` is world-readable. Reads there over WebDAV go out **without**
+  a token.
+* For everything else the project is the first component under `/amsc`.
+  The project's read role is used for reads and its write role for writes:
+
+  | project | read role | write role |
+  |---------|-----------|------------|
+  | dune    | duneread  | dunewrite  |
+  | mu2e    | mu2eread  | mu2ewrite  |
+  | nova    | novaread  | novawrite  |
+  | amsc    | amscana   | amscana    |
+  | other `X` | `Xread` | `Xwrite`   |
+
+* `--role ROLE` forces a role. In `fdp-ls`, `fdp-stat`, `fdp-mkdir`,
+  `fdp-token`, `fdp-tpc`, `fdp-meta` and `fdp-diag` the short form is `-r`. In
+  `fdp-get`, `fdp-put` and `fdp-rm`, `-r` means `--recursive`, so there the role
+  is only available as `--role`.
+* Configuration precedence is: command line > `FDP_*` environment > `.env` >
+  `config/fdp.yaml` (or `~/.config/fdp/fdp.yaml`) > defaults. The environment
+  name of a key is `FDP_` + the key upper-cased, with `.` → `_`. For example
+  `transfer.parallel` → `FDP_TRANSFER_PARALLEL` and `roles.icarus.write` →
+  `FDP_ROLES_ICARUS_WRITE`.
+
+```sh
+fdp-diag --show-config                                   # effective configuration
+fdp-ls --set roles.icarus.read=icarusana /amsc/icarus    # one-off override
+export FDP_TRANSFER_PARALLEL=8                           # session override
+```
+
+## 2. Tokens
+
+Tokens come from `htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc`).
+Each role is cached in its own file, `fdp_bt_u<uid>_amsc_<role>`, in
+`$XDG_RUNTIME_DIR` or the temporary directory. The tools fetch tokens on
+demand. To get them in advance (the first time opens a browser login):
+
+```sh
+fdp-token get -r duneread
+fdp-token get -r dunewrite
+fdp-token get -r amscana
+```
+
+Over ssh, or anywhere without a local browser:
+
+```sh
+fdp-token get -r dunewrite --headless       # prints the URL and code to open elsewhere
+```
+
+Inspect and manage tokens:
+
+```sh
+fdp-token list                              # roles map and token state
+fdp-token show -r duneread                  # subject, expiry, scopes, groups
+fdp-token get --for /amsc/dune/scratch -w   # role picked from the path (dunewrite)
+fdp-token destroy -r dunewrite
+```
+
+Use a cached token with other tools:
+
+```sh
+eval $(fdp-token env -r duneread)
+gfal-ls https://amsc.fnal.gov:2880/amsc/dune
+curl -H "Authorization: Bearer $(fdp-token show -r duneread --raw)" https://amsc.fnal.gov:2880/amsc/dune/
+```
+
+If `$BEARER_TOKEN` or `$BEARER_TOKEN_FILE` is set, it is used instead of the
+role tokens, unless a role is forced with `--role`. To ignore them, set
+`--set token.honor_env=false`. To use one specific token file for everything:
+`--token-file FILE`.
+
+## 3. Listing and inspecting
+
+```sh
+fdp-ls                                           # /amsc
+fdp-ls -lH /amsc/public/treasure/aoj/data        # long, human sizes
+fdp-ls -R /amsc/public/treasure/aoj              # recursive
+fdp-ls --json /amsc/dune/scratch                 # JSON (duneread)
+fdp-stat /amsc/public/treasure/aoj/data/RunG_batch0.h5
+```
+
+`fdp-stat` prints the size, the modification time, the dCache adler32, and the
+https and root URLs.
+
+## 4. Downloading
+
+```sh
+fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5 .
+fdp-get /amsc/public/amsc.txt /tmp/amsc.txt
+fdp-get -r -j 8 /amsc/public/treasure/aoj/data ./aoj-data   # recursive, 8 parallel
+fdp-get -rn /amsc/public/treasure/aoj ./aoj                  # dry run: show the plan
+fdp-get --skip-existing -r /amsc/dune/scratch/run42 ./       # only missing files
+fdp-get -f /amsc/public/amsc.txt ./                          # overwrite local copy
+fdp-get --resume /amsc/public/treasure/aoj/data/RunG_batch1.h5 ./RunG_batch1.h5
+```
+
+How a download proceeds:
+
+1. Data is written to `DEST.fdp-part`.
+2. The adler32 of the received data is compared with the value dCache reports.
+3. On a match the file is renamed to `DEST`.
+4. On a mismatch the partial file is deleted and the exit status is 9.
+
+`--no-verify` skips the comparison.
+
+## 5. Uploading
+
+```sh
+fdp-put results.h5 /amsc/dune/scratch/anorman/              # dunewrite
+fdp-put -r -j 8 ./run42 /amsc/dune/scratch/anorman/         # tree -> .../anorman/run42
+fdp-put -r --skip-existing ./run42 /amsc/dune/scratch/anorman/
+fdp-put --replace results.h5 /amsc/dune/scratch/anorman/results.h5
+fdp-put -n -r ./run42 /amsc/dune/scratch/anorman/           # dry run
+fdp-put --role amscana notes.txt /amsc/amsc/notes/
+```
+
+dCache never overwrites a file. `fdp-put` checks for an existing file first
+and exits with status 6, unless one of these options is given:
+
+* `--replace`: delete the remote file, then upload.
+* `--skip-existing`: leave the remote file alone.
+
+Missing remote directories are created; `--no-mkdir` disables that. The local
+adler32 is sent with the upload, and the size and checksum are checked again
+afterwards.
+
+## 6. Directories and removal
+
+```sh
+fdp-mkdir -p /amsc/dune/scratch/anorman/run43/raw
+fdp-rm /amsc/dune/scratch/anorman/results.h5           # asks for confirmation
+fdp-rm -rn /amsc/dune/scratch/anorman/run42            # what would go
+fdp-rm -rf /amsc/dune/scratch/anorman/run42            # no prompt
+```
+
+## 7. Third-party copy (server to server)
+
+`fdp-tpc` copies directly between another WebDAV storage and FDP. The data
+does not pass through the client.
+
+* **Pull (default):** FDP fetches from the source.
+* **Push:** the source sends to FDP.
+
+Tokens:
+
+* FDP side: from the roles map.
+* Other side: from `htgettoken -i <issuer>`. The issuer defaults to the FDP
+  project, e.g. `dune`.
+
+```sh
+fdp-tpc https://fndcadoor.fnal.gov:2880/pnfs/fnal.gov/usr/dune/persistent/f.root \
+        /amsc/dune/scratch/anorman/f.root
+fdp-tpc -m push --other-issuer dune \
+        https://fndcadoor.fnal.gov:2880/pnfs/fnal.gov/usr/dune/persistent/f.root \
+        /amsc/dune/scratch/anorman/f.root
+```
+
+## 8. Metadata (MetaCat / AmSC catalog)
+
+Reads are anonymous:
+
+```sh
+fdp-meta version
+fdp-meta namespaces
+fdp-meta datasets 'treasure'
+fdp-meta files treasure:aoj
+fdp-meta show treasure:RunG_batch0.h5
+fdp-meta find /amsc/public/treasure/aoj/data/RunG_batch0.h5
+fdp-meta query "files from treasure:aoj limit 5"
+fdp-meta query --with-metadata "files where name = 'RunG_batch0.h5'"
+```
+
+Declaring a dataset has four steps: generate, check, log in, declare.
+
+1. **Generate** the declaration JSON. This is the equivalent of the FDP
+   example scripts `generate_metadata.py` and `generate_metadata_remote.py`.
+
+   ```sh
+   # files already on FDP: listed over WebDAV, sha256 computed by streaming
+   fdp-meta generate --data-directory /amsc/dune/scratch/anorman/run42 \
+       --namespace dune_fdp --dataset run42 --extension .h5 -o run42.json
+
+   # local copy of a directory that is (or will be) /amsc/dune/scratch/anorman/run42
+   fdp-meta generate --data-directory ./run42 --remote-path /amsc/dune/scratch/anorman/run42 \
+       --namespace dune_fdp --dataset run42 --nsubdirs 1 -o run42.json
+   ```
+
+   Rules for MetaCat names:
+
+   * Names must be unique within a namespace. `--nsubdirs N` prefixes the last
+     N directories.
+   * Names may only contain `a-z A-Z 0-9 - . _ /`. Without
+     `--ignore-bad-files` or `--fix-bad-files`, an invalid name aborts and
+     nothing is written.
+
+2. **Check** the JSON against the MetaCat and AmSC rules:
+
+   ```sh
+   fdp-meta validate --namespace dune_fdp --metadatafile run42.json
+   ```
+
+3. **Log in** (the session is stored in `~/.config/fdp/metacat_token`, mode 600):
+
+   ```sh
+   fdp-meta login
+   fdp-meta whoami
+   ```
+
+4. **Declare.** This creates the namespace and dataset if they are missing:
+
+   ```sh
+   fdp-meta declare --namespace dune_fdp --dataset run42 --metadatafile run42.json \
+       --owner-role dune_write --dataset-description "DUNE run 42 test sample"
+   fdp-meta declare -n --namespace dune_fdp --dataset run42 --metadatafile run42.json   # validate only
+   ```
+
+Update metadata of declared files from a JSON array of
+`{"namespace": ..., "name": ..., "metadata": {...}}`:
+
+```sh
+fdp-meta update --inputfile updates.json                       # merge
+fdp-meta update --inputfile updates.json --update-mode replace
+```
+
+Required AmSC fields:
+
+* Files and datasets both need `AmSC.common.type`, `AmSC.common.description`
+  and `AmSC.common.location`.
+* The type is `artifact` for files and `scientificWork` for datasets.
+* `AmSC.common.display_name` is optional.
+
+A namespace whose name contains **"test"** is never migrated to the AmSC
+catalog. `validate` warns about this.
+
+## 9. Python
+
+```python
+import fdptools
+
+fdp = fdptools.FDP()                         # same configuration rules as the CLIs
+for e in fdp.ls("/amsc/public/treasure/aoj/data")[:5]:
+    print(e.name, fdptools.human_size(e.size), e.checksums.get("adler32"))
+
+r = fdp.get("/amsc/public/amsc.txt", "/tmp/",
+            progress=lambda p: print(f"{p.bytes_done}/{p.bytes_total}") or True)
+print(r.done, r.failed, r.items[0].checksum)
+
+fdp.put(["results.h5"], "/amsc/dune/scratch/anorman/", parallel=4)    # dunewrite
+
+rec = fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")
+print(rec[0]["metadata"]["AmSC.common.description"])
+
+gen = fdp.metacat.generate("/amsc/dune/scratch/anorman/run42", "dune_fdp", "run42", remote=True)
+problems = fdp.metacat.validate("dune_fdp", gen["files"])
+```
+
+Errors raise `fdptools.FDPError(message, code, code_name, http_status)`.
+`fdptools.error_code(exc)` returns the numeric code.
+
+## 10. Diagnostics
+
+```sh
+fdp-diag                                   # endpoints, htgettoken, clock, cached tokens
+fdp-diag /amsc/dune/scratch/anorman        # + roles for that path and scope coverage
+fdp-diag --json
+```
+
+`fdp-diag` never starts a login.
+
+For offline experiments, run the mock server; `mock_dcache(1)` describes the
+environment variables that point the tools at it:
+
+```sh
+python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
+```
+
+## 11. Troubleshooting
+
+**`[3010] Authentication required` over XRootD**
+: The FDP xrootd door rejects anonymous requests, even for `/amsc/public`.
+  libfdp therefore always sends a token over XRootD, as an `authz` CGI
+  element. It uses the project's read role, or `amscana` when the path names
+  no project. Get that token first, or use WebDAV, the default:
+
+  ```sh
+  fdp-token get -r amscana && fdp-ls --protocol xrootd /amsc/public
+  ```
+
+**`htgettoken not found (token.htgettoken = 'htgettoken')`**
+: htgettoken is not on `PATH`. Any one of these fixes it:
+
+  * activate the project venv; libfdp also tries `$VIRTUAL_ENV/bin/htgettoken`;
+  * set the path in `~/.config/fdp/fdp.yaml` (`token: {htgettoken: /path/to/htgettoken}`);
+  * export `FDP_TOKEN_HTGETTOKEN=/path/to/htgettoken`.
+
+**`htgettoken failed ... an interactive login may be required`**
+: The vault has no refresh token for this role yet, and a browser login was
+  not allowed (`--no-browser`, a GUI, or no terminal). Run
+  `fdp-token get -r ROLE` once in a terminal, or add `--headless` to do it
+  from another machine.
+
+**Upload fails with "remote file exists" / dCache "Operation not permitted"**
+: dCache does not overwrite files. Use `--replace` (delete, then upload) or
+  `--skip-existing`.
+
+**HTTP 401/403 on a project path (exit 4)**
+: The token's scopes or groups do not cover the path. Check with
+  `fdp-diag /amsc/<project>/...` and `fdp-token show -r ROLE`. Request the
+  affiliation role through ServiceNow; see the FDP "Getting Started" page.
+
+**adler32 mismatch (exit 9)**
+: The download was corrupted, or the file changed on the server. The partial
+  file has already been removed; repeat the download.
+
+**Metadata does not appear in the AmSC catalog**
+: The namespace name contains "test", or a required `AmSC.common.*` field is
+  missing. Run `fdp-meta validate`.
+
+**Clock skew warnings**
+: Token validity checks depend on the local clock. Run `fdp-diag`; a `warn`
+  on `clock` means the skew is more than 60 s.
+
+## Exit statuses (all tools)
+
+| code | meaning |
+|------|---------|
+| 0 | success |
+| 1 | generic error |
+| 2 | usage |
+| 3 | configuration |
+| 4 | authentication |
+| 5 | not found |
+| 6 | exists |
+| 7 | network |
+| 8 | server |
+| 9 | checksum |
+| 10 | cancelled |
+| 11 | unsupported |
+| 12 | partial (some items failed) |

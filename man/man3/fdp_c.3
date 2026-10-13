@@ -1,0 +1,296 @@
+.\" fdp_c(3) - C ABI of libfdp
+.TH FDP_C 3 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+fdp_c \- stable C interface to libfdp (JSON in, JSON out)
+.SH SYNOPSIS
+.nf
+.B #include <fdp/fdp_c.h>
+.PP
+const char *\fBfdp_version\fP(void);
+const char *\fBfdp_error_name\fP(int code);
+void \fBfdp_free\fP(void *p);
+.PP
+fdp_client *\fBfdp_client_new\fP(const char *config_path, const char *env_file, char **error);
+void \fBfdp_client_free\fP(fdp_client *c);
+int \fBfdp_config_set\fP(fdp_client *c, const char *key, const char *value, char **error);
+int \fBfdp_config_get\fP(fdp_client *c, const char *key, char **value, char **error);
+int \fBfdp_config_yaml\fP(fdp_client *c, char **yaml, char **error);
+int \fBfdp_config_save\fP(fdp_client *c, const char *path, char **error);
+void \fBfdp_set_login_mode\fP(fdp_client *c, int interactive, int headless);
+void \fBfdp_set_output_callback\fP(fdp_client *c, fdp_line_fn fn, void *user);
+.PP
+int \fBfdp_list\fP(fdp_client *c, const char *path, int recursive, char **json, char **error);
+int \fBfdp_stat\fP(fdp_client *c, const char *path, int with_checksum, char **json, char **error);
+int \fBfdp_mkdir\fP(fdp_client *c, const char *path, int parents, char **error);
+int \fBfdp_remove\fP(fdp_client *c, const char *path, int recursive, int dry_run, char **json, char **error);
+int \fBfdp_get\fP(fdp_client *c, const char *const *sources, size_t n, const char *local_dest,
+            const char *options_json, fdp_progress_fn progress, void *user, char **json, char **error);
+int \fBfdp_put\fP(fdp_client *c, const char *const *sources, size_t n, const char *remote_dest,
+            const char *options_json, fdp_progress_fn progress, void *user, char **json, char **error);
+.PP
+int \fBfdp_role_for\fP(fdp_client *c, const char *path, int write, char **role, char **error);
+int \fBfdp_token_status\fP(fdp_client *c, const char *role, char **json, char **error);
+int \fBfdp_token_get\fP(fdp_client *c, const char *role, int force, char **json, char **error);
+int \fBfdp_token_destroy\fP(fdp_client *c, const char *role, char **error);
+int \fBfdp_roles\fP(fdp_client *c, char **json, char **error);
+int \fBfdp_diagnostics\fP(fdp_client *c, const char *path, char **json, char **error);
+int \fBfdp_metacat\fP(fdp_client *c, const char *op, const char *args_json, char **json, char **error);
+.PP
+typedef int  (*\fBfdp_progress_fn\fP)(void *user, const char *source, const char *destination,
+                                int64_t bytes_done, int64_t bytes_total, int file_index, int file_count);
+typedef void (*\fBfdp_line_fn\fP)(void *user, const char *line);
+.fi
+.PP
+Link with
+.BR \-lfdp .
+.SH DESCRIPTION
+The C ABI wraps the C++ API of
+.BR libfdp (3)
+for foreign-function users (the SwiftUI app, ctypes, other languages).
+Structured results and options are UTF\-8 JSON text, so the ABI does not
+depend on any C++ type.
+.SS Conventions
+.IP \(bu 3
+Functions returning
+.B int
+return
+.B FDP_OK
+(0) or an error code:
+.BR FDP_E_GENERIC " 1, " FDP_E_USAGE " 2, " FDP_E_CONFIG " 3, " FDP_E_AUTH " 4, "
+.BR FDP_E_NOT_FOUND " 5, " FDP_E_EXISTS " 6, " FDP_E_NETWORK " 7, " FDP_E_SERVER " 8, "
+.BR FDP_E_CHECKSUM " 9, " FDP_E_CANCELLED " 10, " FDP_E_UNSUPPORTED " 11, " FDP_E_PARTIAL " 12."
+.IP \(bu 3
+Every
+.B char **
+output receives a string allocated with malloc that the caller must release
+with
+.BR fdp_free ().
+On failure
+.I *error
+(if not NULL) receives the message and other outputs are left unset; on
+success
+.I *error
+is set to NULL. Pass NULL for outputs that are not needed.
+.IP \(bu 3
+Strings returned as
+.B const char *
+.RB ( fdp_version ,
+.BR fdp_error_name )
+are static and must not be freed.
+.IP \(bu 3
+A client may be used from several threads at once. Do not call
+.B fdp_config_set
+while transfers are in flight (it rebuilds the backends).
+.IP \(bu 3
+Callbacks are called on libfdp worker threads; marshal to the UI thread
+yourself. Returning 0 from an
+.B fdp_progress_fn
+cancels that file.
+.SH FUNCTIONS
+.TP
+.B fdp_client_new
+Load the configuration (defaults < YAML < .env < environment; NULL or ""
+selects the standard search) and create a client. Returns NULL on error.
+.TP
+.BR fdp_config_set ", " fdp_config_get
+Set or read a dotted configuration key
+.RB ( endpoints.webdav ,
+.BR roles.dune.write ,
+\&...).
+.TP
+.B fdp_config_yaml
+Effective configuration as YAML.
+.TP
+.B fdp_config_save
+Write the configuration as YAML (mode 600) to
+.IR path ,
+or to
+.I ~/.config/fdp/fdp.yaml
+if path is NULL or "".
+.TP
+.B fdp_set_login_mode
+.I interactive
+allows browser (OIDC) logins when htgettoken must fetch a token;
+.I headless
+makes htgettoken print the device URL instead of opening a browser.
+.TP
+.B fdp_set_output_callback
+Receive htgettoken's output line by line (login URLs and codes); NULL
+restores terminal output.
+.TP
+.B fdp_list
+Array of entries (see JSON below); recursive lists the whole tree.
+.TP
+.B fdp_stat
+One entry.
+.TP
+.B fdp_mkdir
+Create a directory, with parents if requested.
+.TP
+.B fdp_remove
+Remove a path; a directory needs
+.IR recursive .
+Result: TransferResult JSON. Returns FDP_E_PARTIAL if items failed.
+.TP
+.BR fdp_get ", " fdp_put
+Download or upload. Options JSON, all keys optional:
+.nf
+{"recursive":false, "skip_existing":false, "replace":false, "resume":false,
+ "verify_checksum":true, "dry_run":false, "make_parents":true, "parallel":4}
+.fi
+Returns FDP_OK or FDP_E_PARTIAL (some items failed; see the result).
+.TP
+.B fdp_role_for
+Role a read (write=0) or write of
+.I path
+needs; "" for anonymous public reads.
+.TP
+.B fdp_token_status
+Decoded cached token of
+.I role
+as JSON, or
+.B null
+if there is none.
+.TP
+.B fdp_token_get
+Return a valid token for
+.IR role ,
+running htgettoken if needed (uses the login mode); force fetches a new one.
+.TP
+.B fdp_token_destroy
+Delete the cached token file of
+.IR role .
+.TP
+.B fdp_roles
+.nf
+[{"project":"dune","read":"duneread","write":"dunewrite",
+  "read_token":{...}|null,"write_token":{...}|null}, ...]
+.fi
+.TP
+.B fdp_diagnostics
+Array of checks
+.BR {"name","status":"ok|warn|FAIL|skip","detail","seconds"} .
+Uses cached tokens only.
+.TP
+.B fdp_metacat
+MetaCat and AmSC operations, see below.
+.SH JSON SHAPES
+.TP
+Entry
+.nf
+{"path":"/amsc/public/amsc.txt","name":"amsc.txt","type":"file|dir|other",
+ "size":348,"mtime":1764803760,"mtime_utc":"2025-12-03T23:16:00Z",
+ "checksums":{"adler32":"8d685310"},"locality":"..."}
+.fi
+.TP
+TransferResult
+.nf
+{"items":[{"source":..,"destination":..,"bytes":..,"status":"done|skipped|failed|planned",
+           "checksum":"adler32:...","error":"...","seconds":1.2}],
+ "done":1,"skipped":0,"failed":0,"bytes":348}
+.fi
+.TP
+Token
+.nf
+{"source":..,"sub":..,"iss":..,"username":..,"aud":[..],"scopes":[..],"groups":[..],
+ "iat":..,"nbf":..,"exp":..,"expires_utc":..,"seconds_left":..}
+.fi
+The encoded token itself is never included.
+.SH METACAT OPERATIONS
+.B fdp_metacat
+takes an operation name and a JSON object of arguments (keys listed; values
+in parentheses are defaults). Arguments holding metadata or file lists may be
+given as JSON values or as strings containing JSON.
+.TP
+.B version
+{} \(-> server version string.
+.TP
+.B session
+{} \(-> {"user","expires","seconds_left"} or null.
+.TP
+.B login
+{"username" (config/$USER), "role" (issuer default)} \(-> session object.
+.TP
+.B logout
+{} \(-> true|false.
+.TP
+.B namespaces
+{} \(-> array.
+.TP
+.B datasets
+{"pattern" ("" = all)} \(-> array.
+.TP
+.B dataset
+{"did"} \(-> object.
+.TP
+.B dataset_files
+{"did", "with_metadata" (false)} \(-> array.
+.TP
+.B file
+{"did" ("ns:name" or "fid:ID"), "with_metadata" (true), "with_provenance" (false), "with_datasets" (true)} \(-> object.
+.TP
+.B query
+{"mql", "with_metadata" (false), "namespace" ("")} \(-> array.
+.TP
+.B find_by_path
+{"path"} \(-> array of file records whose fn.path matches.
+.TP
+.B create_namespace
+{"name", "owner_role", "description"}.
+.TP
+.B create_dataset
+{"did", "metadata" ({}), "description"}.
+.TP
+.B update_dataset
+{"did", "metadata", "mode" ("update"), "description"}.
+.TP
+.B declare_files
+{"dataset", "files" ([]), "dry_run" (false)} \(-> array of declared files.
+.TP
+.B update_file_meta
+{"files" (array of {namespace,name} or {fid}), "metadata", "mode" ("update"|"replace")}.
+.TP
+.B generate
+{"directory", "remote" (false), "namespace", "dataset", "extension", "description",
+"nsubdirs" (0), "bad_names" ("abort"|"ignore"|"fix"), "recursive" (true),
+"sha256" (true), "remote_path"} \(->
+{"files":[...],"count","skipped":[..],"renamed":[..],"bad":[..]}.
+.TP
+.B validate
+{"namespace", "files", "dataset_metadata"} \(-> [{"item","message","fatal"}].
+.TP
+.B dataset_metadata
+{"dataset", "description", "remote_dir" ("/")} \(-> AmSC dataset metadata object.
+.PP
+Writes need a session from
+.BR login .
+.SH EXAMPLE
+.nf
+#include <fdp/fdp_c.h>
+#include <stdio.h>
+
+static int progress(void *u, const char *src, const char *dst, int64_t done,
+                    int64_t total, int i, int n) {
+    fprintf(stderr, "[%d/%d] %s %lld/%lld\\n", i, n, src, (long long)done, (long long)total);
+    return 1;
+}
+
+int main(void) {
+    char *err = NULL, *json = NULL;
+    fdp_client *c = fdp_client_new(NULL, NULL, &err);
+    if (!c) { fprintf(stderr, "%s\\n", err); fdp_free(err); return 1; }
+    if (fdp_list(c, "/amsc/public/treasure/aoj/data", 0, &json, &err) == FDP_OK) {
+        puts(json); fdp_free(json);
+    }
+    const char *src[] = {"/amsc/public/amsc.txt"};
+    int rc = fdp_get(c, src, 1, "./", "{\\"parallel\\":2}", progress, NULL, &json, &err);
+    if (rc) fprintf(stderr, "%s: %s\\n", fdp_error_name(rc), err ? err : json);
+    fdp_free(json); fdp_free(err);
+    fdp_client_free(c);
+    return rc;
+}
+.fi
+.SH SEE ALSO
+.BR libfdp (3),
+.BR fdptools (3),
+.BR fdp\-get (1)

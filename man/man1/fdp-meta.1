@@ -1,0 +1,375 @@
+.\" Generated documentation for Fermi Data Platform Tools
+.TH FDP\-META 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+fdp\-meta \- MetaCat and AmSC catalog metadata for Fermi Data Platform files
+.SH SYNOPSIS
+.B fdp\-meta
+\fICOMMAND\fP [\fIARGS\fP] [\fIoptions\fP]
+.SH DESCRIPTION
+\fBfdp\-meta\fP talks to the FDP MetaCat instance
+(\fBhttps://metacat.fnal.gov:9443/amsc_meta_prod/app\fP), whose metadata is
+synchronised to the central AmSC data catalog. Reads are anonymous; writes
+(\fBdeclare\fP, \fBupdate\fP, namespace and dataset creation) need a session
+from \fBfdp\-meta login\fP. MetaCat field names must have the form
+\fIcategory.name\fP.
+.SH OPTIONS
+.TP
+.BR \-u ", " \-\-user " \fIUSER\fP"
+login: MetaCat user name (default \fBmetacat.username\fP or $USER).
+.TP
+.BI \-\-namespace " NS"
+MetaCat namespace.
+.TP
+.BI \-\-dataset " NAME"
+Dataset name within \fB\-\-namespace\fP.
+.TP
+.BI \-\-data\-directory " DIR|URL"
+generate: local directory, or a remote path/URL on FDP.
+.TP
+.BI \-\-remote\-path " PATH"
+generate (local): storage path that DIR corresponds to.
+.TP
+.BI \-\-extension " .EXT"
+generate: only files with this extension.
+.TP
+.BI \-\-nsubdirs " N"
+generate: include the last N directories in each MetaCat name.
+.TP
+.B \-\-ignore\-bad\-files
+generate: skip files with invalid names (listed on stderr).
+.TP
+.B \-\-fix\-bad\-files
+generate: replace invalid name characters with \(oq_\(cq.
+.TP
+.BI \-\-description " TEXT"
+generate: AmSC.common.description for files (default \(lqThis is a file from the <dataset> dataset\(rq).
+.TP
+.B \-\-no\-sha256
+generate (remote): do not stream files to compute sha256.
+.TP
+.B \-\-no\-recursive
+generate: only the top directory.
+.TP
+.BR \-o ", " \-\-outfile " \fIFILE\fP"
+generate: output file (default stdout).
+.TP
+.BI \-\-metadatafile " FILE"
+declare/validate: file declarations (JSON array; \(oq\-\(cq for stdin).
+.TP
+.BI \-\-datasetmetadata " FILE"
+declare/validate: dataset metadata (JSON object).
+.TP
+.BI \-\-dataset\-description " TEXT"
+declare: description of a new dataset.
+.TP
+.BI \-\-owner\-role " ROLE"
+declare: owner role of a new namespace (FDP namespaces use e.g. \fBdune_write\fP).
+.TP
+.BI \-\-inputfile " FILE"
+update: JSON array of {namespace, name, metadata}.
+.TP
+.BI \-\-update\-mode " update|replace"
+update: merge (default) or replace.
+.TP
+.B \-\-with\-metadata
+files/query: include metadata.
+.TP
+.BR \-n ", " \-\-dry\-run
+declare: let MetaCat validate without storing; nothing is created.
+.TP
+.B \-\-force
+declare: proceed despite local validation errors.
+.SS Common options
+.TP
+.BR \-h ", " \-\-help
+Show a summary of the options and exit.
+.TP
+.B \-\-version
+Show the libfdp version and exit.
+.TP
+.BI \-\-config " FILE"
+Configuration file in YAML. Default search: \fB$FDP_CONFIG\fP, \fI./config/fdp.yaml\fP, \fI~/.config/fdp/fdp.yaml\fP.
+.TP
+.BI \-\-env\-file " FILE"
+A \fI.env\fP file of \fBFDP_*\fP assignments. Default: \fB$FDP_ENV_FILE\fP, then \fI./.env\fP.
+.TP
+.BI \-\-set " KEY=VALUE"
+Override one configuration key, e.g. \fB\-\-set endpoints.webdav=https://host:2880\fP. Repeatable. Wins over every other source.
+.TP
+.BR \-r ", " \-\-role " \fIROLE\fP"
+Vault role for every operation, overriding the roles map (see \fBROLES AND TOKENS\fP).
+.TP
+.BR \-i ", " \-\-issuer " \fINAME\fP"
+Token issuer passed to \fBhtgettoken \-i\fP (default \fBamsc\fP).
+.TP
+.BI \-\-token\-file " FILE"
+Use this bearer token file as is for every operation; no role lookup and no htgettoken run.
+.TP
+.BI \-\-protocol " webdav|xrootd"
+Protocol for bare \fI/amsc/...\fP paths (default \fBwebdav\fP). URLs select their own protocol.
+.TP
+.BI \-\-server " URL"
+WebDAV door (default \fBhttps://amsc.fnal.gov:2880\fP).
+.TP
+.BI \-\-ca\-path " DIR"
+CA certificate directory, e.g. \fI/etc/grid\-security/certificates\fP.
+.TP
+.B \-\-no\-browser
+Never start a browser (OIDC) login when a token must be fetched; htgettoken is run with \fB\-\-nooidc\fP, so only Kerberos or an existing vault token can succeed.
+.TP
+.B \-\-json
+Machine-readable JSON output.
+.TP
+.BR \-v ", " \-\-verbose
+Verbose output (one line per transferred file with its verified checksum). For an HTTP wire trace use \fB\-\-set transfer.verbose=true\fP.
+.TP
+.BR \-q ", " \-\-quiet
+Only print errors.
+.SH COMMANDS
+.TP
+.B version
+Print the MetaCat server version.
+.TP
+.BR login " [\fB\-u\fP \fIUSER\fP]"
+Get a bearer token (issuer \fBtoken.issuer\fP; role from \fB\-\-role\fP or the
+issuer's default role) and exchange it at \fBendpoints.metacat_auth\fP
+(\fBGET /auth?method=token&username=\fP\fIUSER\fP) for a MetaCat session token,
+stored mode 600 in \fBmetacat.token_file\fP. Needed for all writes.
+.TP
+.BR logout " | " whoami
+Remove, or show the user and expiry of, the stored session.
+.TP
+.B namespaces
+List namespaces with their owner and description.
+.TP
+.BR datasets " [\fINS_PATTERN\fP]"
+List datasets with file counts; the pattern is a glob on the namespace.
+.TP
+.BI dataset " NS:NAME"
+Print a dataset record as JSON.
+.TP
+.BI files " NS:NAME"
+List a dataset's files (with \fB\-\-with\-metadata\fP or \fB\-\-json\fP, full records).
+.TP
+.BR show " \fINS:NAME\fP | \fBfid:\fP\fIID\fP"
+Print a file record with metadata, provenance and datasets.
+.TP
+.BI find " PATH"
+Find the MetaCat record(s) of a storage path: a name lookup filtered on
+\fBfn.path\fP / \fBAmSC.common.location\fP, falling back to an \fBfn.path\fP
+query. Exit 5 if none.
+.TP
+.BI query " 'MQL'"
+Run an MQL query; prints DIDs, or records with \fB\-\-with\-metadata\fP.
+.TP
+.B generate
+Build a declaration JSON array for the files of \fB\-\-data\-directory\fP,
+like the FDP example scripts \fIgenerate_metadata.py\fP and
+\fIgenerate_metadata_remote.py\fP. A local directory is read for size,
+sha256 and adler32; its storage path is \fB\-\-remote\-path\fP, or the
+directory itself if it lies under \fI/amsc\fP. A remote path or URL is listed
+over WebDAV; adler32 comes from dCache and sha256 is computed by streaming
+each file (unless \fB\-\-no\-sha256\fP). Each record gets
+\fBAmSC.common.type=artifact\fP, \fBAmSC.common.description\fP,
+\fBAmSC.common.location\fP (https URL), \fBfn.path\fP and \fBfn.locations\fP
+(https and root URLs). Names must be unique within a namespace (use
+\fB\-\-nsubdirs\fP) and may contain only \fBa\-z A\-Z 0\-9 \- . _ /\fP; without
+\fB\-\-ignore\-bad\-files\fP or \fB\-\-fix\-bad\-files\fP an invalid name
+aborts (exit 2) and nothing is written.
+.TP
+.B validate
+Check \fB\-\-metadatafile\fP and/or \fB\-\-datasetmetadata\fP: names,
+sizes, \(lqcategory.name\(rq keys, the required AmSC fields and types
+(\fBartifact\fP for files, \fBscientificWork\fP for datasets). A namespace
+containing \(lqtest\(rq gives a warning: such metadata is not migrated to the
+AmSC catalog. Exit 2 on errors.
+.TP
+.B declare
+Validate, create the namespace (with \fB\-\-owner\-role\fP) and the dataset
+if missing, then declare the files in chunks of 500. Without
+\fB\-\-datasetmetadata\fP a new dataset gets AmSC dataset metadata pointing at
+the files' directory. Files that already exist make MetaCat answer 409
+(exit 6). \fB\-n\fP asks MetaCat to validate without storing.
+.TP
+.B update
+Apply the \fBmetadata\fP of each record in \fB\-\-inputfile\fP (JSON array
+of {namespace, name | fid, metadata}) to the declared file; merge by
+default, or replace with \fB\-\-update\-mode replace\fP.
+.SH ROLES AND TOKENS
+Remote paths are absolute namespace paths (\fI/amsc/dune/x\fP), paths
+relative to \fI/amsc\fP (\fIdune/x\fP), or \fBhttps://\fP, \fBdavs://\fP,
+\fBroot://\fP or \fBroots://\fP URLs.
+.PP
+The role used for an operation is chosen as follows:
+.IP 1. 3
+\fB\-\-token\-file\fP (or \fBtoken.file\fP) is used as is.
+.IP 2. 3
+Reads below \fBstorage.public_path\fP (\fI/amsc/public\fP) over WebDAV are
+anonymous: no token is sent, even if one is available.
+.IP 3. 3
+\fB\-\-role\fP (\fBtoken.role\fP) forces one role.
+.IP 4. 3
+\fB$BEARER_TOKEN\fP or \fB$BEARER_TOKEN_FILE\fP, if set and
+\fBtoken.honor_env\fP is true (default), unless a role was forced.
+.IP 5. 3
+Otherwise the project is the first path component below \fI/amsc\fP
+(\fI/amsc/public/<project>\fP for public paths) and the role comes from the
+\fBroles\fP map: \fIread\fP for reads, \fIwrite\fP for writes. The default
+map is dune \(-> duneread/dunewrite, mu2e \(-> mu2eread/mu2ewrite,
+nova \(-> novaread/novawrite, amsc \(-> amscana/amscana. Projects not in the map use
+\fI<project>read\fP and \fI<project>write\fP.
+.PP
+The FDP xrootd door rejects anonymous requests (\fB[3010] Authentication
+required\fP), so XRootD access always sends a token, also for public data;
+the project's read role is used, or the amsc read role (\fBamscana\fP) when the path names
+no project. Over XRootD the token is passed as an \fBauthz\fP CGI element.
+.PP
+Tokens are obtained by running \fBhtgettoken \-a\fP \fItoken.vault\fP
+\fB\-i\fP \fIissuer\fP \fB\-r\fP \fIrole\fP \fB\-o\fP \fIfile\fP when the
+cached token has less than \fBtoken.min_lifetime\fP seconds (300) left. Each
+(issuer, role) has its own file,
+\fIfdp_bt_u<uid>_<issuer>_<role>\fP, in \fBtoken.dir\fP, else
+\fB$XDG_RUNTIME_DIR\fP, else the system temporary directory, so read and
+write tokens do not overwrite each other. Use \fBfdp\-token\fP(1) to inspect
+them.
+.SH CONFIGURATION
+Settings are resolved in this order, highest first: command line
+(\fB\-\-set\fP and dedicated options) > environment (\fBFDP_*\fP) >
+\fI.env\fP file > YAML configuration file > built-in defaults. The
+environment name of a key is \fBFDP_\fP followed by the key upper-cased with
+\(oq.\(cq replaced by \(oq_\(cq: \fBendpoints.webdav\fP \(->
+\fBFDP_ENDPOINTS_WEBDAV\fP, \fBroles.dune.write\fP \(->
+\fBFDP_ROLES_DUNE_WRITE\fP. \fBfdp\-diag \-\-show\-config\fP prints the
+effective configuration.
+.SH EXAMPLES
+Find the record of a file:
+.PP
+.RS
+.nf
+fdp\-meta find /amsc/public/treasure/aoj/data/RunG_batch0.h5
+.fi
+.RE
+.PP
+List the treasure datasets and query one:
+.PP
+.RS
+.nf
+fdp\-meta datasets 'treasure'
+fdp\-meta query "files from treasure:aoj limit 5"
+.fi
+.RE
+.PP
+Generate metadata for files already uploaded, validate, log in and declare:
+.PP
+.RS
+.nf
+fdp\-meta generate \-\-data\-directory /amsc/dune/scratch/anorman/run42 \e
+    \-\-namespace dune_fdp \-\-dataset run42 \-\-extension .h5 \-o run42.json
+fdp\-meta validate \-\-namespace dune_fdp \-\-metadatafile run42.json
+fdp\-meta login
+fdp\-meta declare \-\-namespace dune_fdp \-\-dataset run42 \-\-metadatafile run42.json
+.fi
+.RE
+.PP
+Generate from a local copy that mirrors /amsc/dune/scratch/anorman/run42:
+.PP
+.RS
+.nf
+fdp\-meta generate \-\-data\-directory ./run42 \-\-remote\-path /amsc/dune/scratch/anorman/run42 \e
+    \-\-namespace dune_fdp \-\-dataset run42 \-\-nsubdirs 1 \-o run42.json
+.fi
+.RE
+.PP
+Add a field to declared files:
+.PP
+.RS
+.nf
+fdp\-meta update \-\-inputfile updates.json
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Generic error.
+.TP
+.B 2
+Usage error (bad options or arguments).
+.TP
+.B 3
+Configuration error.
+.TP
+.B 4
+Authentication: no token could be obtained, or the server answered 401/403.
+.TP
+.B 5
+Not found (404).
+.TP
+.B 6
+Destination exists and neither overwrite nor skip was requested.
+.TP
+.B 7
+Network or transport failure.
+.TP
+.B 8
+Unexpected server response.
+.TP
+.B 9
+Checksum mismatch after a transfer.
+.TP
+.B 10
+Cancelled.
+.TP
+.B 11
+Unsupported (e.g. XRootD in a build without it).
+.TP
+.B 12
+Partial: some items of a multi-file operation failed.
+.SH ENVIRONMENT
+.TP
+.B FDP_*
+Configuration overrides (see \fBCONFIGURATION\fP).
+.TP
+.B FDP_CONFIG
+Configuration file.
+.TP
+.B FDP_ENV_FILE
+\&.env file.
+.TP
+.BR BEARER_TOKEN ", " BEARER_TOKEN_FILE
+Token used instead of the role tokens when \fBtoken.honor_env\fP is true.
+.TP
+.B XDG_RUNTIME_DIR
+Directory for cached token files.
+.TP
+.B VIRTUAL_ENV
+If \fBhtgettoken\fP is not on \fBPATH\fP, \fI$VIRTUAL_ENV/bin/htgettoken\fP is tried.
+.SH FILES
+.TP
+.I ./config/fdp.yaml\fR, \fI~/.config/fdp/fdp.yaml
+Configuration.
+.TP
+.I ./.env
+Environment-style overrides.
+.TP
+.I $XDG_RUNTIME_DIR/fdp_bt_u<uid>_<issuer>_<role>
+Cached bearer tokens (mode 600).
+.TP
+.I ~/.config/fdp/metacat_token
+MetaCat session (mode 600).
+.SH SEE ALSO
+\fBfdp\-ls\fP(1),
+\fBfdp\-get\fP(1),
+\fBfdp\-put\fP(1),
+\fBfdp\-rm\fP(1),
+\fBfdp\-mkdir\fP(1),
+\fBfdp\-stat\fP(1),
+\fBfdp\-tpc\fP(1),
+\fBfdp\-token\fP(1),
+\fBfdp\-diag\fP(1),
+\fBhtgettoken\fP(1),
+\fBlibfdp\fP(3)
+.PP
+https://fnal\-scd.github.io/fdpdocs/

@@ -1,0 +1,129 @@
+.\" mock_dcache(1) - offline dCache/MetaCat test server
+.TH MOCK_DCACHE 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+mock_dcache.py \- minimal dCache WebDAV and MetaCat server for offline tests and diagnostics
+.SH SYNOPSIS
+.B python3 tests/python/mock_dcache.py
+.B \-\-root
+.I DIR
+.RB [ \-\-port
+.IR N ]
+.SH DESCRIPTION
+.B mock_dcache.py
+serves the directory
+.I DIR
+as a fake FDP namespace on
+.BI http://127.0.0.1: N
+(default port 8080), implementing the subset of dCache and MetaCat
+behaviour that libfdp relies on. It is used by the pytest suites (as the
+.B MockDCache
+context manager) and can be run by hand to try the
+.BR fdp\-* (1)
+tools, the GUIs or the Python bindings without network access or tokens.
+.I DIR/amsc/public
+is created if missing.
+.SS WebDAV (dCache door and pools)
+.TP
+.B PROPFIND
+Depth 0 or 1; returns
+.B d:multistatus
+with resourcetype, getcontentlength, getlastmodified, displayname and the
+dCache
+.B ns1:Checksums
+property (adler32).
+.TP
+.BR GET ", " HEAD
+The door answers GET with a 302 redirect to a \(lqpool\(rq URL carrying
+.BR dcache\-http\-uuid ;
+the pool serves the data, honours
+.B Range
+(206/416) and returns
+.B Digest: adler32=...
+when
+.B Want\-Digest
+asks for it.
+.TP
+.B PUT
+Redirected (307) from door to pool, with
+.B Expect: 100\-continue
+handled correctly. Refuses to overwrite (403 \(lqOperation not permitted\(rq),
+returns 409 if the parent is missing or if a
+.B Digest: adler32=
+request header does not match the body.
+.TP
+.BR DELETE ", " MKCOL
+DELETE of a non-empty directory is refused (403). MKCOL returns 405 if the
+path exists and 409 if the parent is missing.
+.TP
+.B COPY
+Pull-mode third-party copy within the served tree: needs
+.B Source
+and
+.B TransferHeaderAuthorization
+headers and answers with a perf-marker stream ending in
+.B success: Created
+or
+.BR failure: ... .
+.SS Authentication
+Everything outside
+.I /amsc/public
+(and the
+.I /amsc
+root listing) requires an
+.B Authorization: Bearer
+header; every write requires one. Any bearer value is accepted.
+.SS MetaCat
+Under
+.I /mc/
+an in-memory MetaCat answers
+.BR data/version ,
+.BR data/namespaces ,
+.BR data/namespace ,
+.BR data/datasets ,
+.BR data/dataset ,
+.BR data/dataset_files ,
+.BR data/file ,
+.B data/query
+(\(lqfiles from NS:DS\(rq, \(lqfiles where name = '...'\(rq and
+\(lqfiles where fn.path = '...'\(rq; results as application/json\-seq),
+and with a session token
+.BR data/create_namespace ,
+.BR data/create_dataset ,
+.BR data/update_dataset ,
+.B data/declare_files
+(409 on existing files, 488 on keys without a dot) and
+.BR data/update_file_meta .
+.B /mcauth/auth?method=token&username=U
+with any bearer token returns a session in
+.BR X\-Authentication\-Token .
+.SH OPTIONS
+.TP
+.BI \-\-root " DIR"
+Directory holding the fake namespace (required).
+.TP
+.BI \-\-port " N"
+TCP port on 127.0.0.1 (default 8080).
+.SH EXAMPLES
+Serve a scratch tree and point the tools at it:
+.PP
+.RS
+.nf
+mkdir \-p /tmp/mock/amsc/public/dune /tmp/mock/amsc/dune
+python3 tests/python/mock_dcache.py \-\-root /tmp/mock \-\-port 8080 &
+export FDP_ENDPOINTS_WEBDAV=http://127.0.0.1:8080
+export FDP_ENDPOINTS_METACAT=http://127.0.0.1:8080/mc
+export FDP_ENDPOINTS_METACAT_AUTH=http://127.0.0.1:8080/mcauth
+export BEARER_TOKEN=$(python3 \-c 'import sys; sys.path.insert(0,"tests/python"); import conftest; print(conftest.make_jwt())')
+fdp\-put README.md /amsc/dune/test/
+fdp\-ls \-l /amsc/dune/test
+.fi
+.RE
+.SH EXIT STATUS
+Runs until interrupted.
+.SH FILES
+.I tests/python/mock_dcache.py
+.SH SEE ALSO
+.BR fdp\-ls (1),
+.BR fdp\-put (1),
+.BR fdp\-meta (1),
+.BR libfdp (3)

@@ -1,0 +1,124 @@
+.\" fdptools(3) - Python bindings of libfdp
+.TH FDPTOOLS 3 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+fdptools \- Python interface to the Fermi Data Platform (pybind11 bindings of libfdp)
+.SH SYNOPSIS
+.nf
+import fdptools
+fdp = fdptools.FDP(config_path="", env_file="", interactive=True, headless=False, **overrides)
+.fi
+.SH DESCRIPTION
+.B fdptools
+exposes
+.BR libfdp (3)
+to Python 3.9+. The native module
+.B fdptools._native
+mirrors the C++ classes; the package adds the
+.B FDP
+facade and
+.BR MetaCatAPI ,
+which decodes MetaCat JSON into Python objects. Install with
+.B pip install .
+from the source tree (scikit\-build\-core builds libfdp and the extension).
+.SH FDP FACADE
+.TP
+.BI FDP( config_path= \(dq\(dq ", env_file=" \(dq\(dq ", interactive=True, headless=False, **overrides" )
+Load the configuration (defaults < YAML < .env < environment) and apply
+keyword overrides; a double underscore stands for '.', e.g.
+.BR transfer__parallel=8 .
+.I interactive
+and
+.I headless
+set the htgettoken login mode.
+.TP
+.BI ls( path= \(dq/amsc\(dq ", recursive=False" )
+List entries (Entry objects:
+.BR path ", " name ", " type ", " size ", " mtime ", " checksums ", " is_dir ).
+.TP
+.BI stat( path ", with_checksum=False)" ", exists(" path ), " read_bytes(" path )
+Single entry, existence test, whole-file read into bytes.
+.TP
+.BI get( sources ", " dest ", recursive=False, skip_existing=False, replace=False, resume=False, verify=True, dry_run=False, parallel=4, progress=None)"
+Download; returns a TransferResult
+.RB ( items ", " done ", " skipped ", " failed ", " bytes ", " to_json() ).
+.TP
+.BI put( sources ", " dest ", recursive=False, skip_existing=False, replace=False, make_parents=True, verify=True, dry_run=False, parallel=4, progress=None)"
+Upload.
+.TP
+.BI rm( path ", recursive=False, dry_run=False)" ", mkdir(" path ", parents=False)"
+Remove, create directories.
+.TP
+.BI role_for( path ", write=False)"
+Role a read or write of the path needs ("" for public reads).
+.TP
+.BI token( role ", interactive=True, force=False)" ", cached_token(" role )
+Obtain (via htgettoken) or inspect a role's token (TokenInfo:
+.BR subject ", " scopes ", " groups ", " expires ", " seconds_left ", " expired ", " raw ).
+.TP
+.BI diagnostics( path= \(dq\(dq )
+List of check dicts (name, status, detail, seconds).
+.TP
+.BI third_party_copy( source ", " destination ", push=False, other_issuer=" \(dq\(dq ", other_role=" \(dq\(dq ", other_token_file=" \(dq\(dq )
+WebDAV COPY; returns a TransferItem.
+.TP
+.B fdp.client
+The underlying
+.B fdptools.Client
+.RB ( list ", " stat ", " get ", " put ", " remove ", " mkdir ", " read_bytes ", " tokens() ).
+.SH METACAT
+.B fdp.metacat
+is a
+.B MetaCatAPI
+with
+.BR version() ", " session() ", " login(username, role) ", " logout() ,
+.BR namespaces() ", " datasets(namespace_pattern) ", " dataset(did) ,
+.BR dataset_files(did, with_metadata) ", " file(did, ...) ", " query(mql, with_metadata, namespace) ,
+.BR find_by_path(path) ", " create_namespace(name, owner_role, description) ,
+.BR create_dataset(did, metadata, description) ", " update_dataset(did, metadata, mode, description) ,
+.BR declare_files(dataset_did, files, dry_run) ", " update_file_meta(files, metadata, mode) ,
+.B generate(directory, namespace, dataset, remote=False, **kw)
+(returns {"files", "count", "skipped", "renamed", "bad"}; kw: extension,
+nsubdirs, bad_names, description, remote_path, recursive, sha256) and
+.BR validate(namespace, files, dataset_metadata) .
+Arguments and results are Python lists and dicts.
+.SH ERRORS
+libfdp errors raise
+.BR fdptools.FDPError ,
+a RuntimeError subclass whose
+.B args
+are
+.RI ( message ", " code ", " code_name ", " http_status ).
+.BI fdptools.error_code( exc )
+returns the numeric code (4 auth, 5 not found, 6 exists, 7 network, ...; see
+.BR libfdp (3)).
+.SH CALLBACKS AND THREADS
+Network operations release the GIL, so other Python threads keep running.
+.I progress
+callbacks receive a Progress object
+.RB ( source ", " destination ", " bytes_done ", " bytes_total ", " file_index ", " file_count )
+and run on libfdp worker threads with the GIL held; return False to cancel
+the file (it is reported as failed with a \(lqcancelled\(rq error). An
+exception in the callback is printed and cancels the transfer.
+.SH EXAMPLE
+.nf
+import fdptools
+
+fdp = fdptools.FDP()
+for e in fdp.ls("/amsc/public/treasure/aoj/data")[:3]:
+    print(e.name, fdptools.human_size(e.size), e.checksums.get("adler32"))
+
+r = fdp.get("/amsc/public/amsc.txt", "/tmp/",
+            progress=lambda p: print(p.bytes_done, "/", p.bytes_total) or True)
+assert r.failed == 0
+
+try:
+    fdp.put(["results.h5"], "/amsc/dune/scratch/anorman/")   # dunewrite
+except fdptools.FDPError as exc:
+    print("failed:", fdptools.error_code(exc), exc.args[0])
+
+print(fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")[0]["metadata"])
+.fi
+.SH SEE ALSO
+.BR libfdp (3),
+.BR fdp_c (3),
+.BR fdp\-meta (1)

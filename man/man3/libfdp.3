@@ -1,0 +1,264 @@
+.\" libfdp(3) - C++ API of the Fermi Data Platform client library
+.TH LIBFDP 3 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+libfdp \- C++17 client library for the Fermi Data Platform (dCache WebDAV/XRootD, tokens, MetaCat)
+.SH SYNOPSIS
+.nf
+.B #include <fdp/fdp.hpp>
+.PP
+CMake:  find_package(fdp CONFIG REQUIRED)
+        target_link_libraries(app PRIVATE FDP::fdp)
+.fi
+.SH DESCRIPTION
+.B libfdp
+implements everything the
+.BR fdp\-* (1)
+tools, the GUIs and the bindings do. Public headers live in
+.IR src/include/fdp/ ;
+.I fdp/fdp.hpp
+includes them all. All failures are reported by throwing
+.BR fdp::Error .
+A C ABI is described in
+.BR fdp_c (3)
+and Python bindings in
+.BR fdptools (3).
+.SH ERRORS (fdp/error.hpp)
+.nf
+enum class ErrorCode { Ok=0, Generic=1, Usage=2, Config=3, Auth=4, NotFound=5,
+                       Exists=6, Network=7, Server=8, Checksum=9, Cancelled=10,
+                       Unsupported=11, Partial=12 };
+class Error : public std::runtime_error {
+    ErrorCode code() const; long http_status() const; };
+const char *version(); const char *error_name(ErrorCode);
+.fi
+.PP
+The numeric values are also the C ABI return codes and CLI exit statuses.
+HTTP 401/403 map to Auth, 404 to NotFound, 405/409/412 to Exists, transport
+errors to Network, other statuses to Server; MetaCat 488 (invalid metadata)
+and 400 map to Usage.
+.SH CONFIGURATION (fdp/config.hpp)
+.nf
+struct Config {
+    std::string webdav_url, xrootd_url, metacat_url, metacat_auth_url, amsc_data_api_url;
+    std::string base_path, public_path, default_protocol;
+    std::string vault, issuer, htgettoken, token_dir, role, token_file;
+    long min_lifetime; bool honor_env_token;
+    std::map<std::string, RoleSet> roles;          // RoleSet { read, write }
+    std::string metacat_username, metacat_token_file;
+    std::string globus_client_id, globus_token_file;
+    std::map<std::string, std::string> globus_collections;
+    int parallel, retries; long timeout, connect_timeout;
+    bool verify_checksum, verbose; std::string ca_path, ca_file;
+    std::vector<std::string> sources;
+
+    static Config load(const std::string &config_path = "", const std::string &env_file = "");
+    static Config defaults();
+    void set(const std::string &key, const std::string &value);
+    std::string get(const std::string &key) const;
+    static std::vector<std::string> keys();
+    void apply_yaml_file(const std::string &); void apply_yaml_string(const std::string &);
+    void apply_env_file(const std::string &); void apply_environment();
+    std::string to_yaml() const;
+    RoleSet roles_for(const std::string &project) const;
+};
+std::string home_dir(), user_config_dir(), user_name();
+.fi
+.PP
+.B load
+applies defaults < YAML < .env < environment; callers apply command-line
+values with
+.B set
+afterwards. Keys are dotted
+.RB ( endpoints.webdav ,
+.BR transfer.parallel ,
+.BR roles.dune.write ,
+.BR globus.collections.NAME );
+the environment name is FDP_ + the key upper-cased with '.' replaced by '_'.
+Unknown keys or malformed values throw Error(Config).
+.SH TOKENS (fdp/token.hpp)
+.nf
+enum class Access { Read, Write };
+struct TokenSpec { std::string issuer, role; };
+struct TokenInfo { raw, source, subject, issuer, audience, scopes, groups, username,
+                   issued_at, not_before, expires;
+    int64_t seconds_left() const; bool expired() const;
+    bool allows(Access, const std::string &path, const std::string &base_path) const;
+    bool has_storage_scopes() const; std::string to_json() const; };
+TokenInfo decode_token(const std::string &jwt);
+class TokenManager {
+    explicit TokenManager(const Config &);
+    std::string role_for(const std::string &path, Access, bool anonymous_ok = true) const;
+    std::string project_of(const std::string &path) const;
+    std::string token_file(const TokenSpec &) const;
+    std::optional<TokenInfo> cached(const TokenSpec &) const;
+    std::optional<TokenInfo> override_token() const;
+    TokenInfo get(const TokenSpec &, bool interactive = true, bool force = false, bool headless = false);
+    std::optional<TokenInfo> for_path(const std::string &path, Access, bool anonymous_ok = true);
+    void set_login_mode(bool interactive, bool headless, bool allow_fetch = true);
+    bool destroy(const TokenSpec &);
+    std::string htgettoken_path() const;
+    void set_output_callback(std::function<void(const std::string &)>);
+    TokenSpec spec(const std::string &role) const;
+};
+.fi
+.PP
+.B decode_token
+decodes the JWT payload without verifying the signature (servers do that).
+.B allows
+implements WLCG storage scopes (storage.read/stage for reads,
+storage.create/modify for writes), matching scope paths absolutely or
+relative to
+.IR base_path ;
+tokens without storage scopes are allowed (the server decides).
+.B get
+runs
+.B htgettoken
+.BI "\-a " vault " \-i " issuer " \-r " role " \-o " file
+when the cached token has fewer than min_lifetime seconds left; it is
+serialised by a mutex.
+.B for_path
+returns no token for anonymous public reads; with anonymous_ok=false (XRootD)
+the project's read role is used instead.
+.SH STORAGE (fdp/storage.hpp)
+.nf
+enum class Protocol { WebDAV, XRootD };
+struct Location { Protocol protocol; std::string server, path;
+    std::string url() const; std::string name() const;
+    Location parent() const; Location child(const std::string &) const;
+    static Location parse(const std::string &, const Config &);
+    static bool looks_remote(const std::string &); };
+struct Entry { path, name; EntryType type; int64_t size, mtime;
+               std::map<std::string,std::string> checksums; std::string locality; };
+struct Progress { source, destination, bytes_done, bytes_total, file_index, file_count };
+using ProgressCallback = std::function<bool(const Progress &)>;   // false = cancel
+struct TransferOptions { bool recursive, skip_existing, replace, resume, make_parents,
+                         verify_checksum, dry_run; int parallel;
+                         ProgressCallback progress; std::atomic<bool> *cancel; };
+struct TransferItem { source, destination, bytes, ItemStatus status, checksum, error, seconds };
+struct TransferResult { std::vector<TransferItem> items;
+    int done() const, skipped() const, failed() const; int64_t bytes() const;
+    std::string to_json() const; };
+class StorageBackend { virtual Entry stat(const Location &, bool with_checksum = false);
+    virtual bool exists(const Location &); virtual std::vector<Entry> list(const Location &);
+    virtual void mkdir(const Location &); virtual void remove(const Location &);
+    virtual std::string download(const Location &, const std::string &local, const TransferOptions &, const Progress &);
+    virtual std::string upload(const std::string &local, const Location &, const TransferOptions &, const Progress &);
+    virtual void read(const Location &, const std::function<bool(const char *, size_t)> &sink,
+                      const TransferOptions &, const Progress &); };
+std::unique_ptr<StorageBackend> make_backend(Protocol, const Config &, TokenManager &);
+bool xrootd_available();
+.fi
+.SH CLIENT (fdp/client.hpp)
+.nf
+class Client {
+    explicit Client(Config);
+    Config &config(); TokenManager &tokens(); void reconfigure(const Config &);
+    Location location(const std::string &) const; StorageBackend &backend(Protocol);
+    Entry stat(const std::string &, bool with_checksum = false);
+    bool exists(const std::string &);
+    std::vector<Entry> list(const std::string &, bool recursive = false);
+    void mkdir(const std::string &, bool parents = false);
+    TransferResult remove(const std::string &, bool recursive = false, bool dry_run = false);
+    TransferResult get(const std::vector<std::string> &remotes, const std::string &local_dest, const TransferOptions &);
+    TransferResult put(const std::vector<std::string> &locals, const std::string &remote_dest, const TransferOptions &);
+    void read(const std::string &remote, const std::function<bool(const char *, size_t)> &sink,
+              const TransferOptions & = {});
+};
+.fi
+.PP
+.B get
+and
+.B put
+plan the whole transfer first (cp \-r semantics, remote directory creation,
+existing-destination policy), then run the files with
+.I parallel
+OpenMP threads, retrying transient errors. Per-file failures are reported in
+the result, not thrown. Progress callbacks run on worker threads.
+.B reconfigure
+must not be called while operations are in flight.
+.SH METACAT (fdp/metacat.hpp)
+.nf
+class MetaCat {
+    MetaCat(const Config &, TokenManager &);
+    std::string server_version();
+    std::optional<MetaCatSession> session() const;     // { user, expires, token_file }
+    MetaCatSession login(const std::string &username = "", const std::string &role = "");
+    bool logout();
+    std::string namespaces(), get_namespace(name), datasets(pattern), dataset(did),
+                dataset_files(did, with_metadata), file(did, ...), query(mql, with_metadata, ns),
+                find_by_path(storage_path);
+    std::string create_namespace(name, owner_role, description),
+                create_dataset(did, metadata_json, description),
+                update_dataset(did, metadata_json, mode, description),
+                declare_files(dataset_did, files_json, dry_run),
+                update_file_meta(files_json, metadata_json, mode);
+};
+.fi
+.PP
+All records are JSON text. Reads are anonymous; writes need
+.BR login ,
+which exchanges a bearer token at the MetaCat auth server for an
+.B X\-Authentication\-Token
+stored mode 600. Both application/json and application/json\-seq responses
+are accepted.
+.SH AMSC HELPERS (fdp::amsc)
+.nf
+bool name_ok(const std::string &); std::string fix_name(const std::string &);
+struct GenerateOptions { namespace_name, dataset, extension, description; int nsubdirs;
+                         BadNames bad_names /* Abort, Ignore, Fix */; bool recursive, sha256;
+                         std::string remote_path; progress; };
+struct GenerateResult { std::string files_json; int count; skipped, renamed, bad; };
+GenerateResult generate_local(const Config &, const std::string &dir, const GenerateOptions &);
+GenerateResult generate_remote(Client &, const std::string &remote_dir, const GenerateOptions &);
+std::string dataset_metadata(const Config &, dataset, description, remote_dir);
+std::vector<Problem> validate(namespace, files_json, dataset_metadata_json = "");
+.fi
+.SH THIRD-PARTY COPY (fdp/tpc.hpp)
+.nf
+struct TpcOptions { Mode mode /* Pull, Push */; other_issuer, other_role, other_token_file;
+                    ProgressCallback progress; std::atomic<bool> *cancel; };
+TransferItem third_party_copy(Client &, const std::string &source, const std::string &destination,
+                              const TpcOptions &);
+.fi
+.SH DIAGNOSTICS (fdp/diag.hpp)
+.nf
+struct Check { name; CheckStatus status /* Ok, Warn, Fail, Skip */; detail; double seconds; };
+std::vector<Check> run_diagnostics(Client &, const std::string &path = "");
+std::string checks_to_json(const std::vector<Check> &);
+.fi
+.PP
+.B run_diagnostics
+switches the token manager to cached-only mode (no htgettoken runs).
+.SH CHECKSUMS AND FORMATTING
+.nf
+class Adler32 { void update(const void *, size_t); uint32_t value() const; std::string hex() const; };
+class Sha256  { void update(const void *, size_t); std::string hex(); };
+std::string file_checksum(const std::string &path, const std::string &algo);
+std::string digest_header_value(const std::string &header, const std::string &algo);
+std::string human_size(int64_t), human_duration(int64_t), format_time_utc(int64_t), format_time_local(int64_t);
+.fi
+.SH EXAMPLE
+.nf
+#include <fdp/fdp.hpp>
+#include <iostream>
+
+int main() {
+    fdp::Client client(fdp::Config::load());
+    for (const auto &e : client.list("/amsc/public/treasure/aoj/data"))
+        std::cout << e.name << " " << fdp::human_size(e.size) << "\\n";
+    fdp::TransferOptions opts;
+    opts.parallel = 4;
+    opts.progress = [](const fdp::Progress &p) {
+        std::cerr << p.source << " " << p.bytes_done << "\\n"; return true; };
+    auto r = client.get({"/amsc/public/amsc.txt"}, "./", opts);
+    return r.failed() ? 1 : 0;
+}
+.fi
+.SH SEE ALSO
+.BR fdp_c (3),
+.BR fdptools (3),
+.BR fdp\-ls (1),
+.BR fdp\-get (1),
+.BR fdp\-put (1),
+.BR fdp\-meta (1),
+.BR htgettoken (1)
