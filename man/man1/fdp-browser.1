@@ -1,0 +1,97 @@
+.\" Documentation for Fermi Data Platform Tools
+.TH FDP\-BROWSER 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+fdp\-browser \- FDP Browser, the native macOS app for the Fermi Data Platform
+.SH SYNOPSIS
+.B ./start\-fdp\-browser.sh
+[\fB\-\-path\fP \fIPATH\fP] [\fB\-\-select\fP \fINAME\fP]
+.br
+.B open
+"build/xcode/Build/Products/Release/FDP Browser.app"
+.B \-\-args
+[\fIlaunch arguments\fP]
+.SH DESCRIPTION
+\fBFDP Browser\fP is a SwiftUI application for macOS 14 or later. It calls
+libfdp through its C ABI (\fBfdp_c\fP(3)), so it behaves like the
+command-line tools and
+.BR fdp\-qt (1)
+and reads the same configuration.
+.TP
+.B Sidebar
+Locations (Public, FDP root), one entry per project of the roles map, the
+token state of every role (green, orange below 10 minutes, red when expired,
+gray when none; the context menu gets a token), and the MetaCat session.
+.TP
+.B Path bar and file table
+Enter a path or URL. The table is sortable by name, size, time and adler32.
+Double-clicking a directory enters it. The context menu offers Open, Copy URL
+and Copy Path. Dropping files from the Finder uploads them into the current
+directory (existing files are skipped).
+.TP
+.B Toolbar
+Back, Up, Refresh, Download (choose a local folder; existing files skipped),
+Upload (choose files or folders; optionally replace existing files), New
+Folder, Delete (recursive, confirmed), Declare, MetaCat window, Tokens menu
+(get a token per role, MetaCat log in), Inspector toggle.
+.TP
+.B Inspector
+Storage details of the selected entry (path, size, time, checksums, URL, read
+and write roles) and its MetaCat record (looked up by \fBfn.path\fP) as an
+outline.
+.TP
+.B Transfers and Log
+The bottom panel shows running and finished transfers with progress, rate and
+Cancel, plus a log of operations and htgettoken output.
+.TP
+.B Declare sheet
+Generate, validate and declare MetaCat records for the selected entries,
+creating the namespace and dataset when needed (dry run available).
+.TP
+.B MetaCat window
+Namespaces, datasets and files, and MQL queries with optional metadata.
+.TP
+.B Diagnostics window
+The
+.BR fdp\-diag (1)
+checks for the current directory.
+.TP
+.B Settings
+Edits endpoints, token, transfer, role and Globus keys and saves them to
+\fB~/.config/fdp/fdp.yaml\fP.
+.PP
+When htgettoken needs a browser login, an alert shows the URL with an
+\(lqOpen Browser\(rq button.
+.SH LAUNCH ARGUMENTS
+.TP
+.BI \-\-path " PATH"
+Initial FDP directory (default: \fBstorage.public_path\fP).
+.TP
+.BI \-\-select " NAME"
+Select this entry once the directory is listed.
+.TP
+.BI \-\-screenshot " FILE"
+Save a PNG of the window after \fB\-\-screenshot\-delay\fP and quit.
+.TP
+.BI \-\-screenshot\-delay " S"
+Seconds before the screenshot (default 6).
+.SH BUILDING
+.nf
+cmake \-S . \-B build && cmake \-\-build build \-\-target fdp
+cd src/swift && xcodegen generate
+xcodebuild \-project FDPBrowser.xcodeproj \-scheme FDPBrowser \e
+    \-configuration Release \-derivedDataPath ../../build/xcode \e
+    FDP_BUILD_DIR=$PWD/../../build build
+.fi
+.PP
+A build phase copies \fBlibfdp*.dylib\fP into \fBContents/Frameworks\fP. Its
+other dependencies (Homebrew curl/OpenSSL/Boost/yaml-cpp/XRootD) are linked
+from their installed locations, so this build is for the build machine.
+.SH FILES
+.TP
+.B ~/.config/fdp/fdp.yaml
+Settings written by the app.
+.SH SEE ALSO
+.BR start\-fdp\-browser (1),
+.BR stop\-fdp\-browser (1),
+.BR fdp\-qt (1),
+.BR fdp_c (3)

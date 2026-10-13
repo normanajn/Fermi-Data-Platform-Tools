@@ -220,6 +220,66 @@ struct TpcOptions { Mode mode /* Pull, Push */; other_issuer, other_role, other_
 TransferItem third_party_copy(Client &, const std::string &source, const std::string &destination,
                               const TpcOptions &);
 .fi
+.SH GLOBUS (fdp/globus.hpp)
+.nf
+struct GlobusToken { resource_server, access_token, refresh_token, scope;
+                     int64_t expires_at; int64_t seconds_left() const; };
+struct GlobusLoginRequest { std::string url, verifier, scope; };
+class GlobusAuth {
+    explicit GlobusAuth(const Config &);
+    std::string scope_for(const std::vector<std::string> &collections) const;
+    GlobusLoginRequest start_login(const std::vector<std::string> &collections,
+                                   const std::string &domain = "") const;
+    GlobusToken finish_login(const GlobusLoginRequest &, const std::string &auth_code);
+    std::optional<GlobusToken> stored() const;
+    std::string access_token();     // $GLOBUS_ACCESS_TOKEN, else stored (refreshed)
+    bool logout();
+    const std::string &token_file() const;
+};
+std::string globus_url(const Config &, const std::string &spec);
+class AmscDataApi {
+    explicit AmscDataApi(const Config &);
+    std::string health();
+    std::string submit(token, source_url, destination_url, label);   // JSON with transfer_uuid
+    std::string status(token, transfer_uuid);
+    std::string cancel(token, transfer_uuid);
+};
+.fi
+.PP
+.B GlobusAuth
+implements the Globus Auth native-app flow with PKCE (S256).
+.B start_login
+returns the authorization URL and code verifier. The URL requests
+.BR scope_for() :
+the AmSC API scope
+(\fBhttps://auth.globus.org/scopes/\fP\fIglobus.resource_server\fP\fB/transfer\fP)
+with a dependent transfer scope that carries the
+.B data_access
+scope of each collection (configured name or UUID), and
+.B session_required_single_domain
+when a domain is given.
+.B finish_login
+exchanges the code shown by Globus for tokens and stores the token for the
+resource server (top level or in
+.BR other_tokens )
+in
+.B globus.token_file
+(default ~/.config/fdp/globus_tokens.json, mode 600).
+.B access_token
+refreshes the token when fewer than 300 s remain.
+.B globus_url
+turns
+.IR NAME :/path,
+.IR UUID :/path
+or a globus:// URL into a globus:// URL, using
+.BR globus.collections .
+.B AmscDataApi
+calls
+.B endpoints.amsc_data_api
+(\fB/health\fP, \fB/transfer/globus\fP), sending the token as the raw
+Authorization header value. All methods throw
+.B Error
+on failure.
 .SH DIAGNOSTICS (fdp/diag.hpp)
 .nf
 struct Check { name; CheckStatus status /* Ok, Warn, Fail, Skip */; detail; double seconds; };
@@ -261,4 +321,5 @@ int main() {
 .BR fdp\-get (1),
 .BR fdp\-put (1),
 .BR fdp\-meta (1),
+.BR fdp\-globus (1),
 .BR htgettoken (1)

@@ -356,3 +356,90 @@ python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
 | 10 | cancelled |
 | 11 | unsupported |
 | 12 | partial (some items failed) |
+
+## 12. Globus / AmSC data movement API
+
+`fdp-globus` submits Globus transfers through the AmSC data movement API
+(`https://amsc-data-api.nersc.gov`, currently a demo instance). It uses a
+Globus login, not a vault token. The defaults are the AmSC public client
+(`globus.client_id`) and resource server (`globus.resource_server`) from
+`generate_token.py`.
+
+```sh
+# one-time login: consent to data_access on the collections you will use;
+# --domain forces an identity from that domain (NERSC accounts)
+fdp-globus login -C fdp_public -C nersc --domain nersc.gov
+fdp-globus whoami
+
+# configured collection names (globus.collections.*)
+fdp-globus collections
+
+# copy the AOJ dataset to NERSC scratch, wait for completion
+fdp-globus submit --label "AOJ to NERSC" --wait \
+    fdp_public:/amsc/public/treasure/aoj/ nersc:/pscratch/sd/a/anorman/
+
+# later
+fdp-globus status 6ec65387-2322-11f1-927c-02ea150f82e1
+fdp-globus cancel 6ec65387-2322-11f1-927c-02ea150f82e1
+```
+
+Endpoints are `NAME:/path` (configured name), `UUID:/path` or
+`globus://UUID/path`. Add collections with
+`--set globus.collections.mysite=<uuid>` or in `config/fdp.yaml`.
+
+The token is stored in `~/.config/fdp/globus_tokens.json` (mode 600) and
+refreshed automatically. `GLOBUS_ACCESS_TOKEN` overrides it. To use the API
+directly:
+
+```sh
+curl -H "Authorization: $(fdp-globus token)" \
+     https://amsc-data-api.nersc.gov/transfer/globus/6ec65387-2322-11f1-927c-02ea150f82e1
+```
+
+The dCache no-overwrite rule applies to Globus uploads into FDP too: delete the
+destination first or use a sync level that skips existing files.
+
+## 13. GUIs
+
+### fdp-qt (Linux, macOS, Windows)
+
+```sh
+./start-fdp-qt.sh --remote /amsc/public/treasure/aoj/data --local ~/data
+```
+
+- **Left:** local files. **Right:** the FDP directory (path field accepts
+  `/amsc/...`, `public/dune` or URLs).
+- **Upload:** drop local files on the FDP pane, or select them and press
+  *Upload*. You choose between skipping existing remote files and replacing
+  them.
+- **Download:** drag FDP entries to the local pane, double-click a file, or
+  use *Download*. Existing local files are skipped.
+- **Transfers tab:** progress and rate; right-click to cancel, retry or clear.
+- **Metadata tab:** storage details and the MetaCat record of the selected
+  file (matched by `fn.path`).
+- **MetaCat tab:** namespaces, datasets and files, MQL queries, and *Log in*
+  for declaring.
+- **Declare...** (toolbar or context menu): generate, validate and declare
+  records for the selection.
+- **Role / Get token:** token lifetime per role. A login URL appears in a
+  dialog when htgettoken needs a browser.
+- **File → Settings:** endpoints, roles, transfer options, saved as YAML.
+  **Help → Diagnostics** runs the `fdp-diag` checks.
+
+### FDP Browser (macOS 14+)
+
+```sh
+./start-fdp-browser.sh --path /amsc/public/treasure/aoj/data
+```
+
+- **Sidebar:** locations, projects from the roles map, the token state of
+  each role (right-click → get token), and the MetaCat session.
+- **Table:** sortable listing. Double-click a folder to enter it. Drop Finder
+  files to upload.
+- **Toolbar:** Download (choose a folder), Upload (optionally replace),
+  New Folder, Delete, Declare, MetaCat window, Tokens menu, Inspector.
+- **Inspector:** storage details and the MetaCat record.
+- **Bottom panel:** transfers (cancel) and log.
+- **Settings (⌘,):** saved to `~/.config/fdp/fdp.yaml`.
+
+Stop the GUIs with `./stop-fdp-qt.sh` / `./stop-fdp-browser.sh`.

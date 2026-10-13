@@ -264,6 +264,53 @@ given as JSON values or as strings containing JSON.
 .PP
 Writes need a session from
 .BR login .
+.SH GLOBUS OPERATIONS
+.BI "int fdp_globus(fdp_client *" c ", const char *" op ", const char *" args_json ", char **" json ", char **" error );
+.PP
+Globus login and transfers through the AmSC data movement API (see
+.BR fdp\-globus (1)).
+.I source
+and
+.I destination
+are
+.IR NAME :/path,
+.IR UUID :/path
+or globus:// URLs.
+.TP
+.B collections
+{} \(-> {"\fIname\fP": "\fIuuid\fP", ...} from globus.collections.
+.TP
+.B health
+{} \(-> the API's /health response.
+.TP
+.B start_login
+{"collections": [names or UUIDs], "domain"} \(-> {"url", "verifier", "scope"}.
+Show the URL to the user and keep the verifier.
+.TP
+.B finish_login
+{"verifier", "code"} \(-> {"expires_at", "refreshable"}. Stores the token
+(mode 600).
+.TP
+.B whoami
+{} \(-> {"resource_server", "expires_at", "seconds_left", "refreshable",
+"scope"} or null.
+.TP
+.B logout
+{} \(-> true or false.
+.TP
+.B submit
+{"source", "destination", "label"} \(-> the API's JSON (contains
+"transfer_uuid").
+.TP
+.B status
+{"id"} \(-> transfer status JSON ("status", "bytes_transferred", ...).
+.TP
+.B cancel
+{"id"} \(-> the API's JSON.
+.PP
+submit, status and cancel use the stored login (refreshed as needed) or
+.BR $GLOBUS_ACCESS_TOKEN ;
+without either they return FDP_E_AUTH.
 .SH EXAMPLE
 .nf
 #include <fdp/fdp_c.h>
@@ -293,4 +340,6 @@ int main(void) {
 .SH SEE ALSO
 .BR libfdp (3),
 .BR fdptools (3),
-.BR fdp\-get (1)
+.BR fdp\-get (1),
+.BR fdp\-globus (1),
+.BR fdp\-browser (1)

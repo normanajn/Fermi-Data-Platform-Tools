@@ -1,0 +1,27 @@
+.\" Documentation for Fermi Data Platform Tools
+.TH START\-FDP\-QT 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+start\-fdp\-qt.sh \- build if needed and launch the fdp\-qt GUI
+.SH SYNOPSIS
+.B ./start\-fdp\-qt.sh
+[\fIfdp\-qt options\fP]
+.SH DESCRIPTION
+If \fBfdp\-qt\fP is not built, runs \fB./bootstrap.sh \-\-with\-qt
+\-\-no\-tests\fP; otherwise rebuilds the \fBfdp\-qt\fP target. Then it puts
+\fBvenv/bin\fP (htgettoken) first on \fBPATH\fP, starts the GUI in the
+background, and records its pid in \fB$TMPDIR/fdp\-qt.\fP\fIuid\fP\fB.pid\fP.
+Arguments are passed to
+.BR fdp\-qt (1).
+.SH ENVIRONMENT
+.TP
+.B BUILD_DIR
+Build directory (default \fBbuild\fP).
+.SH EXAMPLES
+.nf
+\&./start\-fdp\-qt.sh \-\-remote /amsc/dune \-\-local ~/data
+BUILD_DIR=build\-dbg ./start\-fdp\-qt.sh
+.fi
+.SH SEE ALSO
+.BR stop\-fdp\-qt (1),
+.BR fdp\-qt (1),
+.BR bootstrap (1)

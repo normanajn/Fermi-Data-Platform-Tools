@@ -81,6 +81,43 @@ with
 nsubdirs, bad_names, description, remote_path, recursive, sha256) and
 .BR validate(namespace, files, dataset_metadata) .
 Arguments and results are Python lists and dicts.
+.SH GLOBUS
+.nf
+auth = fdptools._native.GlobusAuth(fdp.client.config)
+req = auth.start_login(["fdp_public", "nersc"], "nersc.gov")   # GlobusLoginRequest
+print(req.url)                       # open, log in, copy the code
+tok = auth.finish_login(req, code)   # GlobusToken, stored mode 600
+api = fdptools._native.AmscDataApi(fdp.client.config)
+out = api.submit(auth.access_token(),
+                 fdptools._native.globus_url(fdp.client.config, "fdp_public:/amsc/public/treasure/aoj/"),
+                 fdptools._native.globus_url(fdp.client.config, "nersc:/pscratch/sd/a/anorman/"),
+                 "AOJ to NERSC")      # JSON text with transfer_uuid
+.fi
+.TP
+.B GlobusAuth(config)
+.BR scope_for(collections) ", " start_login(collections=[], domain="") ,
+.BR finish_login(request, code) ", " stored() " (GlobusToken or None)" ,
+.BR access_token() " (refreshes; honours $GLOBUS_ACCESS_TOKEN)" ,
+.BR logout() ", " token_file .
+.TP
+.B GlobusToken
+.BR resource_server ", " access_token ", " scope ", " expires_at ,
+.BR seconds_left ", " refreshable .
+.TP
+.B GlobusLoginRequest
+.BR url ", " verifier ", " scope .
+.TP
+.B AmscDataApi(config)
+.BR health() ", " submit(token, source_url, destination_url, label="") ,
+.BR status(token, id) ", " cancel(token, id) ;
+results are JSON text.
+.TP
+.BI globus_url( config ", " spec )
+Resolve
+.IR NAME :/path
+or
+.IR UUID :/path
+to a globus:// URL.
 .SH ERRORS
 libfdp errors raise
 .BR fdptools.FDPError ,
@@ -121,4 +158,5 @@ print(fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")[
 .SH SEE ALSO
 .BR libfdp (3),
 .BR fdp_c (3),
-.BR fdp\-meta (1)
+.BR fdp\-meta (1),
+.BR fdp\-globus (1)

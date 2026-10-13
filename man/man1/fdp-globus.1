@@ -1,0 +1,166 @@
+.\" Documentation for Fermi Data Platform Tools
+.TH FDP\-GLOBUS 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+fdp\-globus \- Globus login and transfers through the AmSC data movement API
+.SH SYNOPSIS
+.B fdp\-globus
+.I COMMAND
+[\fIARGS\fP] [\fIoptions\fP]
+.SH DESCRIPTION
+\fBfdp\-globus\fP drives Globus transfers between the Fermi Data Platform and
+other Globus collections (e.g. NERSC) through the AmSC data movement API
+(\fBendpoints.amsc_data_api\fP, default \fBhttps://amsc\-data\-api.nersc.gov\fP).
+That server is a demonstration instance run by LBNL; its URL is configurable.
+.PP
+Authentication uses Globus Auth, not the Fermilab vault: \fBlogin\fP runs the
+OAuth2 native-app flow with PKCE. It prints (and, unless \fB\-\-no\-browser\fP,
+opens) an authorization URL; after logging in, paste the authorization code
+shown by Globus. The requested scope is the AmSC API scope
+(\fBhttps://auth.globus.org/scopes/\fP\fIresource_server\fP\fB/transfer\fP) with
+the Globus transfer scope as a dependency, which in turn depends on the
+\fBdata_access\fP scope of every collection given with \fB\-C\fP. The defaults
+are the public client and resource server used by AmSC's
+\fBgenerate_token.py\fP:
+.RS
+.nf
+globus.client_id        57554043\-6dd8\-410b\-8ece\-cd54e9c003bb
+globus.resource_server  08da012c\-6998\-46f9\-9375\-a6985ebe3f2b
+.fi
+.RE
+.PP
+The resulting access and refresh tokens are stored in
+\fB~/.config/fdp/globus_tokens.json\fP (mode 600). Access tokens are refreshed
+automatically when fewer than 300 seconds remain. If
+\fB$GLOBUS_ACCESS_TOKEN\fP is set it is used instead of the stored token. The
+token is sent as the raw value of the \fBAuthorization\fP header, as the AmSC
+API expects.
+.PP
+Endpoints are written \fINAME\fP\fB:/\fP\fIpath\fP, where \fINAME\fP is a key
+of \fBglobus.collections\fP in the configuration (\fBfdp_public\fP,
+\fBnersc\fP by default), \fIUUID\fP\fB:/\fP\fIpath\fP, or a full
+\fBglobus://\fP\fIUUID\fP\fB/\fP\fIpath\fP URL.
+.SH COMMANDS
+.TP
+.BR login " [\-C \fICOLL\fP]... [\-\-domain \fIDOMAIN\fP]"
+Globus login with consent to \fBdata_access\fP on the given mapped
+collections. \fB\-\-domain\fP sets \fBsession_required_single_domain\fP (e.g.
+\fBnersc.gov\fP when a NERSC identity is needed).
+.TP
+.B logout
+Delete the stored Globus token file.
+.TP
+.B whoami
+Show the stored token: file, resource server, expiry, whether it is
+refreshable, scope. Exit 4 if not logged in.
+.TP
+.B token
+Print a valid access token (refreshing it if needed), e.g. for curl or the
+API's web UI.
+.TP
+.B collections
+List the configured collection names and UUIDs.
+.TP
+.B health
+Query the API's \fB/health\fP endpoint.
+.TP
+.BI submit " SRC DST"
+Submit a transfer (\fBPOST /transfer/globus\fP). Prints the
+\fBtransfer_uuid\fP. With \fB\-\-wait\fP, polls until it finishes.
+.TP
+.BI status " ID"
+Show a transfer's status (\fBGET /transfer/globus/\fP\fIID\fP). With
+\fB\-\-wait\fP, poll until \fBSUCCEEDED\fP, \fBFAILED\fP, \fBCANCELED\fP or
+\fBINACTIVE\fP.
+.TP
+.BI cancel " ID"
+Cancel a transfer (\fBDELETE /transfer/globus/\fP\fIID\fP).
+.SH OPTIONS
+.TP
+.BR \-C ", " \-\-collection " \fINAME\fP|\fIUUID\fP"
+login: mapped collection needing \fBdata_access\fP consent (repeatable).
+.TP
+.BI \-\-domain " DOMAIN"
+login: required identity domain.
+.TP
+.BR \-l ", " \-\-label " \fITEXT\fP"
+submit: transfer label.
+.TP
+.BR \-w ", " \-\-wait
+submit/status: poll until the transfer finishes.
+.TP
+.BI \-\-interval " SECONDS"
+Poll interval for \fB\-\-wait\fP (default 30, minimum 5).
+.TP
+.B \-\-no\-browser
+login: print the URL only.
+.TP
+.B \-\-json
+Print the API's JSON responses unchanged.
+.PP
+The other common options (\fB\-\-config\fP, \fB\-\-env\-file\fP,
+\fB\-\-set\fP, \fB\-v\fP, \fB\-q\fP, \fB\-h\fP, \fB\-\-version\fP) are
+described in
+.BR fdp\-ls (1).
+.SH CONFIGURATION
+.TP
+.B globus.client_id
+Native-app client id (\fBFDP_GLOBUS_CLIENT_ID\fP).
+.TP
+.B globus.resource_server
+Resource server of the AmSC API (\fBFDP_GLOBUS_RESOURCE_SERVER\fP).
+.TP
+.B globus.domain
+Default \fB\-\-domain\fP (\fBFDP_GLOBUS_DOMAIN\fP).
+.TP
+.B globus.token_file
+Token file (default \fB~/.config/fdp/globus_tokens.json\fP).
+.TP
+.BI globus.collections. NAME
+Collection UUIDs (\fBFDP_GLOBUS_COLLECTIONS_\fP\fINAME\fP).
+.TP
+.B endpoints.amsc_data_api
+API base URL (\fBFDP_ENDPOINTS_AMSC_DATA_API\fP).
+.SH ENVIRONMENT
+.TP
+.B GLOBUS_ACCESS_TOKEN
+Access token to use instead of the stored login.
+.SH FILES
+.TP
+.B ~/.config/fdp/globus_tokens.json
+Access and refresh token, mode 600. Treat it as a password.
+.SH EXIT STATUS
+0 success, 1 transfer FAILED (\fBstatus \-\-wait\fP), 2 usage error, 3
+configuration error, 4 not logged in or token rejected, 7 network error, 8
+unexpected HTTP status.
+.SH EXAMPLES
+Log in with consent for the FDP public collection and NERSC, requiring a NERSC
+identity:
+.PP
+.RS
+.nf
+fdp\-globus login \-C fdp_public \-C nersc \-\-domain nersc.gov
+.fi
+.RE
+.PP
+Copy the AOJ dataset to NERSC scratch and wait for it:
+.PP
+.RS
+.nf
+fdp\-globus submit \-\-label "AOJ to NERSC" \-\-wait \e
+    fdp_public:/amsc/public/treasure/aoj/ nersc:/pscratch/sd/a/anorman/
+.fi
+.RE
+.PP
+Check a transfer, or use the token with curl:
+.PP
+.RS
+.nf
+fdp\-globus status 6ec65387\-2322\-11f1\-927c\-02ea150f82e1
+curl \-H "Authorization: $(fdp\-globus token)" \e
+    https://amsc\-data\-api.nersc.gov/transfer/globus/6ec65387\-2322\-11f1\-927c\-02ea150f82e1
+.fi
+.RE
+.SH SEE ALSO
+.BR fdp\-tpc (1),
+.BR fdp\-diag (1),
+.BR libfdp (3)

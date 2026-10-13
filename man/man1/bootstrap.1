@@ -1,0 +1,110 @@
+.\" Documentation for Fermi Data Platform Tools
+.TH BOOTSTRAP 1 "2026-10-13" "fdp-tools 0.0.1" "Fermi Data Platform Tools"
+.SH NAME
+bootstrap.sh, bootstrap.ps1 \- set up and build Fermi Data Platform Tools
+.SH SYNOPSIS
+.B ./bootstrap.sh
+[\fIoptions\fP]
+.br
+.B powershell \-ExecutionPolicy Bypass \-File bootstrap.ps1
+[\fIparameters\fP]
+.SH DESCRIPTION
+\fBbootstrap.sh\fP (macOS and Linux) optionally installs system packages,
+creates or updates the Python virtual environment \fBvenv/\fP from
+\fBrequirements.txt\fP (htgettoken, pybind11, scikit-build-core, pytest,
+PyYAML), configures and builds the project with CMake (CLIs, libfdp and the
+fdptools Python extension), and runs \fBctest\fP.
+.PP
+\fBbootstrap.ps1\fP does the same on Windows 11 using vcpkg; XRootD is
+disabled there.
+.SH OPTIONS
+.TP
+.B \-\-install\-deps
+Install system packages: Homebrew on macOS (cmake boost yaml-cpp openssl@3
+cppunit pkg-config libomp pybind11, xrootd, qtbase); dnf or apt on Linux
+(uses sudo).
+.TP
+.B \-\-no\-build
+Only set up the venv.
+.TP
+.B \-\-with\-qt
+Also build the
+.BR fdp\-qt (1)
+GUI.
+.TP
+.B \-\-no\-xrootd
+Build without the XRootD backend.
+.TP
+.B \-\-debug
+Debug build (default RelWithDebInfo).
+.TP
+.BI \-\-build\-dir " DIR"
+Build directory (default \fBbuild\fP).
+.TP
+.BI \-\-htgettoken\-src " DIR"
+Install htgettoken from this checkout instead of PyPI.
+.TP
+.B \-\-fresh
+Discard the CMake cache before configuring.
+.TP
+.B \-\-no\-tests
+Do not run ctest.
+.TP
+.BI \-\-qt\-prefix " DIR"
+Qt 6 installation to use (implies \fB\-\-with\-qt\fP). Default: Homebrew
+qtbase, else the newest \fB~/Qt/6.*/{macos,gcc_64}\fP.
+.TP
+.BI \-\-aqt\-qt " VERSION"
+Download Qt \fIVERSION\fP into \fB~/Qt\fP with aqtinstall (implies
+\fB\-\-with\-qt\fP). Use this on macOS when a linked qt@5 conflicts with
+Homebrew's qtbase.
+.TP
+.BR \-h ", " \-\-help
+Show the help.
+.SH WINDOWS PARAMETERS
+.TP
+.B \-InstallDeps
+Clone and bootstrap vcpkg if needed, then install curl, openssl, boost-json,
+boost-program-options, boost-property-tree, yaml-cpp, cppunit, pybind11
+(qtbase with \-WithQt).
+.TP
+.B \-WithQt
+Build the Qt GUI.
+.TP
+.B \-Debug
+Debug configuration.
+.TP
+.B \-NoBuild
+Only set up \fBvenv\e\fP.
+.TP
+.B \-NoTests
+Skip ctest.
+.TP
+.BI \-BuildDir " DIR"
+Build directory (default build).
+.TP
+.BI \-Vcpkg " DIR"
+vcpkg root (default \fB$env:VCPKG_ROOT\fP, else \fBC:\evcpkg\fP).
+.TP
+.BI \-HtgettokenSrc " DIR"
+Install htgettoken from a checkout.
+.SH ENVIRONMENT
+.TP
+.B PYTHON
+Interpreter used to create the venv (default python3).
+.TP
+.B CMAKE_ARGS
+Extra arguments passed to cmake.
+.SH EXAMPLES
+.nf
+\&./bootstrap.sh \-\-install\-deps
+\&./bootstrap.sh \-\-fresh \-\-htgettoken\-src ../htgettoken
+\&./bootstrap.sh \-\-aqt\-qt 6.11.3
+CMAKE_ARGS="\-DFDP_WITH_OPENMP=OFF" ./bootstrap.sh \-\-debug \-\-build\-dir build\-dbg
+.fi
+.SH EXIT STATUS
+0 on success, 2 on unknown options, non-zero if a step fails.
+.SH SEE ALSO
+.BR start\-fdp\-qt (1),
+.BR start\-fdp\-browser (1),
+.BR fdp\-diag (1)

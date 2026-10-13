@@ -1,0 +1,207 @@
+# Installing, building and running Fermi Data Platform Tools
+
+This guide covers macOS, Linux and Windows 11: system dependencies, the Python
+virtual environment, the CMake build (libfdp, the `fdp-*` CLIs, the `fdptools`
+Python extension, the `fdp-qt` GUI), the macOS app *FDP Browser*, and the
+tests. All commands are run from the repository root unless noted.
+
+## 1. Quick start
+
+```sh
+git clone git@github.com:normanajn/Fermi-Data-Platform-Tools.git
+cd Fermi-Data-Platform-Tools
+./bootstrap.sh --install-deps      # system packages, venv/, build/, ctest
+build/fdp-diag                     # endpoints, htgettoken, tokens
+build/fdp-ls -l /amsc/public
+```
+
+`bootstrap.sh --help` lists every option; see also `man -M man bootstrap`.
+
+## 2. macOS (13+ for the CLIs, 14+ for FDP Browser)
+
+Dependencies come from Homebrew:
+
+```sh
+brew install cmake boost yaml-cpp openssl@3 cppunit pkg-config libomp pybind11 xrootd xcodegen
+./bootstrap.sh                     # or ./bootstrap.sh --install-deps to let it run brew
+```
+
+libcurl comes from the macOS SDK. OpenMP uses Homebrew's `libomp`, which
+CMake finds automatically under `/opt/homebrew/opt/libomp`.
+
+### Qt 6 for fdp-qt
+
+Homebrew's `qtbase` refuses to install while `qt@5` is linked (both provide
+`qmake` and friends). To avoid unlinking `qt@5`, install a private Qt 6 into
+`~/Qt` with aqtinstall. This touches no system packages:
+
+```sh
+./bootstrap.sh --aqt-qt 6.11.3                       # downloads ~/Qt/6.11.3/macos, builds with Qt
+./bootstrap.sh --qt-prefix ~/Qt/6.11.3/macos         # reuse an existing Qt
+brew install qtbase && ./bootstrap.sh --with-qt      # if qt@5 is not linked
+```
+
+`--with-qt` without a prefix uses Homebrew `qtbase` if present, else the newest
+`~/Qt/6.*/macos`.
+
+### Deployment target
+
+`CMAKE_OSX_DEPLOYMENT_TARGET` defaults to 14.0, matching FDP Browser. Homebrew
+bottles are built for newer macOS releases, so the linker warns
+(`built for newer version`). Builds work on the build machine. Redistributable
+binaries need dependencies built for 14.0 (packaging phase).
+
+## 3. Linux (RHEL/Alma 9, Fedora, Debian/Ubuntu)
+
+```sh
+./bootstrap.sh --install-deps            # uses sudo dnf / sudo apt-get
+```
+
+Packages it installs:
+
+| dnf | apt |
+|-----|-----|
+| gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel pkgconf-pkg-config python3-devel pybind11-devel xrootd-client-devel (qt6-qtbase-devel with --with-qt) | g++ cmake make libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev libxrootd-client-dev (qt6-base-dev with --with-qt) |
+
+On EL9, `xrootd-client-devel` comes from EPEL or OSG; if it is missing, build
+with `--no-xrootd`. Boost must be at least 1.75 (Boost.JSON); on older
+distributions install a newer Boost and pass
+`CMAKE_ARGS="-DBoost_ROOT=/opt/boost"`.
+
+The Python code (fdptools, tests) supports Python 3.9, the EL9 system Python:
+
+```sh
+PYTHON=/usr/bin/python3.9 ./bootstrap.sh --fresh
+```
+
+A Qt 6 without system packages: `./bootstrap.sh --aqt-qt 6.11.3` (installs
+`~/Qt/6.11.3/gcc_64`).
+
+## 4. Windows 11
+
+Dependencies come from vcpkg; XRootD is disabled. Run from a "Developer
+PowerShell for VS 2022":
+
+```powershell
+powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps          # clones C:\vcpkg if needed
+powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps -WithQt  # adds qtbase
+build\RelWithDebInfo\fdp-ls.exe -l /amsc/public
+```
+
+Parameters: `-InstallDeps -WithQt -Debug -NoBuild -NoTests -BuildDir DIR
+-Vcpkg DIR -HtgettokenSrc DIR`.
+
+htgettoken is pure Python and is installed into `venv\`, but it has not been
+tested on Windows. If it does not work, obtain a token elsewhere and point the
+tools at it:
+
+```powershell
+$env:BEARER_TOKEN_FILE = "C:\Users\me\bt_amsc_dunewrite"
+build\RelWithDebInfo\fdp-put.exe file.h5 /amsc/dune/scratch/
+```
+
+## 5. CMake options
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+      -DFDP_BUILD_QT=ON -DCMAKE_PREFIX_PATH=$HOME/Qt/6.11.3/macos
+cmake --build build -j 8
+cmake --install build --prefix $HOME/.local
+```
+
+| option | default | meaning |
+|--------|---------|---------|
+| `FDP_SHARED` | ON | libfdp as a shared library (needed by FDP Browser and the wheel) |
+| `FDP_BUILD_CLI` | ON | the `fdp-*` command-line tools |
+| `FDP_BUILD_PYTHON` | OFF (ON in bootstrap and the wheel) | the `fdptools._native` pybind11 module, assembled in `build/python/fdptools` |
+| `FDP_BUILD_TESTS` | ON | CppUnit, C ABI, pytest and Qt tests (ctest) |
+| `FDP_BUILD_QT` | OFF | the `fdp-qt` GUI (Qt 6 Widgets) |
+| `FDP_WITH_XROOTD` | ON (OFF on Windows) | XrdCl backend for root:// (skipped with a warning if not found) |
+| `FDP_WITH_OPENMP` | ON | parallel file transfers (serial without OpenMP) |
+| `CMAKE_OSX_DEPLOYMENT_TARGET` | 14.0 | minimum macOS |
+
+Installation puts the CLIs in `bin/`, libfdp and its CMake package in `lib/`
+(`find_package(fdp)` → `FDP::fdp`), headers in `include/fdp/`, man pages in
+`share/man`, and `config/fdp.yaml` in `share/fdp/`.
+
+## 6. Python package
+
+Wheel build (scikit-build-core compiles libfdp and the extension and ships
+libfdp next to it):
+
+```sh
+venv/bin/pip install .
+venv/bin/python -c 'import fdptools; print(fdptools.__version__)'
+```
+
+Development import from a CMake build with `FDP_BUILD_PYTHON=ON`:
+
+```sh
+PYTHONPATH=build/python venv/bin/python -c 'import fdptools; print(fdptools.FDP().ls("/amsc/public")[:3])'
+```
+
+## 7. FDP Browser (macOS app)
+
+```sh
+./start-fdp-browser.sh                        # builds libfdp, generates the project, builds and opens the app
+```
+
+Manual build:
+
+```sh
+cmake --build build --target fdp
+cd src/swift
+xcodegen generate
+xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser -configuration Release \
+           -derivedDataPath ../../build/xcode FDP_BUILD_DIR=$PWD/../../build build
+open "../../build/xcode/Build/Products/Release/FDP Browser.app" --args --path /amsc/public
+```
+
+Stop it with `./stop-fdp-browser.sh`.
+
+## 8. Running the GUIs
+
+```sh
+./start-fdp-qt.sh --remote /amsc/dune --local ~/data
+./stop-fdp-qt.sh --clean ~/data
+```
+
+## 9. Tests
+
+```sh
+ctest --test-dir build --output-on-failure                     # CppUnit, C ABI, pytest (mock servers), Qt
+venv/bin/python -m pytest tests/python --bindir build          # CLI + Python API against mock dCache/MetaCat
+venv/bin/python -m pytest tests/python --bindir build --live   # also tests marked live (real FDP)
+QT_QPA_PLATFORM=offscreen build/src/cpp/qt/fdp-qt-tests -platform offscreen
+cd src/swift && xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser \
+    -derivedDataPath ../../build/xcode FDP_BUILD_DIR=$PWD/../../build test
+```
+
+The mock servers live in `tests/python/mock_dcache.py`, which can also run
+standalone: `python3 tests/python/mock_dcache.py --port 8080 --root /tmp/mockroot`.
+
+## 10. First-run checklist
+
+1. **htgettoken.** Bootstrap installs it into `venv/`. Either activate the
+   venv (`source venv/bin/activate`) or set the path explicitly:
+
+   ```sh
+   venv/bin/pip install htgettoken                  # or: venv/bin/pip install ../htgettoken
+   mkdir -p ~/.config/fdp
+   printf 'token:\n  htgettoken: %s\n' "$PWD/venv/bin/htgettoken" > ~/.config/fdp/fdp.yaml
+   ```
+
+   (`FDP_TOKEN_HTGETTOKEN=/path/to/htgettoken` does the same for one shell.)
+   Note that `./config/fdp.yaml` takes precedence over `~/.config/fdp/fdp.yaml`
+   when you run from the repository root.
+2. **Diagnostics:** `build/fdp-diag /amsc/dune`. Endpoints should be `ok`;
+   tokens show `skip` until fetched.
+3. **Tokens** (a browser login the first time per role):
+
+   ```sh
+   build/fdp-token get -r duneread
+   build/fdp-token get -r dunewrite
+   build/fdp-token list
+   ```
+4. **MetaCat session** for declaring: `build/fdp-meta login`.
+5. **Globus** (only for `fdp-globus`): `build/fdp-globus login -C fdp_public -C nersc --domain nersc.gov`.
