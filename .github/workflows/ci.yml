@@ -28,7 +28,7 @@ jobs:
       - name: Dependencies (EL9, Python 3.9)
         run: |
           dnf install -y epel-release dnf-plugins-core && dnf config-manager --set-enabled crb
-          dnf install -y gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel \
+          dnf install -y gcc-c++ cmake make libcurl-devel openssl-devel boost-devel boost-json yaml-cpp-devel cppunit-devel \
             pkgconf-pkg-config python3-devel python3-pip xrootd-client-devel krb5-devel git
       - name: Bootstrap, build, test
         run: PYTHON=python3 ./bootstrap.sh

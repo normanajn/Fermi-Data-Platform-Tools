@@ -68,7 +68,7 @@ install_deps() {
             ;;
         Linux)
             if command -v dnf >/dev/null; then
-                local pkgs=(gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel
+                local pkgs=(gcc-c++ cmake make libcurl-devel openssl-devel boost-devel boost-json yaml-cpp-devel cppunit-devel
                             pkgconf-pkg-config python3-devel pybind11-devel krb5-devel)
                 [[ $XROOTD == ON ]] && pkgs+=(xrootd-client-devel)
                 [[ $WITH_QT == ON ]] && pkgs+=(qt6-qtbase-devel)

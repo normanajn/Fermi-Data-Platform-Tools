@@ -12,6 +12,7 @@
 #  include <XrdCl/XrdClFileSystem.hh>
 #  include <XrdCl/XrdClPropertyList.hh>
 #  include <XProtocol/XProtocol.hh>
+#  include <XrdVersion.hh>
 #endif
 
 #include <cstdio>
@@ -36,17 +37,24 @@ namespace {
     throw Error(code, what + ": " + st.ToStr());
 }
 
+// CopyProgressHandler job numbers are uint16_t in XRootD 5 and uint32_t in 6.
+#if XrdVNUMBER >= 60000
+using JobNum = uint32_t;
+#else
+using JobNum = uint16_t;
+#endif
+
 class Progress_ : public XrdCl::CopyProgressHandler {
 public:
     Progress_(const TransferOptions &opts, const Progress &base) : opts_(opts), base_(base) {}
-    void JobProgress(uint32_t, uint64_t done, uint64_t total) override {
+    void JobProgress(JobNum, uint64_t done, uint64_t total) override {
         if (!opts_.progress) return;
         Progress p = base_;
         p.bytes_done = static_cast<std::int64_t>(done);
         p.bytes_total = static_cast<std::int64_t>(total);
         if (!opts_.progress(p)) cancelled_ = true;
     }
-    bool ShouldCancel(uint32_t) override { return cancelled_ || (opts_.cancel && opts_.cancel->load()); }
+    bool ShouldCancel(JobNum) override { return cancelled_ || (opts_.cancel && opts_.cancel->load()); }
     bool cancelled() const { return cancelled_ || (opts_.cancel && opts_.cancel->load()); }
 
 private:
