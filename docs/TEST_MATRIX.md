@@ -37,15 +37,23 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | `fdp-globus health`, authorize URL | AmSC API / Globus | pass (login itself not exercised) |
 | fdp-qt and FDP Browser listing + metadata (screenshots in docs/images) | WebDAV + MetaCat | pass |
 
-## Live checks pending (need the user's tokens)
+## Live authenticated checks (2026-10-13, roles duneread + dunewrite)
+
+| Check | Result |
+|---|---|
+| `fdp-token get -r duneread` / `-r dunewrite` without a browser (existing vault token) | pass; scopes `storage.read:/amsc/dune/`, `storage.read:/amsc/neutrino/dune`; dunewrite adds `storage.modify:/amsc/dune`, `storage.create/modify:/amsc/neutrino/dune` |
+| `fdp-diag /amsc/dune/x`: token scopes cover the path | pass |
+| `fdp-ls /amsc/dune` (WebDAV and XRootD) | pass |
+| 1 GB download `dune_1gbtestfile.20260507.1`, adler32 93b40001 verified | WebDAV 164 s (6.2 MB/s), XRootD 117 s (8.7 MB/s), files identical |
+| `pytest tests/python/test_live.py --live` with `FDP_LIVE_SCRATCH=/amsc/dune` | **7/7 pass**: WebDAV and XRootD mkdir/put (adler32)/no-overwrite (exit 6)/replace/get round trip/rm -r; temp dirs removed |
+| XRootD public path with a dune token | refused by dCache (token restrictions), reported with a hint (exit 4) |
+| `fdp-meta login` / `whoami` (issuer default role) | pass |
+
+## Live checks still pending
 
 | Check | Needs |
 |---|---|
-| `fdp-token get -r duneread/dunewrite/amscana`; scope inspection | browser login via htgettoken |
-| `fdp-ls /amsc/dune`; put/stat/rm in a scratch directory | duneread / dunewrite |
-| xrootd stat/get on /amsc/public | any FDP role token |
-| `fdp-meta login`; declare into a namespace containing "test" | MetaCat session |
+| amscana token and its scopes | `fdp-token get -r amscana` |
+| `fdp-meta declare` into a namespace containing "test" | user decision (writes to the production catalog) |
 | `fdp-tpc` fndcadoor → amsc | dune issuer + dunewrite |
 | `fdp-globus login -C fdp_public -C nersc --domain nersc.gov`; submit/status | Globus + NERSC account |
-
-Run all pending live tests with `pytest tests/python --live --bindir build` after obtaining the tokens.

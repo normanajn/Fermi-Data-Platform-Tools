@@ -117,8 +117,10 @@ def test_diagnostics(fdp):
 
 
 def test_diagnostics_do_not_disable_token_fetching(fdp, monkeypatch):
-    fdp.diagnostics()
+    # $BEARER_TOKEN is read when the client is created: make one without it.
     monkeypatch.delenv("BEARER_TOKEN")
+    fdp = fdptools.FDP(interactive=False)
+    fdp.diagnostics()
     with pytest.raises(fdptools.FDPError) as ei:
         fdp.ls("/amsc/dune")
     # still tries htgettoken (absent in the test env), not "cached tokens only"

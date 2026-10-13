@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <set>
 
 namespace fdp {
 
@@ -112,7 +113,9 @@ TokenInfo decode_token(const std::string &jwt) {
     return info;
 }
 
-TokenManager::TokenManager(const Config &config) : config_(config) {}
+TokenManager::TokenManager(const Config &config)
+    : config_(config), env_token_(util::trim(util::getenv_str("BEARER_TOKEN"))),
+      env_token_file_(util::getenv_str("BEARER_TOKEN_FILE")) {}
 
 std::string TokenManager::project_of(const std::string &path) const {
     std::string base = config_.base_path;
@@ -183,13 +186,12 @@ std::optional<TokenInfo> TokenManager::override_token() const {
         return info;
     }
     if (!config_.honor_env_token) return std::nullopt;
-    std::string env = util::trim(util::getenv_str("BEARER_TOKEN"));
-    if (!env.empty()) {
-        TokenInfo info = decode_token(env);
+    if (!env_token_.empty()) {
+        TokenInfo info = decode_token(env_token_);
         info.source = "$BEARER_TOKEN";
         return info;
     }
-    std::string envf = util::getenv_str("BEARER_TOKEN_FILE");
+    const std::string &envf = env_token_file_;
     if (!envf.empty() && util::is_file(envf)) {
         TokenInfo info = decode_token(read_token_text(envf));
         info.source = envf;
@@ -278,6 +280,28 @@ std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access 
     // was forced explicitly (-r), in which case the managed token is used.
     if (!config_.token_file.empty() || config_.role.empty()) {
         if (auto o = override_token()) return o;
+    }
+    if (config_.role.empty()) {
+        // The roles map is a guess; a cached token whose storage scopes cover
+        // the path is authoritative (e.g. duneread also covers
+        // /amsc/neutrino/dune).  Never starts a login.
+        auto usable = [&](const std::optional<TokenInfo> &t) {
+            return t && t->seconds_left() > config_.min_lifetime && t->has_storage_scopes() &&
+                   t->allows(access, path, config_.base_path);
+        };
+        auto mapped = cached(spec(role));
+        if (usable(mapped)) return mapped;
+        std::set<std::string> roles;
+        for (const auto &[project, rs0] : config_.roles) {
+            RoleSet rs = config_.roles_for(project);
+            roles.insert(rs.read);
+            roles.insert(rs.write);
+        }
+        roles.erase(role);
+        for (const auto &r : roles)
+            if (auto t = cached(spec(r)); usable(t)) return t;
+        // No fallback to "any token": dCache confines a token to its scopes,
+        // so a token for /amsc/dune cannot read /amsc/public over XRootD.
     }
     if (!allow_fetch_.load()) {
         auto c = cached(spec(role));

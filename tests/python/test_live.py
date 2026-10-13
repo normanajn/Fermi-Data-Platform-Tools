@@ -67,12 +67,17 @@ def test_amsc_data_api_health(live):
     assert "ok" in live("fdp-globus", "health", check=True).stdout
 
 
+DUNE_FILE = "/amsc/dune/dune_testdataset/dune_1gbtestfile.20260507.1"
+
+
 def test_xrootd_with_token(live):
-    if not cached(live, "amscana") and not cached(live, "duneread"):
-        pytest.skip("no cached amscana/duneread token (fdp-token get -r amscana)")
-    role = "amscana" if cached(live, "amscana") else "duneread"
-    r = live("fdp-stat", "--protocol", "xrootd", "-r", role, "-c", PUBLIC_FILE, check=True)
-    assert "be111976" in r.stdout
+    if not cached(live, "duneread"):
+        pytest.skip("no cached duneread token (fdp-token get -r duneread)")
+    r = live("fdp-stat", "--protocol", "xrootd", "-c", DUNE_FILE, check=True)
+    assert "93b40001" in r.stdout
+    # dCache confines a token to its scopes: a dune token cannot read /amsc/public over xrootd.
+    r = live("fdp-stat", "--protocol", "xrootd", "-r", "duneread", PUBLIC_FILE)
+    assert r.returncode == 4 and "scopes must cover the path" in r.stderr
 
 
 def test_dune_listing(live):
@@ -96,5 +101,9 @@ def test_write_cycle(live, tmp_path):
         live("fdp-put", "--replace", src, d + "/payload.bin", check=True)
         live("fdp-get", d + "/payload.bin", tmp_path / "back.bin", check=True)
         assert (tmp_path / "back.bin").read_bytes() == src.read_bytes()
+        # the same through the xrootd door
+        live("fdp-put", "--protocol", "xrootd", "-v", src, d + "/x/payload.bin", check=True)
+        live("fdp-get", "--protocol", "xrootd", d + "/x/payload.bin", tmp_path / "back2.bin", check=True)
+        assert (tmp_path / "back2.bin").read_bytes() == src.read_bytes()
     finally:
         live("fdp-rm", "-rf", d)

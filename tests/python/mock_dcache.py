@@ -147,7 +147,11 @@ class Handler(BaseHTTPRequestHandler):
         sep = "&" if "?" in self.path else "?"
         loc = "http://%s:%d%s%sdcache-http-uuid=%s" % (self.server.server_address[0], self.server.server_address[1],
                                                      self.path, sep, uuid.uuid4())
-        self._send(code, "", {"Location": loc})
+        # Like a door redirecting to a pool on another host: the client opens a
+        # new connection, so close this one (an unread Expect: 100-continue
+        # body must not be parsed as the next request).
+        self._send(code, "", {"Location": loc, "Connection": "close"})
+        self.close_connection = True
 
     def _drain_if_not_expect(self):
         # With Expect: 100-continue the client has not sent the body yet.

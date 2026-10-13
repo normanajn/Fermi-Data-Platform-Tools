@@ -4,6 +4,7 @@
 #include <fdp/checksum.hpp>
 #include <fdp/error.hpp>
 
+#include "../core/cadir.hpp"
 #include "../core/http.hpp"
 #include "../core/util.hpp"
 
@@ -16,6 +17,8 @@
 #endif
 
 #include <cstdio>
+#include <cstdlib>
+#include <mutex>
 
 namespace fdp {
 
@@ -29,7 +32,10 @@ namespace {
     ErrorCode code = ErrorCode::Server;
     switch (st.errNo) {
     case kXR_NotFound: code = ErrorCode::NotFound; break;
-    case kXR_NotAuthorized: code = ErrorCode::Auth; break;
+    case kXR_NotAuthorized:
+        throw Error(ErrorCode::Auth, what + ": " + st.ToStr() +
+                                         " (over XRootD the token's storage scopes must cover the path; "
+                                         "public data is readable without a token over WebDAV)");
     case kXR_ItExists: code = ErrorCode::Exists; break;
     default:
         if (!st.IsOK() && st.code != XrdCl::errErrorResponse) code = ErrorCode::Network;
@@ -65,14 +71,16 @@ private:
 
 class XRootDBackend : public StorageBackend {
 public:
-    XRootDBackend(const Config &config, TokenManager &tokens) : config_(config), tokens_(tokens) {}
+    XRootDBackend(const Config &config, TokenManager &tokens) : config_(config), tokens_(tokens) {
+        ensure_x509_cert_dir(config_);   // ztn needs TLS, TLS needs a CA directory
+    }
 
     Protocol protocol() const override { return Protocol::XRootD; }
 
     Entry stat(const Location &loc, bool with_checksum) override {
-        XrdCl::FileSystem fs{XrdCl::URL(loc.server)};
+        XrdCl::FileSystem fs{XrdCl::URL(channel(loc, Access::Read))};
         XrdCl::StatInfo *info = nullptr;
-        auto st = fs.Stat(path_cgi(loc, Access::Read), info, timeout());
+        auto st = fs.Stat(loc.path, info, timeout());
         if (!st.IsOK()) raise_xrd(st, "stat " + loc.path);
         Entry e = to_entry(loc.path, info);
         delete info;
@@ -84,9 +92,9 @@ public:
     }
 
     std::vector<Entry> list(const Location &dir) override {
-        XrdCl::FileSystem fs{XrdCl::URL(dir.server)};
+        XrdCl::FileSystem fs{XrdCl::URL(channel(dir, Access::Read))};
         XrdCl::DirectoryList *dl = nullptr;
-        auto st = fs.DirList(path_cgi(dir, Access::Read), XrdCl::DirListFlags::Stat, dl, timeout());
+        auto st = fs.DirList(dir.path, XrdCl::DirListFlags::Stat, dl, timeout());
         if (!st.IsOK()) {
             // DirList on a file: return the file itself, as WebDAV does.
             Entry e = stat(dir, false);
@@ -105,8 +113,8 @@ public:
     }
 
     void mkdir(const Location &dir) override {
-        XrdCl::FileSystem fs{XrdCl::URL(dir.server)};
-        auto st = fs.MkDir(path_cgi(dir, Access::Write), XrdCl::MkDirFlags::None,
+        XrdCl::FileSystem fs{XrdCl::URL(channel(dir, Access::Write))};
+        auto st = fs.MkDir(dir.path, XrdCl::MkDirFlags::None,
                            XrdCl::Access::UR | XrdCl::Access::UW | XrdCl::Access::UX | XrdCl::Access::GR |
                                XrdCl::Access::GX | XrdCl::Access::OR | XrdCl::Access::OX,
                            timeout());
@@ -114,10 +122,9 @@ public:
     }
 
     void remove(const Location &loc) override {
-        XrdCl::FileSystem fs{XrdCl::URL(loc.server)};
         Entry e = stat(loc, false);
-        auto st = e.is_dir() ? fs.RmDir(path_cgi(loc, Access::Write), timeout())
-                             : fs.Rm(path_cgi(loc, Access::Write), timeout());
+        XrdCl::FileSystem fs{XrdCl::URL(channel(loc, Access::Write))};
+        auto st = e.is_dir() ? fs.RmDir(loc.path, timeout()) : fs.Rm(loc.path, timeout());
         if (!st.IsOK()) raise_xrd(st, "rm " + loc.path);
     }
 
@@ -161,22 +168,51 @@ public:
 private:
     time_t timeout() const { return static_cast<time_t>(config_.timeout); }
 
-    // Path with the bearer token as an authz CGI element, which both the
-    // dCache xrootd door and the XRootD SciTokens plugin accept.  The FDP
-    // xrootd door rejects anonymous requests ([3010] Authentication
-    // required), so public paths also get a token.
-    std::string path_cgi(const Location &loc, Access access) {
-        std::string p = loc.path;
-        if (auto tok = tokens_.for_path(loc.path, access, false)) p += "?authz=Bearer%20" + http::url_encode(tok->raw);
-        return p;
+    // Token authentication uses the ztn security protocol, which reads the
+    // token from $BEARER_TOKEN_FILE when a channel authenticates (the FDP
+    // door ignores tokens passed as an authz CGI and rejects anonymous
+    // requests).  Each role gets its own channel (root://<role>@host), so
+    // connections authenticated with different tokens are not shared.
+    // Limitation: the environment is process-wide; a channel that must
+    // re-authenticate while another role's token is selected uses that file.
+    std::string channel(const Location &loc, Access access) {
+        auto tok = tokens_.for_path(loc.path, access, false);
+        std::string user = "anon";
+        if (tok) {
+            std::lock_guard<std::mutex> lock(env_mutex());
+            if (tok->source == "$BEARER_TOKEN") {
+                user = "env";
+            } else {
+                user = tok->source.substr(tok->source.find_last_of("/\\") + 1);
+                auto us = user.rfind('_');
+                if (us != std::string::npos) user = user.substr(us + 1);   // role name
+                set_env("BEARER_TOKEN_FILE", tok->source);
+            }
+        }
+        std::string server = loc.server;
+        auto scheme = server.find("://");
+        return server.substr(0, scheme + 3) + user + "@" + server.substr(scheme + 3);
     }
 
-    std::string full_url(const Location &loc, Access access) { return loc.server + "/" + path_cgi(loc, access); }
+    static std::mutex &env_mutex() {
+        static std::mutex m;
+        return m;
+    }
+
+    static void set_env(const char *name, const std::string &value) {
+#if defined(_WIN32)
+        _putenv_s(name, value.c_str());
+#else
+        setenv(name, value.c_str(), 1);
+#endif
+    }
+
+    std::string full_url(const Location &loc, Access access) { return channel(loc, access) + "/" + loc.path; }
 
     std::string checksum(const Location &loc) {
-        XrdCl::FileSystem fs{XrdCl::URL(loc.server)};
+        XrdCl::FileSystem fs{XrdCl::URL(channel(loc, Access::Read))};
         XrdCl::Buffer arg;
-        arg.FromString(path_cgi(loc, Access::Read));
+        arg.FromString(loc.path);
         XrdCl::Buffer *resp = nullptr;
         auto st = fs.Query(XrdCl::QueryCode::Checksum, arg, resp, timeout());
         if (!st.IsOK() || !resp) return "";

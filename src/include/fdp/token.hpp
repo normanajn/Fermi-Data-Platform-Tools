@@ -132,6 +132,11 @@ public:
 
 private:
     Config config_;
+    // $BEARER_TOKEN / $BEARER_TOKEN_FILE as they were when the manager was
+    // created: the XRootD backend sets BEARER_TOKEN_FILE itself for the ztn
+    // plugin, which must not turn into a user override.
+    std::string env_token_;
+    std::string env_token_file_;
     OutputCallback output_;
     std::mutex output_mutex_;               // guards output_ only
     std::atomic<bool> interactive_{true};
