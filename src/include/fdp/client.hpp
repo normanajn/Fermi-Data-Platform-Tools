@@ -23,19 +23,25 @@ public:
     Client(const Client &) = delete;
     Client &operator=(const Client &) = delete;
 
-    Config &config() { return config_; }
-    TokenManager &tokens() { return *tokens_; }
+    // Configuration and token manager of the current state.  reconfigure()
+    // installs a new state; operations already running keep using the state
+    // they started with, and references returned here stay valid (retired
+    // states are kept for the lifetime of the Client).
+    const Config &config() const;
+    TokenManager &tokens();
 
-    // Re-create the token manager and backends after config changes.
+    // Install a new configuration (new token manager and backends).  Safe
+    // to call while other threads run operations.
     void reconfigure(const Config &config);
 
-    Location location(const std::string &text) const { return Location::parse(text, config_); }
+    Location location(const std::string &text) const { return Location::parse(text, config()); }
     StorageBackend &backend(Protocol p);
 
     Entry stat(const std::string &remote, bool with_checksum = false);
     bool exists(const std::string &remote);
     std::vector<Entry> list(const std::string &remote, bool recursive = false);
     void mkdir(const std::string &remote, bool parents = false);
+    void mkdir(const Location &loc, bool parents = false);
     // Recursive removal requires recursive=true for directories.
     TransferResult remove(const std::string &remote, bool recursive = false, bool dry_run = false);
 
@@ -54,10 +60,10 @@ public:
                        const TransferOptions &opts);
 
 private:
-    Config config_;
-    std::unique_ptr<TokenManager> tokens_;
-    std::map<Protocol, std::unique_ptr<StorageBackend>> backends_;
-    std::mutex mutex_;
+    struct State;
+    State &state() const;
+    std::vector<std::unique_ptr<State>> states_;   // back() is current
+    mutable std::mutex mutex_;
 };
 
 }  // namespace fdp

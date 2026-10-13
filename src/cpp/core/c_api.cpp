@@ -5,6 +5,7 @@
 #include "json.hpp"
 #include "util.hpp"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -16,8 +17,8 @@ struct fdp_client {
     std::mutex mutex;   // guards reconfiguration
     fdp_line_fn line_fn = nullptr;
     void *line_user = nullptr;
-    bool interactive = true;
-    bool headless = false;
+    std::atomic<bool> interactive{true};
+    std::atomic<bool> headless{false};
 };
 
 namespace {
@@ -290,7 +291,6 @@ int fdp_roles(fdp_client *c, char **json, char **error) {
 int fdp_diagnostics(fdp_client *c, const char *path, char **json, char **error) {
     return guard(error, [&] {
         auto checks = fdp::run_diagnostics(*c->client, str(path));
-        apply_mode(c);   // diagnostics switch to cached-only tokens; restore
         set_out(json, fdp::checks_to_json(checks));
         return 0;
     });

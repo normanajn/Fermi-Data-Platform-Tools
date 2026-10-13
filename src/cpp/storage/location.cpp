@@ -203,6 +203,7 @@ std::string TransferResult::to_json() const {
         e["status"] = st;
         if (!i.checksum.empty()) e["checksum"] = i.checksum;
         if (!i.error.empty()) e["error"] = i.error;
+        if (i.code) e["code"] = i.code;
         e["seconds"] = i.seconds;
         arr.push_back(std::move(e));
     }

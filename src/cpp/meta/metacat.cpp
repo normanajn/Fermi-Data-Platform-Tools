@@ -322,7 +322,18 @@ std::string MetaCat::declare_files(const std::string &dataset_did, const std::st
         json::bj::array part;
         for (size_t k = i; k < std::min(all.size(), i + chunk); ++k) part.push_back(all[k]);
         std::string uri = "data/declare_files?dataset=" + http::url_encode(dataset_did) + (dry_run ? "&dry_run=yes" : "");
-        auto r = json::parse(post(uri, json::serialize(part), true), "declare_files");
+        json::bj::value r;
+        try {
+            r = json::parse(post(uri, json::serialize(part), true), "declare_files");
+        } catch (const Error &e) {
+            // Earlier chunks are committed: say so, otherwise a re-run fails on
+            // names that are already declared without explanation.
+            if (out.empty()) throw;
+            throw Error(e.code(), std::string(e.what()) + " [" + std::to_string(out.size()) + " of " +
+                                      std::to_string(all.size()) + " file(s) were already declared by earlier chunks; " +
+                                      "remove them from the input before retrying]",
+                        e.http_status());
+        }
         if (r.is_array())
             for (auto &x : r.as_array()) out.push_back(x);
         else

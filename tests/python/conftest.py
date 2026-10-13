@@ -24,6 +24,10 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "live: talks to the real Fermi Data Platform (needs --live)")
+    # The Python bindings under test are the ones built next to the CLIs.
+    d = _find_bindir(config.getoption("--bindir"))
+    if d and os.path.isdir(os.path.join(d, "python", "fdptools")):
+        os.environ.setdefault("FDP_PYTHONPATH", os.path.join(d, "python"))
 
 
 def pytest_collection_modifyitems(config, items):

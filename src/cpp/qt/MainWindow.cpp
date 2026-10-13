@@ -344,7 +344,6 @@ void MainWindow::diagnostics() {
     auto client = client_;
     auto *job = new Job([client, path](Job &) -> QVariant {
         auto checks = fdp::run_diagnostics(*client, path.toStdString());
-        client->tokens().set_login_mode(true, true);   // diagnostics switch to cached tokens only
         return QString::fromStdString(fdp::checks_to_json(checks));
     });
     QPointer<QTableWidget> t = table;

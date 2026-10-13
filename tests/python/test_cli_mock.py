@@ -223,3 +223,44 @@ def test_tpc_pull(run, mock):
     r = run("fdp-tpc", "--other-token-file", tok, src, "/amsc/dune/copy2.dat")
     assert r.returncode == 0, r.stderr
     assert (mock.root / "amsc" / "dune" / "copy2.dat").read_bytes() == original
+
+
+# ---- regression tests for review findings
+
+def test_failed_upload_verification_removes_remote(run, tmp_path, mock):
+    src = tmp_path / "v.bin"
+    src.write_bytes(os.urandom(4096))
+    mock.state.corrupt_next_put = 1
+    r = run("fdp-put", src, "/amsc/dune/v.bin", extra_env={"FDP_TRANSFER_RETRIES": "0"})
+    assert r.returncode == 9 and "remote copy was removed" in r.stderr
+    assert not (mock.root / "amsc" / "dune" / "v.bin").exists()
+    # A later --skip-existing upload must therefore really upload.
+    r = run("fdp-put", "--skip-existing", src, "/amsc/dune/v.bin")
+    assert r.returncode == 0 and (mock.root / "amsc" / "dune" / "v.bin").read_bytes() == src.read_bytes()
+
+
+def test_transfer_longer_than_timeout(run, tmp_path, mock):
+    # transfer.timeout applies to metadata calls only; a slow but moving
+    # download must not be cut off.
+    mock.state.slow_get = 3.0
+    r = run("fdp-get", "/amsc/dune/private.dat", tmp_path / "slow.dat",
+            extra_env={"FDP_TRANSFER_TIMEOUT": "1", "FDP_TRANSFER_RETRIES": "0"})
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "slow.dat").stat().st_size == 5000
+
+
+def test_duplicate_destination_names(run, tmp_path, mock):
+    (mock.root / "amsc" / "dune" / "a").mkdir()
+    (mock.root / "amsc" / "dune" / "b").mkdir()
+    (mock.root / "amsc" / "dune" / "a" / "x.dat").write_bytes(b"A")
+    (mock.root / "amsc" / "dune" / "b" / "x.dat").write_bytes(b"B")
+    r = run("fdp-get", "/amsc/dune/a/x.dat", "/amsc/dune/b/x.dat", tmp_path / "out")
+    assert r.returncode == 12 and "same destination" in r.stderr
+    assert (tmp_path / "out" / "x.dat").read_bytes() == b"A"
+
+
+def test_put_missing_parent_is_not_found(run, tmp_path):
+    src = tmp_path / "p.txt"
+    src.write_text("p")
+    r = run("fdp-put", "--no-mkdir", src, "/amsc/dune/nope/deeper/p.txt")
+    assert r.returncode == 5 and "parent directory missing" in r.stderr

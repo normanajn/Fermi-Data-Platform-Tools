@@ -114,3 +114,36 @@ def test_diagnostics(fdp):
     checks = {c["name"]: c for c in fdp.diagnostics("/amsc/dune/x")}
     assert checks["webdav"]["status"] == "ok"
     assert checks["htgettoken"]["status"] == "FAIL"     # /nonexistent in the test env
+
+
+def test_diagnostics_do_not_disable_token_fetching(fdp, monkeypatch):
+    fdp.diagnostics()
+    monkeypatch.delenv("BEARER_TOKEN")
+    with pytest.raises(fdptools.FDPError) as ei:
+        fdp.ls("/amsc/dune")
+    # still tries htgettoken (absent in the test env), not "cached tokens only"
+    assert "htgettoken not found" in ei.value.args[0]
+
+
+def test_reconfigure_during_transfers(fdp, tmp_path):
+    src = tmp_path / "r.bin"
+    src.write_bytes(os.urandom(1 << 20))
+    errors = []
+
+    def worker(i):
+        try:
+            r = fdp.put([str(src)], "/amsc/dune/rc%d/" % i)
+            assert r.done == 1, [x.error for x in r.items]
+        except Exception as e:   # noqa: BLE001
+            errors.append(e)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    for t in threads:
+        t.start()
+    for n in range(20):
+        cfg = fdp.client.config
+        cfg.set("transfer.parallel", str(1 + n % 4))
+        fdp.client.reconfigure(cfg)
+    for t in threads:
+        t.join()
+    assert not errors, errors

@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <sstream>
+#include <thread>
 
 namespace fs = std::filesystem;
 namespace pt = boost::property_tree;
@@ -147,16 +148,18 @@ public:
 
     void mkdir(const Location &dir) override {
         auto req = request("MKCOL", dir, Access::Write);
-        auto r = http::perform_retry(req, config_.retries);
-        if (r.status == 201 || r.status == 200) return;
+        // Not idempotent: if a retry finds the directory, an earlier attempt
+        // whose response was lost created it.
+        auto r = retry_nonidempotent(req, 405);
+        if (r.status == 201 || r.status == 200 || r.aborted_retry_ok) return;
         if (r.status == 405) throw Error(ErrorCode::Exists, dir.path + ": already exists", 405);
         http::raise(r, "MKCOL " + dir.path);
     }
 
     void remove(const Location &loc) override {
         auto req = request("DELETE", loc, Access::Write);
-        auto r = http::perform_retry(req, config_.retries);
-        if (r.status == 200 || r.status == 202 || r.status == 204) return;
+        auto r = retry_nonidempotent(req, 404);
+        if (r.status == 200 || r.status == 202 || r.status == 204 || r.aborted_retry_ok) return;
         http::raise(r, "DELETE " + loc.path);
     }
 
@@ -172,7 +175,7 @@ public:
         Adler32 adler;
         bool stream_sum = offset == 0;
 
-        auto req = request("GET", src, Access::Read);
+        auto req = request("GET", src, Access::Read, true);
         req.headers.push_back("Want-Digest: adler32");
         if (offset > 0) req.headers.push_back("Range: bytes=" + std::to_string(offset) + "-");
         bool write_failed = false;
@@ -194,7 +197,15 @@ public:
         if (!(r.status == 200 || (offset > 0 && r.status == 206)) || !r.error.empty()) {
             if (!opts.resume) std::remove(part.c_str());
             if (r.status == 416 && offset > 0) {
-                // Range not satisfiable: the partial file is already complete.
+                // Range not satisfiable: the partial file may already be complete,
+                // but only if its size matches the remote file.
+                Entry e = stat(src, false);
+                if (e.size != util::file_size(part)) {
+                    std::remove(part.c_str());
+                    throw Error(ErrorCode::Server, src.path + ": partial download does not match the remote size (" +
+                                                       std::to_string(util::file_size(part)) + " vs " +
+                                                       std::to_string(e.size) + "); restart without --resume");
+                }
             } else {
                 http::raise(r, "GET " + src.path);
             }
@@ -240,7 +251,7 @@ public:
                        const Progress &base) override {
         std::string local_sum;
         if (opts.verify_checksum) local_sum = file_checksum(local_path, "adler32");
-        auto req = request("PUT", dst, Access::Write);
+        auto req = request("PUT", dst, Access::Write, true);
         req.upload_path = local_path;
         // dCache verifies an RFC 3230 Digest on upload and rejects mismatches.
         if (!local_sum.empty()) req.headers.push_back("Digest: adler32=" + local_sum);
@@ -251,20 +262,28 @@ public:
         if (!opts.verify_checksum) return "";
         Entry e = stat(dst, true);
         std::int64_t local_size = util::file_size(local_path);
+        // A replica that fails verification is deleted, so that a later
+        // --skip-existing cannot mistake it for a good copy.
+        auto reject = [&](const std::string &why) {
+            try {
+                remove(dst);
+            } catch (const Error &) {
+            }
+            throw Error(ErrorCode::Checksum, dst.path + ": " + why + " (the remote copy was removed)");
+        };
         if (e.size >= 0 && e.size != local_size)
-            throw Error(ErrorCode::Checksum, dst.path + ": size mismatch after upload (local " +
-                                                 std::to_string(local_size) + ", remote " + std::to_string(e.size) + ")");
+            reject("size mismatch after upload (local " + std::to_string(local_size) + ", remote " +
+                   std::to_string(e.size) + ")");
         auto it = e.checksums.find("adler32");
         if (it == e.checksums.end()) return "";
         if (it->second != local_sum)
-            throw Error(ErrorCode::Checksum, dst.path + ": adler32 mismatch after upload (local " + local_sum +
-                                                 ", remote " + it->second + ")");
+            reject("adler32 mismatch after upload (local " + local_sum + ", remote " + it->second + ")");
         return "adler32:" + local_sum;
     }
 
     void read(const Location &src, const std::function<bool(const char *, size_t)> &sink,
               const TransferOptions &opts, const Progress &base) override {
-        auto req = request("GET", src, Access::Read);
+        auto req = request("GET", src, Access::Read, true);
         req.sink = sink;
         req.progress = progress_fn(opts, base, 0);
         auto r = http::perform(req);
@@ -272,8 +291,31 @@ public:
     }
 
 private:
-    http::Request request(const std::string &method, const Location &loc, Access access) {
-        auto req = http::make_request(config_, method, loc.url());
+    struct RetryResult : http::Response {
+        bool aborted_retry_ok = false;
+    };
+
+    // Retry transient failures of a non-idempotent request (DELETE, MKCOL);
+    // on attempts after the first, ok_status (404 / 405) means an earlier
+    // attempt succeeded but its response was lost.
+    RetryResult retry_nonidempotent(const http::Request &req, long ok_status) {
+        RetryResult out;
+        for (int attempt = 0;; ++attempt) {
+            static_cast<http::Response &>(out) = http::perform(req);
+            if (attempt > 0 && out.error.empty() && out.status == ok_status) {
+                out.aborted_retry_ok = true;
+                return out;
+            }
+            bool transient = (!out.error.empty() && !out.aborted) || out.status == 502 || out.status == 503 ||
+                             out.status == 504 || out.status == 429;
+            if (!transient || attempt >= config_.retries) return out;
+            std::this_thread::sleep_for(std::chrono::milliseconds(500 << std::min(attempt, 5)));
+        }
+    }
+
+    http::Request request(const std::string &method, const Location &loc, Access access, bool transfer = false) {
+        auto req = transfer ? http::make_transfer_request(config_, method, loc.url())
+                            : http::make_request(config_, method, loc.url());
         if (auto tok = tokens_.for_path(loc.path, access)) req.headers.push_back(http::bearer(tok->raw));
         return req;
     }

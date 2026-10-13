@@ -99,6 +99,7 @@ TransferItem third_party_copy(Client &client, const std::string &source, const s
             http::raise(r, "COPY");
         } catch (const Error &e) {
             item.error = e.what();
+            item.code = static_cast<int>(e.code());
         }
         return item;
     }
@@ -108,6 +109,7 @@ TransferItem third_party_copy(Client &client, const std::string &source, const s
     } else {
         item.status = ItemStatus::Failed;
         item.error = status.empty() ? "no success marker in COPY response" : status;
+        item.code = static_cast<int>(status.find("exists") != std::string::npos ? ErrorCode::Exists : ErrorCode::Server);
     }
     return item;
 }

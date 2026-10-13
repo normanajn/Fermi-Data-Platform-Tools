@@ -9,6 +9,7 @@
 #include <fdp/config.hpp>
 #include <fdp/export.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -106,9 +107,9 @@ public:
     // allow_fetch=false: never run htgettoken, use cached tokens only
     // (diagnostics).
     void set_login_mode(bool interactive, bool headless, bool allow_fetch = true) {
-        interactive_ = interactive;
-        headless_ = headless;
-        allow_fetch_ = allow_fetch;
+        interactive_.store(interactive);
+        headless_.store(headless);
+        allow_fetch_.store(allow_fetch);
     }
 
     // Remove the cached token file for spec.  Returns true if one existed.
@@ -119,7 +120,10 @@ public:
 
     // Receives htgettoken's output lines (stdout+stderr merged).  When unset,
     // htgettoken inherits the caller's terminal.
-    void set_output_callback(OutputCallback cb) { output_ = std::move(cb); }
+    void set_output_callback(OutputCallback cb) {
+        std::lock_guard<std::mutex> lock(output_mutex_);
+        output_ = std::move(cb);
+    }
 
     // Spec for a bare role name using the configured issuer.
     TokenSpec spec(const std::string &role) const { return {config_.issuer, role}; }
@@ -129,10 +133,11 @@ public:
 private:
     Config config_;
     OutputCallback output_;
-    bool interactive_ = true;
-    bool headless_ = false;
-    bool allow_fetch_ = true;
-    mutable std::mutex mutex_;
+    std::mutex output_mutex_;               // guards output_ only
+    std::atomic<bool> interactive_{true};
+    std::atomic<bool> headless_{false};
+    std::atomic<bool> allow_fetch_{true};
+    mutable std::mutex mutex_;              // serialises htgettoken runs
 };
 
 }  // namespace fdp

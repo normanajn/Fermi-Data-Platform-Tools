@@ -244,11 +244,16 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
 
     std::vector<std::string> tail;
     std::function<void(const std::string &)> on_line;
-    if (output_) {
+    OutputCallback output;
+    {
+        std::lock_guard<std::mutex> olock(output_mutex_);
+        output = output_;
+    }
+    if (output) {
         on_line = [&](const std::string &line) {
             tail.push_back(line);
             if (tail.size() > 8) tail.erase(tail.begin());
-            output_(line);
+            output(line);
         };
     }
     int rc = process::run(argv, on_line);
@@ -274,13 +279,13 @@ std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access 
     if (!config_.token_file.empty() || config_.role.empty()) {
         if (auto o = override_token()) return o;
     }
-    if (!allow_fetch_) {
+    if (!allow_fetch_.load()) {
         auto c = cached(spec(role));
         if (!c || c->expired())
             throw Error(ErrorCode::Auth, "no valid cached token for role " + role + " (fdp-token get -r " + role + ")");
         return c;
     }
-    return get(spec(role), interactive_, false, headless_);
+    return get(spec(role), interactive_.load(), false, headless_.load());
 }
 
 bool TokenManager::destroy(const TokenSpec &spec) {

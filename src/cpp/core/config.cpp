@@ -112,6 +112,7 @@ const std::vector<Field> &fields() {
         int_field("transfer.parallel", &Config::parallel),
         int_field("transfer.retries", &Config::retries),
         long_field("transfer.timeout", &Config::timeout),
+        long_field("transfer.stall_timeout", &Config::stall_timeout),
         long_field("transfer.connect_timeout", &Config::connect_timeout),
         bool_field("transfer.verify_checksum", &Config::verify_checksum),
         str_field("transfer.ca_path", &Config::ca_path),

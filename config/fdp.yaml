@@ -57,7 +57,8 @@ globus:
 transfer:
   parallel: 4                       # concurrent files
   retries: 3                        # per request, transient failures only
-  timeout: 600                      # seconds per request, 0 = none
+  timeout: 600                      # seconds per metadata request (PROPFIND, MetaCat, ...), 0 = none
+  stall_timeout: 120                # data transfers: abort after this many seconds without progress
   connect_timeout: 30
   verify_checksum: true             # compare adler32 after get/put
   ca_path: ""                       # e.g. /etc/grid-security/certificates

@@ -182,6 +182,7 @@ PYBIND11_MODULE(_native, m) {
         .def_readonly("status", &TransferItem::status)
         .def_readonly("checksum", &TransferItem::checksum)
         .def_readonly("error", &TransferItem::error)
+        .def_readonly("code", &TransferItem::code)
         .def_readonly("seconds", &TransferItem::seconds);
 
     py::class_<TransferResult>(m, "TransferResult")
@@ -203,7 +204,7 @@ PYBIND11_MODULE(_native, m) {
         .def("exists", &Client::exists, py::call_guard<py::gil_scoped_release>())
         .def("list", &Client::list, py::arg("path"), py::arg("recursive") = false,
              py::call_guard<py::gil_scoped_release>())
-        .def("mkdir", &Client::mkdir, py::arg("path"), py::arg("parents") = false,
+        .def("mkdir", py::overload_cast<const std::string &, bool>(&Client::mkdir), py::arg("path"), py::arg("parents") = false,
              py::call_guard<py::gil_scoped_release>())
         .def("remove", &Client::remove, py::arg("path"), py::arg("recursive") = false, py::arg("dry_run") = false,
              py::call_guard<py::gil_scoped_release>())

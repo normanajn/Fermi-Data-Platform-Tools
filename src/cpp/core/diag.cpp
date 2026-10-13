@@ -45,8 +45,8 @@ Check timed(const std::string &name, const std::function<void(Check &)> &fn) {
 
 std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
     const Config &cfg = client.config();
-    // Diagnostics must never start a login: use cached tokens only.
-    client.tokens().set_login_mode(false, false, false);
+    // Diagnostics never start a login.  Checks that need a token use their
+    // own cache-only TokenManager, so the client's login mode is untouched.
     std::vector<Check> out;
 
     out.push_back(timed("config", [&](Check &c) {
@@ -103,7 +103,9 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
             c.detail = "the xrootd door requires a token even for public data; none cached for role " + role;
             return;
         }
-        client.backend(Protocol::XRootD).stat(loc);
+        TokenManager cached_only(cfg);
+        cached_only.set_login_mode(false, false, false);
+        make_backend(Protocol::XRootD, cfg, cached_only)->stat(loc);
         c.detail = loc.url() + " stat ok";
     }));
 

@@ -119,6 +119,13 @@ Request make_request(const Config &config, const std::string &method, const std:
     return r;
 }
 
+Request make_transfer_request(const Config &config, const std::string &method, const std::string &url) {
+    Request r = make_request(config, method, url);
+    r.timeout = 0;
+    r.stall_timeout = config.stall_timeout;
+    return r;
+}
+
 std::string bearer(const std::string &token) { return "Authorization: Bearer " + token; }
 
 Response perform(const Request &req) {
@@ -146,6 +153,10 @@ Response perform(const Request &req) {
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, &ctx);
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     if (req.timeout > 0) curl_easy_setopt(c, CURLOPT_TIMEOUT, req.timeout);
+    if (req.stall_timeout > 0) {
+        curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, req.stall_timeout);
+    }
     if (req.connect_timeout > 0) curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, req.connect_timeout);
     if (!req.ca_path.empty()) curl_easy_setopt(c, CURLOPT_CAPATH, req.ca_path.c_str());
     if (!req.ca_file.empty()) curl_easy_setopt(c, CURLOPT_CAINFO, req.ca_file.c_str());
@@ -246,7 +257,12 @@ void raise(const Response &r, const std::string &what) {
     ErrorCode code = ErrorCode::Server;
     if (r.status == 401 || r.status == 403) code = ErrorCode::Auth;
     else if (r.status == 404) code = ErrorCode::NotFound;
-    else if (r.status == 405 || r.status == 409 || r.status == 412) code = ErrorCode::Exists;
+    else if (r.status == 405 || r.status == 412) code = ErrorCode::Exists;
+    else if (r.status == 409) {
+        // RFC 4918: MKCOL/PUT 409 means the parent collection does not exist.
+        code = ErrorCode::NotFound;
+        msg += " - parent directory missing";
+    }
     throw Error(code, msg, r.status);
 }
 

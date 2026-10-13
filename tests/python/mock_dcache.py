@@ -71,6 +71,8 @@ class State:
         self.requests = []          # (method, path, has_auth)
         self.lock = threading.Lock()
         self.fail_next_put = 0      # inject transient 503s
+        self.corrupt_next_put = 0   # store damaged data (bypasses the Digest check)
+        self.slow_get = 0.0         # seconds spread over each GET body (stall-free slow transfer)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -216,6 +218,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(416, "")
             headers["Content-Range"] = "bytes %d-%d/%d" % (start, len(data) - 1, len(data))
             return self._send(206, data[start:], headers, "application/octet-stream")
+        if self.state.slow_get and self.command == "GET":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.end_headers()
+            chunks = 10
+            step = max(1, len(data) // chunks)
+            for i in range(0, len(data), step):
+                self.wfile.write(data[i:i + step])
+                self.wfile.flush()
+                time.sleep(self.state.slow_get / chunks)
+            return
         self._send(200, data, headers, "application/octet-stream")
 
     def do_PUT(self):
@@ -243,8 +259,15 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_chunked()
         else:
             data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        corrupt = False
+        with self.state.lock:
+            if self.state.corrupt_next_put > 0:
+                self.state.corrupt_next_put -= 1
+                corrupt = True
+        if corrupt:
+            data = bytes([data[0] ^ 0xFF]) + data[1:] if data else b"x"
         digest = self.headers.get("Digest", "")
-        if digest.lower().startswith("adler32="):
+        if digest.lower().startswith("adler32=") and not corrupt:
             want = digest.split("=", 1)[1].strip().lower()
             got = "%08x" % (zlib.adler32(data) & 0xFFFFFFFF)
             if want != got:

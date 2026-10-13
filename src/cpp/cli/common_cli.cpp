@@ -189,7 +189,8 @@ int report(const TransferResult &r, const Common &c, const char *verb) {
     }
     if (r.failed() == 0) return 0;
     if (r.done() == 0 && r.items.size() == 1) {
-        // Single-item failure: classify by message for a useful exit code.
+        if (r.items.front().code) return r.items.front().code;
+        // Items without a code (e.g. built by hand): classify by message.
         const std::string &e = r.items.front().error;
         if (e.find("exists") != std::string::npos) return static_cast<int>(ErrorCode::Exists);
         if (e.find("HTTP 401") != std::string::npos || e.find("HTTP 403") != std::string::npos ||

@@ -93,6 +93,7 @@ struct FDP_API TransferItem {
     ItemStatus status = ItemStatus::Planned;
     std::string checksum;             // "adler32:xxxxxxxx" verified, if any
     std::string error;
+    int code = 0;                     // fdp::ErrorCode of a failed/skipped item
     double seconds = 0;
 };
 

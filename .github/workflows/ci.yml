@@ -14,7 +14,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++ cmake libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev \
-            libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev qt6-base-dev
+            libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev qt6-base-dev libkrb5-dev
       - name: Bootstrap, build, test
         run: ./bootstrap.sh --no-xrootd --with-qt
         env:
@@ -29,7 +29,7 @@ jobs:
         run: |
           dnf install -y epel-release dnf-plugins-core && dnf config-manager --set-enabled crb
           dnf install -y gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel \
-            pkgconf-pkg-config python3-devel python3-pip xrootd-client-devel git
+            pkgconf-pkg-config python3-devel python3-pip xrootd-client-devel krb5-devel git
       - name: Bootstrap, build, test
         run: PYTHON=python3 ./bootstrap.sh
 

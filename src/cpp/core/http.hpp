@@ -26,7 +26,8 @@ struct Request {
     std::function<bool(const char *, size_t)> sink;
     // Transfer progress (download or upload bytes).  Return false to abort.
     std::function<bool(std::int64_t now, std::int64_t total)> progress;
-    long timeout = 0;                         // seconds, 0 = none
+    long timeout = 0;                         // seconds for the whole request, 0 = none
+    long stall_timeout = 0;                   // abort when no bytes move for this long, 0 = none
     long connect_timeout = 30;
     std::string ca_path;
     std::string ca_file;
@@ -47,6 +48,9 @@ struct Response {
 };
 
 Request make_request(const Config &config, const std::string &method, const std::string &url);
+// For data transfers (GET/PUT of file content): no overall timeout, which
+// would cap the file size, but stall detection instead.
+Request make_transfer_request(const Config &config, const std::string &method, const std::string &url);
 
 Response perform(const Request &req);
 

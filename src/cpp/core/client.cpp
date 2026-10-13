@@ -25,37 +25,61 @@ std::unique_ptr<StorageBackend> make_backend(Protocol protocol, const Config &co
     throw Error(ErrorCode::Unsupported, "unknown protocol");
 }
 
-Client::Client(Config config) : config_(std::move(config)), tokens_(std::make_unique<TokenManager>(config_)) {}
+// An immutable configuration with its token manager and lazily created
+// backends.  Never destroyed before the Client, so references handed out to
+// running operations cannot dangle after reconfigure().
+struct Client::State {
+    explicit State(Config c) : config(std::move(c)), tokens(std::make_unique<TokenManager>(config)) {}
+    const Config config;
+    std::unique_ptr<TokenManager> tokens;
+    std::mutex mutex;
+    std::map<Protocol, std::unique_ptr<StorageBackend>> backends;
+
+    StorageBackend &backend(Protocol p) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto it = backends.find(p);
+        if (it == backends.end()) it = backends.emplace(p, make_backend(p, config, *tokens)).first;
+        return *it->second;
+    }
+};
+
+Client::Client(Config config) { states_.push_back(std::make_unique<State>(std::move(config))); }
 
 Client::~Client() = default;
 
-void Client::reconfigure(const Config &config) {
+Client::State &Client::state() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    config_ = config;
-    tokens_ = std::make_unique<TokenManager>(config_);
-    backends_.clear();
+    return *states_.back();
 }
 
-StorageBackend &Client::backend(Protocol p) {
+const Config &Client::config() const { return state().config; }
+
+TokenManager &Client::tokens() { return *state().tokens; }
+
+void Client::reconfigure(const Config &config) {
+    auto fresh = std::make_unique<State>(config);
     std::lock_guard<std::mutex> lock(mutex_);
-    auto it = backends_.find(p);
-    if (it == backends_.end()) it = backends_.emplace(p, make_backend(p, config_, *tokens_)).first;
-    return *it->second;
+    states_.push_back(std::move(fresh));
 }
+
+StorageBackend &Client::backend(Protocol p) { return state().backend(p); }
 
 Entry Client::stat(const std::string &remote, bool with_checksum) {
-    Location loc = location(remote);
-    return backend(loc.protocol).stat(loc, with_checksum);
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
+    return s.backend(loc.protocol).stat(loc, with_checksum);
 }
 
 bool Client::exists(const std::string &remote) {
-    Location loc = location(remote);
-    return backend(loc.protocol).exists(loc);
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
+    return s.backend(loc.protocol).exists(loc);
 }
 
 std::vector<Entry> Client::list(const std::string &remote, bool recursive) {
-    Location loc = location(remote);
-    auto &be = backend(loc.protocol);
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
+    auto &be = s.backend(loc.protocol);
     auto entries = be.list(loc);
     if (!recursive) return entries;
     std::vector<Entry> out;
@@ -78,16 +102,19 @@ std::vector<Entry> Client::list(const std::string &remote, bool recursive) {
 
 void Client::read(const std::string &remote, const std::function<bool(const char *, size_t)> &sink,
                   const TransferOptions &opts) {
-    Location loc = location(remote);
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
     Progress base;
     base.source = loc.path;
     base.file_index = base.file_count = 1;
-    backend(loc.protocol).read(loc, sink, opts, base);
+    s.backend(loc.protocol).read(loc, sink, opts, base);
 }
 
-void Client::mkdir(const std::string &remote, bool parents) {
-    Location loc = location(remote);
-    auto &be = backend(loc.protocol);
+void Client::mkdir(const std::string &remote, bool parents) { mkdir(location(remote), parents); }
+
+void Client::mkdir(const Location &loc, bool parents) {
+    State &s = state();
+    auto &be = s.backend(loc.protocol);
     if (!parents) {
         be.mkdir(loc);
         return;
@@ -98,7 +125,7 @@ void Client::mkdir(const std::string &remote, bool parents) {
     cur.path = "";
     for (const auto &p : parts) {
         cur.path += "/" + p;
-        if (cur.path.size() <= config_.base_path.size() && util::starts_with(config_.base_path, cur.path)) continue;
+        if (cur.path.size() <= s.config.base_path.size() && util::starts_with(s.config.base_path, cur.path)) continue;
         try {
             Entry e = be.stat(cur);
             if (!e.is_dir()) throw Error(ErrorCode::Exists, cur.path + " exists and is not a directory");
@@ -114,8 +141,9 @@ void Client::mkdir(const std::string &remote, bool parents) {
 }
 
 TransferResult Client::remove(const std::string &remote, bool recursive, bool dry_run) {
-    Location loc = location(remote);
-    auto &be = backend(loc.protocol);
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
+    auto &be = s.backend(loc.protocol);
     Entry top = be.stat(loc);
     TransferResult result;
     std::vector<Entry> order;   // post-order: children before their directory
@@ -142,6 +170,7 @@ TransferResult Client::remove(const std::string &remote, bool recursive, bool dr
             } catch (const Error &err) {
                 item.status = ItemStatus::Failed;
                 item.error = err.what();
+                item.code = static_cast<int>(err.code());
             }
         }
         result.items.push_back(std::move(item));
@@ -183,11 +212,12 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
     bool dest_is_dir = remotes.size() > 1 || util::is_dir(local_dest) ||
                        (!local_dest.empty() && (local_dest.back() == '/' || local_dest.back() == '\\'));
 
+    State &s = state();
     std::vector<Job> jobs;
     TransferResult result;
     for (const auto &r : remotes) {
-        Location loc = location(r);
-        auto &be = backend(loc.protocol);
+        Location loc = Location::parse(r, s.config);
+        auto &be = s.backend(loc.protocol);
         Entry e = be.stat(loc);
         if (e.is_dir()) {
             if (!opts.recursive) {
@@ -195,12 +225,15 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
                 item.source = loc.path;
                 item.status = ItemStatus::Failed;
                 item.error = "is a directory (use -r)";
+                item.code = static_cast<int>(ErrorCode::Usage);
                 result.items.push_back(item);
                 continue;
             }
             // cp -r semantics: into an existing dir -> dest/<name>, else dest itself.
-            std::string root = (dest_is_dir || util::is_dir(local_dest)) ? util::join_path(local_dest, loc.name())
-                                                                         : local_dest;
+            // The namespace root has no name of its own: use dest itself.
+            std::string root = ((dest_is_dir || util::is_dir(local_dest)) && loc.path != "/")
+                                   ? util::join_path(local_dest, loc.name())
+                                   : local_dest;
             for (const auto &f : list(r, true)) {
                 std::string rel = f.path.substr(loc.path.size());
                 while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
@@ -224,6 +257,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
     size_t base_index = result.items.size();
     std::vector<int> todo;
     std::vector<Job> by_item(base_index + jobs.size());
+    std::set<std::string> targets;
     for (size_t k = 0; k < jobs.size(); ++k) {
         const Job &j = jobs[k];
         by_item[base_index + k] = j;
@@ -231,13 +265,20 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
         item.source = j.remote.path;
         item.destination = j.local;
         item.bytes = j.size > 0 ? j.size : 0;
-        if (util::is_file(j.local) && !opts.replace) {
+        if (!targets.insert(j.local).second) {
+            // Two sources with the same name would write the same .fdp-part concurrently.
+            item.status = ItemStatus::Failed;
+            item.error = "another source in this transfer has the same destination " + j.local;
+            item.code = static_cast<int>(ErrorCode::Usage);
+        } else if (util::is_file(j.local) && !opts.replace) {
             if (opts.skip_existing) {
                 item.status = ItemStatus::Skipped;
                 item.error = "local file exists";
+                item.code = static_cast<int>(ErrorCode::Exists);
             } else {
                 item.status = ItemStatus::Failed;
                 item.error = "local file exists (use --force to overwrite or --skip-existing)";
+                item.code = static_cast<int>(ErrorCode::Exists);
             }
         } else if (!opts.dry_run) {
             todo.push_back(static_cast<int>(base_index + k));
@@ -246,8 +287,9 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
     }
 
     int total = static_cast<int>(jobs.size());
-    run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : config_.parallel, [&](TransferItem &item, int idx) {
+    run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
         const Job &j = by_item[static_cast<size_t>(idx)];
+        TransferOptions o = opts;
         Progress base;
         base.source = j.remote.path;
         base.destination = j.local;
@@ -258,18 +300,22 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
         for (int attempt = 0;; ++attempt) {
             try {
                 if (!fs::path(j.local).parent_path().empty()) util::make_dirs(fs::path(j.local).parent_path().string());
-                item.checksum = backend(j.remote.protocol).download(j.remote, j.local, opts, base);
+                item.checksum = s.backend(j.remote.protocol).download(j.remote, j.local, o, base);
                 item.status = ItemStatus::Done;
                 item.bytes = util::file_size(j.local);
                 item.error.clear();
+                item.code = 0;
                 break;
             } catch (const Error &e) {
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
-                if (!transient(e) || attempt >= config_.retries || (opts.cancel && opts.cancel->load())) break;
+                item.code = static_cast<int>(e.code());
+                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
+                o.resume = true;   // keep what already arrived in the .fdp-part file
             } catch (const std::exception &e) {
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
+                item.code = static_cast<int>(ErrorCode::Generic);
                 break;
             }
         }
@@ -281,8 +327,9 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
 TransferResult Client::put(const std::vector<std::string> &locals, const std::string &remote_dest,
                            const TransferOptions &opts) {
     if (locals.empty()) throw Error(ErrorCode::Usage, "no source given");
-    Location dest = location(remote_dest);
-    auto &be = backend(dest.protocol);
+    State &s = state();
+    Location dest = Location::parse(remote_dest, s.config);
+    auto &be = s.backend(dest.protocol);
 
     bool dest_exists_dir = false;
     try {
@@ -304,6 +351,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 item.source = src;
                 item.status = ItemStatus::Failed;
                 item.error = "is a directory (use -r)";
+                item.code = static_cast<int>(ErrorCode::Usage);
                 result.items.push_back(item);
                 continue;
             }
@@ -329,6 +377,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
             item.source = src;
             item.status = ItemStatus::Failed;
             item.error = "no such local file or directory";
+            item.code = static_cast<int>(ErrorCode::NotFound);
             result.items.push_back(item);
         }
     }
@@ -338,7 +387,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
         for (const auto &d : dirs) {
             Location dl = dest;
             dl.path = d;
-            mkdir(dl.url(), true);
+            mkdir(dl, true);
         }
     }
 
@@ -358,9 +407,9 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
     }
 
     int total = static_cast<int>(jobs.size());
-    run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : config_.parallel, [&](TransferItem &item, int idx) {
+    run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
         const Job &j = by_item[static_cast<size_t>(idx)];
-        auto &b = backend(j.remote.protocol);
+        auto &b = s.backend(j.remote.protocol);
         auto t0 = Clock::now();
         try {
             // dCache refuses to overwrite: handle existing files explicitly.
@@ -368,18 +417,21 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 if (opts.skip_existing) {
                     item.status = ItemStatus::Skipped;
                     item.error = "remote file exists";
+                    item.code = static_cast<int>(ErrorCode::Exists);
                     return;
                 }
                 if (!opts.replace) {
                     item.status = ItemStatus::Failed;
                     item.error = "remote file exists (dCache does not overwrite; use --replace or --skip-existing)";
+                    item.code = static_cast<int>(ErrorCode::Exists);
                     return;
                 }
                 b.remove(j.remote);
             }
-        } catch (const Error &e) {
+        } catch (const std::exception &e) {   // never let an exception leave the OpenMP region
             item.status = ItemStatus::Failed;
             item.error = e.what();
+            item.code = static_cast<int>(ErrorCode::Generic);
             return;
         }
         Progress base;
@@ -393,11 +445,13 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 item.checksum = b.upload(j.local, j.remote, opts, base);
                 item.status = ItemStatus::Done;
                 item.error.clear();
+                item.code = 0;
                 break;
             } catch (const Error &e) {
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
-                if (!transient(e) || attempt >= config_.retries || (opts.cancel && opts.cancel->load())) break;
+                item.code = static_cast<int>(e.code());
+                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
                 // A failed PUT may leave a partial file behind; clear it before retrying.
                 try {
                     if (b.exists(j.remote)) b.remove(j.remote);
@@ -406,6 +460,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
             } catch (const std::exception &e) {
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
+                item.code = static_cast<int>(ErrorCode::Generic);
                 break;
             }
         }

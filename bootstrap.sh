@@ -69,13 +69,13 @@ install_deps() {
         Linux)
             if command -v dnf >/dev/null; then
                 local pkgs=(gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel
-                            pkgconf-pkg-config python3-devel pybind11-devel)
+                            pkgconf-pkg-config python3-devel pybind11-devel krb5-devel)
                 [[ $XROOTD == ON ]] && pkgs+=(xrootd-client-devel)
                 [[ $WITH_QT == ON ]] && pkgs+=(qt6-qtbase-devel)
                 sudo dnf install -y "${pkgs[@]}"
             elif command -v apt-get >/dev/null; then
                 local pkgs=(g++ cmake make libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev
-                            libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev)
+                            libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev libkrb5-dev)
                 [[ $XROOTD == ON ]] && pkgs+=(xrootd-client-devel libxrootd-client-dev)
                 [[ $WITH_QT == ON ]] && pkgs+=(qt6-base-dev)
                 sudo apt-get update && sudo apt-get install -y "${pkgs[@]}" || {

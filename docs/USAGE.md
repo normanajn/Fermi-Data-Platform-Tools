@@ -443,3 +443,16 @@ destination first or use a sync level that skips existing files.
 - **Settings (⌘,):** saved to `~/.config/fdp/fdp.yaml`.
 
 Stop the GUIs with `./stop-fdp-qt.sh` / `./stop-fdp-browser.sh`.
+
+## Timeouts
+
+`transfer.timeout` (default 600 s) limits metadata requests (PROPFIND, DELETE,
+MKCOL, MetaCat).  File transfers have no total time limit; they are aborted
+only when no data has moved for `transfer.stall_timeout` seconds (default 120):
+
+```sh
+build/fdp-get --set transfer.stall_timeout=300 /amsc/dune/big/file.root .
+FDP_TRANSFER_STALL_TIMEOUT=0 build/fdp-put huge.h5 /amsc/dune/scratch/$USER/   # never abort on stalls
+```
+
+A failed download is retried from where it stopped (`*.fdp-part`).

@@ -70,7 +70,8 @@ struct FDP_API Config {
     // transfers
     int parallel = 4;
     int retries = 3;
-    long timeout = 600;          // seconds, per request (0 = none)
+    long timeout = 600;          // seconds, whole request, metadata calls only (0 = none)
+    long stall_timeout = 120;    // seconds without progress before a data transfer is aborted (0 = none)
     long connect_timeout = 30;
     bool verify_checksum = true;
     std::string ca_path;         // CA directory (e.g. /etc/grid-security/certificates)
