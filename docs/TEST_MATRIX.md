@@ -19,7 +19,7 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | Platform | Compiler | Python | XRootD | Qt | Build | Tests | Notes |
 |---|---|---|---|---|---|---|---|
 | macOS 26.6 arm64 | AppleClang 17 | 3.12.1 | 6.2.0 | 6.11.3 (aqt) | pass | all suites pass | development machine |
-| macOS 26.6 arm64 | AppleClang 17 | 3.9.6 (system) | 6.2.0 | - | pass (bindings) | 34 pytest pass (before review fixes) | Python 3.9 compatibility check |
+| macOS 26.6 arm64 | AppleClang 17 | 3.9.6 (system) | 6.2.0 | - | pass (bindings) | 40 pytest pass | Python 3.9 compatibility check |
 | macOS 14 (deployment target) | - | - | - | - | builds for 14.0 | - | Homebrew dylibs target 15/26: rebuild deps for distribution (P9) |
 | Linux (AlmaLinux 9 / Ubuntu 24.04) | GCC | 3.9 / 3.12 | distro | qt6-base | CI | CI | `.github/workflows/ci.yml`; not yet run |
 | Windows 11 | MSVC 2022 + vcpkg | 3.12 | off | qtbase | CI | CI | htgettoken on Windows untested |
