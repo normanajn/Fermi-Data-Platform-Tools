@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-13 (version 0.8.1).  Phases follow the approved plan;
+Last updated: 2026-10-13 (version 0.8.2).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |

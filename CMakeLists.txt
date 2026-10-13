@@ -82,6 +82,7 @@ else()
 endif()
 add_library(fdp ${_fdp_lib_type}
     src/cpp/core/c_api.cpp
+    src/cpp/core/cadir.cpp
     src/cpp/core/checksum.cpp
     src/cpp/core/client.cpp
     src/cpp/core/config.cpp
