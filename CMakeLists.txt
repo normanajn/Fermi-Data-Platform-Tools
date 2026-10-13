@@ -76,6 +76,7 @@ else()
     set(_fdp_lib_type STATIC)
 endif()
 add_library(fdp ${_fdp_lib_type}
+    src/cpp/core/c_api.cpp
     src/cpp/core/checksum.cpp
     src/cpp/core/client.cpp
     src/cpp/core/config.cpp
@@ -148,6 +149,17 @@ if(FDP_BUILD_PYTHON)
     find_package(pybind11 CONFIG REQUIRED)
     pybind11_add_module(_native MODULE python/bindings.cpp)
     target_link_libraries(_native PRIVATE FDP::fdp)
+    # Build tree: assemble an importable package in <build>/python/fdptools.
+    set(_pydir ${CMAKE_BINARY_DIR}/python/fdptools)
+    set_target_properties(_native PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${_pydir})
+    if(APPLE)
+        set_target_properties(_native PROPERTIES BUILD_RPATH "@loader_path;$<TARGET_FILE_DIR:fdp>")
+    endif()
+    file(GLOB _pysrc ${CMAKE_CURRENT_SOURCE_DIR}/src/fdptools/*.py)
+    foreach(_f ${_pysrc})
+        get_filename_component(_n ${_f} NAME)
+        configure_file(${_f} ${_pydir}/${_n} COPYONLY)
+    endforeach()
     if(SKBUILD)
         # Wheel: ship libfdp next to the extension.
         set_target_properties(_native PROPERTIES INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path,$ORIGIN>")
