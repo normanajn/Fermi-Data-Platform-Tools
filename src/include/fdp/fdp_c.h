@@ -98,6 +98,13 @@ FDP_API int fdp_diagnostics(fdp_client *client, const char *path, char **json, c
  * generate, validate, dataset_metadata.  See fdp_c(3) for arguments. */
 FDP_API int fdp_metacat(fdp_client *client, const char *op, const char *args_json, char **json, char **error);
 
+/* Globus / AmSC data movement API.
+ * ops: collections, health, start_login {collections:[..], domain},
+ * finish_login {verifier, code}, whoami, logout, submit {source, destination,
+ * label}, status {id}, cancel {id}.  source/destination: NAME:/path,
+ * UUID:/path or globus:// URLs. */
+FDP_API int fdp_globus(fdp_client *client, const char *op, const char *args_json, char **json, char **error);
+
 #ifdef __cplusplus
 }
 #endif

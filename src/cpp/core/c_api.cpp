@@ -398,4 +398,64 @@ int fdp_metacat(fdp_client *c, const char *op_c, const char *args_json, char **j
     });
 }
 
+int fdp_globus(fdp_client *c, const char *op_c, const char *args_json, char **json, char **error) {
+    return guard(error, [&] {
+        std::string op = str(op_c);
+        value a = parse_args(args_json);
+        const fdp::Config &cfg = c->client->config();
+        fdp::GlobusAuth auth(cfg);
+        fdp::AmscDataApi api(cfg);
+        object o;
+        std::string out;
+        if (op == "collections") {
+            for (const auto &[n, id] : cfg.globus_collections) o[n] = id;
+            out = fdp::json::serialize(o);
+        } else if (op == "health") {
+            out = api.health();
+        } else if (op == "start_login") {
+            std::vector<std::string> cols;
+            auto it = as_obj(a).find("collections");
+            if (it != as_obj(a).end() && it->value().is_array())
+                for (const auto &x : it->value().as_array())
+                    if (x.is_string()) cols.emplace_back(x.as_string());
+            auto r = auth.start_login(cols, get_s(a, "domain"));
+            o["url"] = r.url;
+            o["verifier"] = r.verifier;
+            o["scope"] = r.scope;
+            out = fdp::json::serialize(o);
+        } else if (op == "finish_login") {
+            fdp::GlobusLoginRequest r;
+            r.verifier = get_s(a, "verifier");
+            auto t = auth.finish_login(r, get_s(a, "code"));
+            o["expires_at"] = t.expires_at;
+            o["refreshable"] = !t.refresh_token.empty();
+            out = fdp::json::serialize(o);
+        } else if (op == "whoami") {
+            auto t = auth.stored();
+            if (!t) out = "null";
+            else {
+                o["resource_server"] = t->resource_server;
+                o["expires_at"] = t->expires_at;
+                o["seconds_left"] = t->seconds_left();
+                o["refreshable"] = !t->refresh_token.empty();
+                o["scope"] = t->scope;
+                out = fdp::json::serialize(o);
+            }
+        } else if (op == "logout") {
+            out = auth.logout() ? "true" : "false";
+        } else if (op == "submit") {
+            out = api.submit(auth.access_token(), fdp::globus_url(cfg, get_s(a, "source")),
+                             fdp::globus_url(cfg, get_s(a, "destination")), get_s(a, "label"));
+        } else if (op == "status") {
+            out = api.status(auth.access_token(), get_s(a, "id"));
+        } else if (op == "cancel") {
+            out = api.cancel(auth.access_token(), get_s(a, "id"));
+        } else {
+            throw fdp::Error(fdp::ErrorCode::Usage, "unknown globus operation '" + op + "'");
+        }
+        set_out(json, out);
+        return 0;
+    });
+}
+
 }  // extern "C"

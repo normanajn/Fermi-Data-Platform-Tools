@@ -9,5 +9,6 @@
 #include <fdp/storage.hpp>
 #include <fdp/client.hpp>
 #include <fdp/diag.hpp>
+#include <fdp/globus.hpp>
 #include <fdp/metacat.hpp>
 #include <fdp/tpc.hpp>

@@ -56,11 +56,15 @@ struct FDP_API Config {
     std::string metacat_username;               // empty: login user name
     std::string metacat_token_file;             // empty: ~/.config/fdp/metacat_token
 
-    // globus / AmSC data movement API
-    std::string globus_client_id;
+    // globus / AmSC data movement API.  Defaults: the public native-app
+    // client and resource server used by the AmSC generate_token.py script.
+    std::string globus_client_id = "57554043-6dd8-410b-8ece-cd54e9c003bb";
+    std::string globus_resource_server = "08da012c-6998-46f9-9375-a6985ebe3f2b";
+    std::string globus_domain;                  // session_required_single_domain, e.g. nersc.gov
     std::string globus_token_file;              // empty: ~/.config/fdp/globus_tokens.json
     std::map<std::string, std::string> globus_collections = {
         {"fdp_public", "73edb319-d876-4143-b5fc-5a47c61b0c02"},
+        {"nersc", "9d6d994a-6d04-11e5-ba46-22000b92c6ec"},
     };
 
     // transfers

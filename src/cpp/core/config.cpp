@@ -106,6 +106,8 @@ const std::vector<Field> &fields() {
         str_field("metacat.username", &Config::metacat_username),
         str_field("metacat.token_file", &Config::metacat_token_file),
         str_field("globus.client_id", &Config::globus_client_id),
+        str_field("globus.resource_server", &Config::globus_resource_server),
+        str_field("globus.domain", &Config::globus_domain),
         str_field("globus.token_file", &Config::globus_token_file),
         int_field("transfer.parallel", &Config::parallel),
         int_field("transfer.retries", &Config::retries),

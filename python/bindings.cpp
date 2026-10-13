@@ -373,6 +373,38 @@ PYBIND11_MODULE(_native, m) {
           },
           py::arg("namespace"), py::arg("files_json"), py::arg("dataset_metadata_json") = "");
 
+    // ---------------------------------------------------------------- globus
+    py::class_<GlobusToken>(m, "GlobusToken")
+        .def_readonly("resource_server", &GlobusToken::resource_server)
+        .def_readonly("access_token", &GlobusToken::access_token)
+        .def_readonly("scope", &GlobusToken::scope)
+        .def_readonly("expires_at", &GlobusToken::expires_at)
+        .def_property_readonly("seconds_left", &GlobusToken::seconds_left)
+        .def_property_readonly("refreshable", [](const GlobusToken &t) { return !t.refresh_token.empty(); });
+    py::class_<GlobusLoginRequest>(m, "GlobusLoginRequest")
+        .def(py::init<>())
+        .def_readwrite("url", &GlobusLoginRequest::url)
+        .def_readwrite("verifier", &GlobusLoginRequest::verifier)
+        .def_readwrite("scope", &GlobusLoginRequest::scope);
+    py::class_<GlobusAuth>(m, "GlobusAuth")
+        .def(py::init<const Config &>())
+        .def("scope_for", &GlobusAuth::scope_for)
+        .def("start_login", &GlobusAuth::start_login, py::arg("collections") = std::vector<std::string>{},
+             py::arg("domain") = "")
+        .def("finish_login", &GlobusAuth::finish_login, py::call_guard<py::gil_scoped_release>())
+        .def("stored", &GlobusAuth::stored)
+        .def("access_token", &GlobusAuth::access_token, py::call_guard<py::gil_scoped_release>())
+        .def("logout", &GlobusAuth::logout)
+        .def_property_readonly("token_file", &GlobusAuth::token_file);
+    py::class_<AmscDataApi>(m, "AmscDataApi")
+        .def(py::init<const Config &>())
+        .def("health", &AmscDataApi::health, py::call_guard<py::gil_scoped_release>())
+        .def("submit", &AmscDataApi::submit, py::arg("token"), py::arg("source_url"), py::arg("destination_url"),
+             py::arg("label") = "", py::call_guard<py::gil_scoped_release>())
+        .def("status", &AmscDataApi::status, py::call_guard<py::gil_scoped_release>())
+        .def("cancel", &AmscDataApi::cancel, py::call_guard<py::gil_scoped_release>());
+    m.def("globus_url", &globus_url);
+
     // ---------------------------------------------------------------- misc
     m.def("file_checksum", &file_checksum, py::arg("path"), py::arg("algo") = "adler32",
           py::call_guard<py::gil_scoped_release>());

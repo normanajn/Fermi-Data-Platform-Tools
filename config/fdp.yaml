@@ -43,10 +43,16 @@ metacat:
   token_file: ""                    # "" = ~/.config/fdp/metacat_token
 
 globus:
-  client_id: ""                     # Globus native-app client id (app.globus.org/settings/developers)
+  # Native-app client and resource server of the AmSC data movement API (the
+  # values used by AmSC's generate_token.py).  Replace client_id with your own
+  # registration (app.globus.org/settings/developers) if you prefer.
+  client_id: 57554043-6dd8-410b-8ece-cd54e9c003bb
+  resource_server: 08da012c-6998-46f9-9375-a6985ebe3f2b
+  domain: ""                        # session_required_single_domain, e.g. nersc.gov
   token_file: ""                    # "" = ~/.config/fdp/globus_tokens.json
-  collections:
-    fdp_public: 73edb319-d876-4143-b5fc-5a47c61b0c02
+  collections:                      # names usable as NAME:/path in fdp-globus
+    fdp_public: 73edb319-d876-4143-b5fc-5a47c61b0c02   # Fermi Data Platform (read-only, /amsc/public)
+    nersc: 9d6d994a-6d04-11e5-ba46-22000b92c6ec        # NERSC DTN
 
 transfer:
   parallel: 4                       # concurrent files
