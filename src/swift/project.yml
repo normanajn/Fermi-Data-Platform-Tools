@@ -1,0 +1,92 @@
+# XcodeGen specification of FDPBrowser.xcodeproj - the native macOS (SwiftUI)
+# client for the Fermi Data Platform.
+#
+# libfdp is built by CMake (../../build by default, override with FDP_BUILD_DIR)
+# and reached from Swift through the C ABI (src/include/fdp/fdp_c.h) via the
+# bridging header.  A build phase copies libfdp into Contents/Frameworks.
+#
+#     cmake -S ../.. -B ../../build && cmake --build ../../build --target fdp
+#     xcodegen generate
+#     xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser -configuration Release \
+#                -derivedDataPath ../../build/xcode build
+#
+# Targets: FDPBrowser (app), FDPBrowserTests (XCTest, hosted by the app).
+
+name: FDPBrowser
+
+options:
+  bundleIdPrefix: io.github.normanajn
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  xcodeVersion: "26.0"
+  indentWidth: 4
+  tabWidth: 4
+
+settings:
+  base:
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    FDP_BUILD_DIR: "$(SRCROOT)/../../build"
+    HEADER_SEARCH_PATHS: ["$(SRCROOT)/../include"]
+    LIBRARY_SEARCH_PATHS: ["$(FDP_BUILD_DIR)"]
+    OTHER_LDFLAGS: ["-lfdp"]
+    LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks", "$(FDP_BUILD_DIR)"]
+    ARCHS: "$(NATIVE_ARCH_ACTUAL)"
+    ONLY_ACTIVE_ARCH: YES
+
+targets:
+  FDPBrowser:
+    type: application
+    platform: macOS
+    sources:
+      - path: FDPBrowser
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.normanajn.fdpbrowser
+        PRODUCT_NAME: "FDP Browser"
+        INFOPLIST_FILE: FDPBrowser/Resources/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: FDPBrowser/FDPBrowser-Bridging-Header.h
+        GENERATE_INFOPLIST_FILE: NO
+    postBuildScripts:
+      - name: Embed libfdp
+        script: |
+          set -e
+          dest="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+          mkdir -p "$dest"
+          for f in "${FDP_BUILD_DIR}"/libfdp*.dylib; do
+            cp -a "$f" "$dest/"
+          done
+        basedOnDependencyAnalysis: false
+
+  FDPBrowserTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: FDPBrowserTests
+    dependencies:
+      - target: FDPBrowser
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.normanajn.fdpbrowser.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FDP Browser.app/Contents/MacOS/FDP Browser"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: FDPBrowser/FDPBrowser-Bridging-Header.h
+
+schemes:
+  FDPBrowser:
+    build:
+      targets:
+        FDPBrowser: all
+        FDPBrowserTests: [test]
+    test:
+      targets:
+        - FDPBrowserTests

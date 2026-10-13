@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" FDP_VERSION LIMIT_COUNT 1)
+# The macOS app (FDP Browser) targets macOS 14; build libfdp for the same.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
 project(fermi-data-platform-tools VERSION ${FDP_VERSION} LANGUAGES C CXX)
 
 include(GNUInstallDirs)
