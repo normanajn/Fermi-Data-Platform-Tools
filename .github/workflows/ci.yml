@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev \
+            libcppunit-dev pkg-config python3-dev python3-venv pybind11-dev qt6-base-dev
+      - name: Bootstrap, build, test
+        run: ./bootstrap.sh --no-xrootd --with-qt
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+  linux-py39:
+    runs-on: ubuntu-22.04
+    container: almalinux:9
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies (EL9, Python 3.9)
+        run: |
+          dnf install -y epel-release dnf-plugins-core && dnf config-manager --set-enabled crb
+          dnf install -y gcc-c++ cmake make libcurl-devel openssl-devel boost-devel yaml-cpp-devel cppunit-devel \
+            pkgconf-pkg-config python3-devel python3-pip xrootd-client-devel git
+      - name: Bootstrap, build, test
+        run: PYTHON=python3 ./bootstrap.sh
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap, build, test
+        run: ./bootstrap.sh --install-deps --no-xrootd
+      - name: Swift app
+        run: |
+          brew install xcodegen
+          cd src/swift && xcodegen generate
+          xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser -configuration Debug \
+            -derivedDataPath ../../build/xcode FDP_BUILD_DIR=$PWD/../../build test
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap, build, test
+        shell: pwsh
+        run: ./bootstrap.ps1 -InstallDeps -Vcpkg C:/vcpkg
