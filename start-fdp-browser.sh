@@ -17,6 +17,7 @@ command -v xcodegen >/dev/null || brew install xcodegen
 xcodebuild -project src/swift/FDPBrowser.xcodeproj -scheme FDPBrowser -configuration "$CONFIG" \
            -derivedDataPath "$BUILD_DIR/xcode" FDP_BUILD_DIR="$PWD/$BUILD_DIR" build -quiet
 APP="$BUILD_DIR/xcode/Build/Products/$CONFIG/FDP Browser.app"
-export PATH="$PWD/venv/bin:$PATH"   # htgettoken for token logins
-open "$APP" --args "$@"
+# Apps started by LaunchServices do not inherit the shell's PATH: pass it so
+# libfdp finds htgettoken in venv/ for token refreshes and logins.
+open --env "PATH=$PWD/venv/bin:$PATH" "$APP" --args "$@"
 echo "started $APP; stop with ./stop-fdp-browser.sh"
