@@ -1,0 +1,47 @@
+.TH MAKE-ICON 1 "2026-10-14" "fdp-tools 0.8.2" "Fermi Data Platform Tools"
+.SH NAME
+make-icon \- build the FDP Browser macOS application icon set
+.SH SYNOPSIS
+.B swift scripts/make-icon.swift
+[\fB\-s\fP \fIMASTER\fP] [\fB\-b\fP \fIFRACTION\fP] [\fB\-t\fP \fITHRESHOLD\fP] [\fIOUTPUT_DIR\fP]
+.SH DESCRIPTION
+Reads the master artwork (an opaque rounded square on a black background),
+makes the black region connected to the image border transparent with a soft
+anti-aliased edge, trims the image to the artwork, scales it to
+\fIFRACTION\fP of the canvas and centres it, then writes a macOS
+\fBAppIcon.appiconset\fP (16, 32, 128, 256 and 512 points at @1x and @2x)
+with its \fBContents.json\fP.
+Run it from the repository root after changing the artwork, then rebuild the
+app; the Xcode project uses the set through
+\fBASSETCATALOG_COMPILER_APPICON_NAME=AppIcon\fP.
+.SH OPTIONS
+.TP
+.BI \-s ", " \-\-source " MASTER"
+Master PNG (default \fBdata/icon/fdp.png\fP).
+.TP
+.BI \-b ", " \-\-body " FRACTION"
+Size of the artwork as a fraction of the canvas, 0.1 to 1.0
+(default 0.8047, i.e. 824/1024, the body of Apple's macOS icon grid).
+.TP
+.BI \-t ", " \-\-threshold " THRESHOLD"
+A border-connected pixel whose brightest channel is at or below this value
+(0\(en255, default 40) is treated as background.
+.TP
+.B \-h ", " \-\-help
+Show usage and exit.
+.TP
+.I OUTPUT_DIR
+Default \fBsrc/swift/FDPBrowser/Resources/Assets.xcassets/AppIcon.appiconset\fP.
+.SH EXIT STATUS
+0 on success, 1 if the master cannot be read or written, 2 on usage errors.
+.SH EXAMPLES
+.nf
+swift scripts/make-icon.swift
+swift scripts/make-icon.swift \-b 0.85 \-t 30
+cd src/swift && xcodegen generate && xcodebuild \-project FDPBrowser.xcodeproj \e
+    \-scheme FDPBrowser \-configuration Release \-derivedDataPath ../../build/xcode \e
+    FDP_BUILD_DIR=$PWD/../../build build
+.fi
+.SH SEE ALSO
+.BR fdp-browser (1),
+.BR start-fdp-browser (1)

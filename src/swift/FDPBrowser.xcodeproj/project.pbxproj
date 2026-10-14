@@ -16,6 +16,7 @@
 		D703E87F157287BD8EF57C87 /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85F36971E135B5D1B2EBA4A /* InspectorView.swift */; };
 		D778FA8EEE4BF6EDD002A465 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB229FE4AE7AB2438EAE0806 /* SettingsView.swift */; };
 		D9EA41C54603A4C7EE3C853E /* LibFDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6091D0ED3182EE43D286EDC /* LibFDP.swift */; };
+		F041B27C70650A78946CDBE5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3F003E6123F5B08AA709FADF /* Assets.xcassets */; };
 		FBCF1CBB60A6996AB3921B28 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06F03FC0FD65F4720D3AB96 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
@@ -34,6 +35,7 @@
 		2B561F83544C7093E33ED121 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		3364F68AD0B2D0DC1F83A625 /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
 		3D09D776369CC35918F1917C /* FDPBrowserApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FDPBrowserApp.swift; sourceTree = "<group>"; };
+		3F003E6123F5B08AA709FADF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4CE866C3BB293695BD7CE935 /* FDPBrowser.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FDPBrowser.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		68EDF2174DEE80388C6A6165 /* DeclareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeclareView.swift; sourceTree = "<group>"; };
 		6F842349F922F7A14AFCCF3E /* FDPBrowser-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "FDPBrowser-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -63,6 +65,7 @@
 		41E5802BF240A0C435943F7D /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				3F003E6123F5B08AA709FADF /* Assets.xcassets */,
 				2B561F83544C7093E33ED121 /* Info.plist */,
 			);
 			path = Resources;
@@ -151,6 +154,7 @@
 			buildConfigurationList = C957AED2B31ACA815F35C0A9 /* Build configuration list for PBXNativeTarget "FDPBrowser" */;
 			buildPhases = (
 				E655EACF1B928CDF3763F63E /* Sources */,
+				A1F3DA80144BB2C3043DF60A /* Resources */,
 				DE521AB688F27BCDFD7D1C7A /* Embed libfdp */,
 			);
 			buildRules = (
@@ -202,6 +206,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1F3DA80144BB2C3043DF60A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F041B27C70650A78946CDBE5 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		DE521AB688F27BCDFD7D1C7A /* Embed libfdp */ = {
