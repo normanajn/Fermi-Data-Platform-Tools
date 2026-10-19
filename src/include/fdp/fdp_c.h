@@ -83,11 +83,19 @@ FDP_API int fdp_put(fdp_client *client, const char *const *sources, size_t n_sou
 
 /* Tokens.  role "" = issuer default role. */
 FDP_API int fdp_role_for(fdp_client *client, const char *path, int write, char **role, char **error);
+/* Token that would be used for path (bare path or URL; the protocol decides
+ * whether public reads go anonymously), without running htgettoken:
+ * {"role":..,"reason":"anonymous|override|forced|mapped|scope|cached|fetch|missing",
+ *  "covers":bool,"token":{..}|null}.  See TokenManager::choose. */
+FDP_API int fdp_token_for(fdp_client *client, const char *path, int write, char **json, char **error);
 FDP_API int fdp_token_status(fdp_client *client, const char *role, char **json, char **error);
 FDP_API int fdp_token_get(fdp_client *client, const char *role, int force, char **json, char **error);
 FDP_API int fdp_token_destroy(fdp_client *client, const char *role, char **error);
 /* [{"project":..,"read":..,"write":..,"read_token":{..}|null,"write_token":{..}|null}] */
 FDP_API int fdp_roles(fdp_client *client, char **json, char **error);
+/* Every token on disk (TokenManager::discover): [{"role":..,"source":..,"scopes":[..],
+ * "seconds_left":..,...}], sorted by role, longest lifetime first. */
+FDP_API int fdp_tokens(fdp_client *client, char **json, char **error);
 
 FDP_API int fdp_diagnostics(fdp_client *client, const char *path, char **json, char **error);
 

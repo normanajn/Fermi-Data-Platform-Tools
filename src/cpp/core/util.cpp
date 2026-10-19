@@ -17,9 +17,16 @@
 
 #if defined(_WIN32)
 #  include <io.h>
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
 #else
 #  include <sys/stat.h>
 #  include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#  include <mach-o/dyld.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -317,6 +324,32 @@ std::string which(const std::string &name) {
         }
     }
     return "";
+}
+
+std::string executable_dir() {
+    std::string exe;
+#if defined(_WIN32)
+    std::wstring buf(32768, L'\0');
+    DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (n == 0) return "";
+    buf.resize(n);
+    return fs::path(buf).parent_path().string();
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return "";
+    exe = buf.c_str();
+#else
+    exe = "/proc/self/exe";
+#endif
+#if !defined(_WIN32)
+    // Resolve symlinks (/usr/local/bin/fdp-ls -> FDP Browser.app/Contents/Helpers/fdp-ls).
+    std::error_code ec;
+    fs::path real = fs::canonical(exe, ec);
+    if (ec) return "";
+    return real.parent_path().string();
+#endif
 }
 
 }  // namespace fdp::util

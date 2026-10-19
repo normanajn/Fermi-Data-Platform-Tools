@@ -171,11 +171,23 @@ class FDP:
         loc = self.client.location(path)
         return self.client.tokens().role_for(loc.path, Access.WRITE if write else Access.READ)
 
+    def token_for(self, path, write=False):
+        """TokenChoice for path: .role, .reason, .token (TokenInfo or None),
+        .covers - the token an operation would use, without running htgettoken."""
+        loc = self.client.location(path)
+        return self.client.tokens().choose(loc.path, Access.WRITE if write else Access.READ,
+                                           loc.protocol == Protocol.WEBDAV)
+
     def token(self, role, interactive=True, force=False):
         return self.client.tokens().get(role, interactive, force)
 
     def cached_token(self, role):
         return self.client.tokens().cached(role)
+
+    def tokens(self):
+        """Every token found on disk (fdp_bt_* files, htgettoken's bt_u<uid>,
+        $BEARER_TOKEN_FILE) as TokenInfo objects with .role set."""
+        return self.client.tokens().discover()
 
     def diagnostics(self, path=""):
         return _json.loads(_native.diagnostics(self.client, path))

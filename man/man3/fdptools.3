@@ -55,6 +55,19 @@ Role a read or write of the path needs ("" for public reads).
 Obtain (via htgettoken) or inspect a role's token (TokenInfo:
 .BR subject ", " scopes ", " groups ", " expires ", " seconds_left ", " expired ", " raw ).
 .TP
+.B tokens()
+Every token found on disk (TokenInfo with
+.BR role " and " source ),
+including tokens written by a plain htgettoken run.
+.TP
+.BI token_for( path ", write=False)"
+The token an operation on the path would use, without running htgettoken: a
+TokenChoice with
+.BR role " (asked for by the roles map), " reason ", " covers ", " token
+(TokenInfo or None) and
+.BR summary() ;
+see \fBfdp\-token which\fP(1).
+.TP
 .BI diagnostics( path= \(dq\(dq )
 List of check dicts (name, status, detail, seconds).
 .TP

@@ -1,4 +1,6 @@
-// TokenStatusWidget.hpp - role selector with token expiry and "Get token".
+// TokenStatusWidget.hpp - role selector with token expiry, "Get token",
+// "Renew" and "Rescan".  The roles offered are the roles map plus every role
+// with a token on disk (TokenManager::discover), rescanned every 15 s.
 #pragma once
 
 #include <fdp/client.hpp>
@@ -19,7 +21,7 @@ public:
 public slots:
     void reloadRoles();
     void refresh();
-    void fetch(const QString &role = {});
+    void fetch(const QString &role = {}, bool force = false);
     // Select the role the roles map uses for reading path (no change for public paths).
     void followPath(const QString &path);
 
@@ -31,4 +33,6 @@ private:
     QComboBox *roles_;
     QLabel *state_;
     QPushButton *get_;
+    QPushButton *renew_;
+    QPushButton *rescan_;
 };

@@ -42,6 +42,10 @@ build/fdp-put -r mydir /amsc/dune/scratch/$USER/
 ./start-fdp-qt.sh                           # or ./start-fdp-browser.sh on macOS
 ```
 
+macOS installer (self-contained app + CLIs): `scripts/package-macos.sh --build`,
+then `sudo installer -pkg dist/FDP-Browser-*.pkg -target /`
+(see [INSTALL §7](docs/INSTALL.md#macos-packages-installer-disk-image-zip)).
+
 Documentation: [INSTALL](docs/INSTALL.md) · [USAGE](docs/USAGE.md) ·
 [DESIGN](docs/DESIGN.md) · [DECISIONS](docs/DECISIONS.md) ·
 [STATUS](docs/STATUS.md) · [TEST MATRIX](docs/TEST_MATRIX.md) · man pages in

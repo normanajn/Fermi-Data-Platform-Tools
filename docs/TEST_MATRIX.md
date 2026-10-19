@@ -49,6 +49,47 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | XRootD public path with a dune token | refused by dCache (token restrictions), reported with a hint (exit 4) |
 | `fdp-meta login` / `whoami` (issuer default role) | pass |
 
+## macOS packaging (2026-10-14, 0.9.0, macOS 26.7 arm64)
+
+| Check | Result |
+|---|---|
+| `scripts/package-macos.sh --build` (ad-hoc) and with Developer ID Application + Installer identities | pass; pkg/dmg/zip 23 MB each; 15 libraries bundled; minimum macOS 26.0 (from Homebrew openssl@4/xrootd) |
+| `otool -L` of every Mach-O in the bundle: only `/usr/lib`, `/System`, `@rpath` | pass (enforced by the script) |
+| Staged `Helpers/fdp-ls -r duneread root://amsc.fnal.gov//amsc/dune` with `env -i PATH=/usr/bin:/bin`, `DYLD_PRINT_LIBRARIES` | pass: expired token renewed by the bundled htgettoken (Kerberos), XRootD plugins loaded from `Contents/Frameworks`, nothing from `/opt/homebrew` |
+| Same with the Developer ID (hardened runtime) build; bundled htgettoken Kerberos fetch | pass |
+| `FDP Browser` executable started with an empty environment (ad-hoc and Developer ID) | pass, no Homebrew or build-tree libraries loaded |
+| CLI through a symlink (as `/usr/local/bin/fdp-diag`): finds `Helpers/htgettoken`, all checks ok | pass |
+| `pkgutil --expand` + CLI postinstall into a scratch volume: links, man pages, manifest | pass |
+| `pkgutil --check-signature` (Developer ID Installer, timestamp) | pass |
+| `spctl --assess` | rejected: "Unnotarized Developer ID" (expected; notarization pending) |
+| `fdp-uninstall --dry-run` | pass |
+| Installation into `/Applications` with `installer` (needs sudo) | not run |
+
+## Token discovery (2026-10-19, 0.9.1)
+
+| Check | Result |
+|---|---|
+| CppUnit `role_inference`, `discovery` (fdp_bt file, bt_u<uid>, ignored bt_u<uid>x and non-JWT, cached() fallback, scope-aware read with fetching disabled) | pass (31 tests) |
+| pytest `test_token_scan_uses_plain_htgettoken_output` (scan text/JSON, `fdp-ls /amsc/novaend` with htgettoken unavailable, fdp-diag) | pass (25 CLI tests) |
+| Live: `htgettoken -a htvaultprod.fnal.gov -i amsc -r novaendwrite --headless` → `/tmp/bt_u503`; `fdp-token scan` lists novaendwrite with scopes `storage.read/modify:/amsc/novaend` | pass |
+| Live: `fdp-ls /amsc/novaend` WebDAV and XRootD (empty directory, exit 0) with no novaendread token | pass |
+| Live: `fdp-diag /amsc/novaend`: read "covered by the novaendwrite token in /tmp/bt_u503" | pass |
+| FDP Browser sidebar (screenshot): novaendwrite row, novaend project; XCTest 7/7 | pass |
+| fdp-qt (offscreen screenshot): Renew/Rescan buttons; `-r /amsc/novaend` selects novaendwrite; QtTest | pass |
+| GUI "Renew" of a role (runs htgettoken) | not run (would start a login if the vault token expired) |
+
+## Token choice tooltips (2026-10-19, 0.9.1)
+
+| Check | Result |
+|---|---|
+| CppUnit `discovery`: `choose()` reasons scope / mapped / anonymous / missing / fetch, summary text, JSON `token:null` | pass (31 tests) |
+| C ABI `fdp_token_for` (anonymous public read, dunewrite for a write) | pass |
+| pytest: `fdp-token which` text and `--json` (scope for read, mapped for write) | pass |
+| XCTest `testTokenFor` (decoding, summary) | pass (8/8) |
+| Live `fdp-token which`: `/amsc/novaend` read → novaendwrite (/tmp/bt_u503, scope); `/amsc/dune` → duneread (roles map); `/amsc/mu2e` → htgettoken would run; `--protocol xrootd /amsc/public` → novaendwrite (`storage.read:/amsc/public`) | pass |
+| FDP Browser sidebar at default size (screenshot): role names and lifetimes untruncated | pass |
+| Tooltip display on hover (Swift `.help`, Qt `ToolTipRole`) | not verified by screenshot (tooltips are not captured); same libfdp call as `fdp-token which` |
+
 ## Live checks still pending
 
 | Check | Needs |

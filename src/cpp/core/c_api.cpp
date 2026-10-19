@@ -244,6 +244,17 @@ int fdp_role_for(fdp_client *c, const char *path, int write, char **role, char *
     });
 }
 
+int fdp_token_for(fdp_client *c, const char *path, int write, char **json, char **error) {
+    return guard(error, [&] {
+        fdp::Location loc = c->client->location(str(path));
+        set_out(json, c->client->tokens()
+                          .choose(loc.path, write ? fdp::Access::Write : fdp::Access::Read,
+                                  loc.protocol == fdp::Protocol::WebDAV)
+                          .to_json());
+        return 0;
+    });
+}
+
 int fdp_token_status(fdp_client *c, const char *role, char **json, char **error) {
     return guard(error, [&] {
         auto &tm = c->client->tokens();
@@ -283,6 +294,15 @@ int fdp_roles(fdp_client *c, char **json, char **error) {
             o["write_token"] = fdp::json::parse(token_json(tm.cached(tm.spec(rs.write))), "token");
             arr.push_back(std::move(o));
         }
+        set_out(json, fdp::json::serialize(arr));
+        return 0;
+    });
+}
+
+int fdp_tokens(fdp_client *c, char **json, char **error) {
+    return guard(error, [&] {
+        fdp::json::bj::array arr;
+        for (const auto &t : c->client->tokens().discover()) arr.push_back(fdp::json::parse(t.to_json(), "token"));
         set_out(json, fdp::json::serialize(arr));
         return 0;
     });

@@ -264,3 +264,41 @@ def test_put_missing_parent_is_not_found(run, tmp_path):
     src.write_text("p")
     r = run("fdp-put", "--no-mkdir", src, "/amsc/dune/nope/deeper/p.txt")
     assert r.returncode == 5 and "parent directory missing" in r.stderr
+
+
+def test_token_scan_uses_plain_htgettoken_output(run, mock, tmp_path):
+    # "htgettoken -i amsc -r novaendwrite" without -o writes bt_u<uid>; the
+    # role comes from wlcg.groups and the token serves /amsc/novaend reads
+    # although the roles map guesses novaendread (htgettoken is not available).
+    import json as _json
+    import time as _time
+    from conftest import b64url
+    if not hasattr(os, "getuid"):
+        pytest.skip("POSIX uid naming")
+    payload = {"sub": "tester", "iss": "https://cilogon.org/fermilab",
+               "scope": "storage.read:/amsc/novaend storage.modify:/amsc/novaend",
+               "wlcg.groups": ["/amsc/novaendwrite", "/amsc"], "exp": int(_time.time()) + 3600}
+    tok = (b64url(_json.dumps({"alg": "RS256"}).encode()) + "." + b64url(_json.dumps(payload).encode()) + ".c2ln")
+    tokens = tmp_path / "tokens"
+    tokens.mkdir(exist_ok=True)
+    f = tokens / ("bt_u%d" % os.getuid())
+    f.write_text(tok + "\n")
+    os.chmod(str(f), 0o600)
+    (mock.root / "amsc" / "novaend").mkdir()
+    (mock.root / "amsc" / "novaend" / "a.dat").write_text("x")
+
+    r = run("fdp-token", "scan", token=False)
+    assert r.returncode == 0, r.stderr
+    assert "novaendwrite" in r.stdout and str(f) in r.stdout
+    r = run("fdp-token", "scan", "--json", token=False)
+    assert [t["role"] for t in _json.loads(r.stdout)] == ["novaendwrite"]
+    r = run("fdp-ls", "/amsc/novaend", token=False)
+    assert r.returncode == 0, r.stderr
+    assert "a.dat" in r.stdout
+    r = run("fdp-diag", "/amsc/novaend", token=False)
+    assert "covered by the novaendwrite token" in r.stdout
+    r = run("fdp-token", "which", "/amsc/novaend/a.dat", token=False)
+    assert r.returncode == 0, r.stderr
+    assert "novaendwrite" in r.stdout and "map wants novaendread" in r.stdout
+    choice = _json.loads(run("fdp-token", "which", "-w", "--json", "/amsc/novaend", token=False).stdout)
+    assert choice["reason"] == "mapped" and choice["token"]["role"] == "novaendwrite" and choice["covers"]

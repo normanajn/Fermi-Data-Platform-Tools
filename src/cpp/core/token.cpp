@@ -1,14 +1,21 @@
 // token.cpp - bearer tokens via htgettoken.
 #include <fdp/error.hpp>
+#include <fdp/format.hpp>
 #include <fdp/token.hpp>
 
 #include "json.hpp"
 #include "process.hpp"
 #include "util.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <set>
+
+#if !defined(_WIN32)
+#  include <sys/stat.h>
+#  include <unistd.h>
+#endif
 
 namespace fdp {
 
@@ -61,6 +68,7 @@ bool TokenInfo::allows(Access access, const std::string &path, const std::string
 std::string TokenInfo::to_json() const {
     json::bj::object o;
     o["source"] = source;
+    o["role"] = role;
     o["sub"] = subject;
     o["iss"] = issuer;
     if (!username.empty()) o["username"] = username;
@@ -165,16 +173,123 @@ std::string TokenManager::token_file(const TokenSpec &spec) const {
     return util::join_path(dir, name);
 }
 
-std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
-    std::string f = token_file(spec);
-    if (!util::is_file(f)) return std::nullopt;
-    try {
-        TokenInfo info = decode_token(read_token_text(f));
-        info.source = f;
-        return info;
-    } catch (const Error &) {
-        return std::nullopt;
+std::string infer_role(const TokenInfo &info, const std::string &issuer) {
+    std::string prefix = "/" + issuer + "/";
+    for (const auto &g : info.groups) {
+        if (!issuer.empty() && util::starts_with(g, prefix)) {
+            std::string r = g.substr(prefix.size());
+            if (!r.empty() && r.find('/') == std::string::npos) return r;
+        }
     }
+    for (const auto &g : info.groups) {
+        auto parts = util::split(g, '/');
+        if (parts.size() == 2) return parts[1];
+    }
+    return "";
+}
+
+namespace {
+
+// Regular file owned by the current user (anyone can create files in /tmp).
+bool own_regular_file(const std::string &path) {
+#if defined(_WIN32)
+    return util::is_file(path);
+#else
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    return st.st_uid == getuid() && st.st_size > 0 && st.st_size < 65536;
+#endif
+}
+
+}  // namespace
+
+std::vector<TokenInfo> TokenManager::discover() const {
+    long uid = util::current_uid();
+    std::string who = uid >= 0 ? std::to_string(uid) : user_name();
+    std::string fdp_prefix = "fdp_bt_u" + who + "_";
+    std::string ht_name = "bt_u" + who;
+
+    // An explicit token.dir confines the scan (and keeps tests isolated).
+    std::vector<std::string> dirs;
+    if (!config_.token_dir.empty()) {
+        dirs = {config_.token_dir};
+    } else {
+        dirs = {util::getenv_str("XDG_RUNTIME_DIR"), util::temp_dir()};
+#if !defined(_WIN32)
+        dirs.push_back("/tmp");
+#endif
+    }
+    std::vector<std::pair<std::string, std::string>> files;   // path, role from name ("\x01" = infer)
+    const std::string infer = "\x01";
+    std::set<std::string> seen_dirs, seen_files;
+    auto add_file = [&](const std::string &path, const std::string &role) {
+        std::error_code ec;
+        std::string canon = std::filesystem::weakly_canonical(path, ec).string();
+        if (ec) canon = path;
+        if (seen_files.insert(canon).second) files.emplace_back(path, role);
+    };
+    for (const auto &d : dirs) {
+        if (d.empty() || !util::is_dir(d)) continue;
+        std::error_code ec;
+        std::string canon = std::filesystem::canonical(d, ec).string();
+        if (!seen_dirs.insert(ec ? d : canon).second) continue;
+        for (auto it = std::filesystem::directory_iterator(d, std::filesystem::directory_options::skip_permission_denied, ec);
+             !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            std::string name = it->path().filename().string();
+            if (util::starts_with(name, fdp_prefix)) {
+                std::string rest = name.substr(fdp_prefix.size());   // <issuer>_<role>
+                std::string role;
+                if (util::starts_with(rest, config_.issuer + "_")) role = rest.substr(config_.issuer.size() + 1);
+                else if (auto p = rest.find('_'); p != std::string::npos) role = rest.substr(p + 1);
+                if (role == "default") role.clear();
+                add_file(it->path().string(), role);
+            } else if (name == ht_name ||
+                       (util::starts_with(name, ht_name) && std::string("-_.").find(name[ht_name.size()]) != std::string::npos)) {
+                add_file(it->path().string(), infer);
+            }
+        }
+    }
+    if (!env_token_file_.empty()) add_file(env_token_file_, infer);
+    if (!config_.token_file.empty()) add_file(config_.token_file, infer);
+
+    std::vector<TokenInfo> out;
+    for (const auto &[path, role] : files) {
+        if (!own_regular_file(path)) continue;
+        try {
+            TokenInfo info = decode_token(read_token_text(path));
+            info.source = path;
+            info.role = role == infer ? infer_role(info, config_.issuer) : role;
+            out.push_back(std::move(info));
+        } catch (const Error &) {
+            // not a JWT (e.g. a vault token or an unrelated file)
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const TokenInfo &a, const TokenInfo &b) {
+        if (a.role != b.role) return a.role < b.role;
+        return a.expires > b.expires;
+    });
+    return out;
+}
+
+std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
+    std::optional<TokenInfo> own;
+    std::string f = token_file(spec);
+    if (util::is_file(f)) {
+        try {
+            TokenInfo info = decode_token(read_token_text(f));
+            info.source = f;
+            info.role = spec.role;
+            own = info;
+        } catch (const Error &) {
+        }
+    }
+    if (own && own->seconds_left() > config_.min_lifetime) return own;
+    if (spec.role.empty() || (!spec.issuer.empty() && spec.issuer != config_.issuer)) return own;
+    // A token for the same role written elsewhere (plain htgettoken -r ROLE).
+    for (auto &t : discover()) {
+        if (t.role == spec.role && t.source != f && (!own || t.expires > own->expires)) return t;
+    }
+    return own;
 }
 
 std::optional<TokenInfo> TokenManager::override_token() const {
@@ -210,6 +325,22 @@ std::string TokenManager::htgettoken_path() const {
             p = util::which(util::join_path(venv, "Scripts\\htgettoken.exe"));
 #else
             p = util::which(util::join_path(venv, "bin/htgettoken"));
+#endif
+        }
+    }
+    if (p.empty() && config_.htgettoken == "htgettoken") {
+        // A helper shipped with the executable: next to it (CLIs in
+        // FDP Browser.app/Contents/Helpers, libexec installs) or in
+        // ../Helpers (the app's own Contents/MacOS executable).
+        std::string dir = util::executable_dir();
+        if (!dir.empty()) {
+#if defined(_WIN32)
+            p = util::which(util::join_path(dir, "htgettoken.exe"));
+#else
+            for (const char *rel : {"htgettoken", "../Helpers/htgettoken"}) {
+                p = util::which(util::join_path(dir, rel));
+                if (!p.empty()) break;
+            }
 #endif
         }
     }
@@ -271,45 +402,88 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
     return *c;
 }
 
-std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access access, bool anonymous_ok) {
+std::string TokenChoice::summary() const {
+    if (reason == "anonymous") return "no token (public read)";
+    if (reason == "fetch") return "role " + role + ": no valid token, htgettoken would run";
+    if (reason == "missing") return "role " + role + ": no valid token (fdp-token get -r " + role + ")";
+    if (!token) return reason;
+    std::string who = token->role.empty() ? "(default role)" : token->role;
+    std::string why = reason == "override" ? "override"
+                      : reason == "forced" ? "forced role"
+                      : reason == "mapped" ? "roles map"
+                      : reason == "scope"  ? "storage scope covers the path; map wants " + role
+                                           : "cached, below min_lifetime";
+    std::string left = token->expired() ? "expired" : human_duration(token->seconds_left()) + " left";
+    std::string out = who + ", " + left + ", " + token->source + " (" + why + ")";
+    if (!covers) out += "; warning: its storage scopes do not cover this path";
+    return out;
+}
+
+std::string TokenChoice::to_json() const {
+    json::bj::object o;
+    o["role"] = role;
+    o["reason"] = reason;
+    o["covers"] = covers;
+    o["summary"] = summary();
+    o["token"] = token ? json::parse(token->to_json(), "token") : json::bj::value(nullptr);
+    return json::serialize(o);
+}
+
+TokenChoice TokenManager::choose(const std::string &path, Access access, bool anonymous_ok) const {
+    TokenChoice ch;
     // Public reads go out without a token: a token whose scopes do not cover
     // the public area can make dCache refuse an otherwise anonymous read.
-    std::string role = role_for(path, access, anonymous_ok);
-    if (role.empty()) return std::nullopt;
+    ch.role = role_for(path, access, anonymous_ok);
+    if (ch.role.empty()) {
+        ch.reason = "anonymous";
+        return ch;
+    }
+    auto pick = [&](std::optional<TokenInfo> t, const char *why) {
+        ch.covers = t->allows(access, path, config_.base_path);
+        ch.token = std::move(t);
+        ch.reason = why;
+        return ch;
+    };
     // A forced token file wins; the environment token is used unless a role
     // was forced explicitly (-r), in which case the managed token is used.
     if (!config_.token_file.empty() || config_.role.empty()) {
-        if (auto o = override_token()) return o;
+        if (auto o = override_token()) return pick(o, "override");
     }
+    auto alive = [&](const std::optional<TokenInfo> &t) { return t && t->seconds_left() > config_.min_lifetime; };
+    auto mapped = cached(spec(ch.role));
     if (config_.role.empty()) {
         // The roles map is a guess; a cached token whose storage scopes cover
         // the path is authoritative (e.g. duneread also covers
-        // /amsc/neutrino/dune).  Never starts a login.
+        // /amsc/neutrino/dune).
         auto usable = [&](const std::optional<TokenInfo> &t) {
-            return t && t->seconds_left() > config_.min_lifetime && t->has_storage_scopes() &&
-                   t->allows(access, path, config_.base_path);
+            return alive(t) && t->has_storage_scopes() && t->allows(access, path, config_.base_path);
         };
-        auto mapped = cached(spec(role));
-        if (usable(mapped)) return mapped;
-        std::set<std::string> roles;
-        for (const auto &[project, rs0] : config_.roles) {
-            RoleSet rs = config_.roles_for(project);
-            roles.insert(rs.read);
-            roles.insert(rs.write);
-        }
-        roles.erase(role);
-        for (const auto &r : roles)
-            if (auto t = cached(spec(r)); usable(t)) return t;
+        if (usable(mapped)) return pick(mapped, "mapped");
+        // Any token on disk, whatever its role (e.g. novaendwrite also
+        // grants storage.read:/amsc/novaend, where the map guesses novaendread).
+        for (auto &t : discover())
+            if (usable(std::optional<TokenInfo>(t))) return pick(t, "scope");
         // No fallback to "any token": dCache confines a token to its scopes,
         // so a token for /amsc/dune cannot read /amsc/public over XRootD.
     }
     if (!allow_fetch_.load()) {
-        auto c = cached(spec(role));
-        if (!c || c->expired())
-            throw Error(ErrorCode::Auth, "no valid cached token for role " + role + " (fdp-token get -r " + role + ")");
-        return c;
+        if (mapped && !mapped->expired()) return pick(mapped, config_.role.empty() ? "cached" : "forced");
+        ch.reason = "missing";
+        return ch;
     }
-    return get(spec(role), interactive_.load(), false, headless_.load());
+    // get() returns the cached token while it has min_lifetime left.
+    if (alive(mapped)) return pick(mapped, config_.role.empty() ? "mapped" : "forced");
+    ch.reason = "fetch";
+    return ch;
+}
+
+std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access access, bool anonymous_ok) {
+    TokenChoice ch = choose(path, access, anonymous_ok);
+    if (ch.reason == "anonymous") return std::nullopt;
+    if (ch.token) return ch.token;
+    if (ch.reason == "missing")
+        throw Error(ErrorCode::Auth, "no valid cached token for role " + ch.role + " (fdp-token get -r " + ch.role + ")");
+    return get(spec(ch.role), interactive_.load(), false, headless_.load());
 }
 
 bool TokenManager::destroy(const TokenSpec &spec) {

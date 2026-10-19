@@ -7,6 +7,7 @@
 #include <QStandardItemModel>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 
 class QLineEdit;
@@ -28,7 +29,10 @@ public:
     bool dropMimeData(const QMimeData *data, Qt::DropAction, int, int, const QModelIndex &parent) override;
     Qt::DropActions supportedDropActions() const override { return Qt::CopyAction; }
     Qt::DropActions supportedDragActions() const override { return Qt::CopyAction; }
+    // Name column tooltip: the token reads/writes of the row's path would use.
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QString rootPath;
+    std::function<QString(const QString &path)> tokenTip;
 
 signals:
     void filesDropped(const QStringList &localPaths, const QString &remoteDir);
@@ -47,6 +51,12 @@ public slots:
     void navigate(const QString &path);
     void refresh();
     void select(const QString &name);   // select a top-level entry by name
+
+public:
+    // "read: <token> / write: <token>" for path, computed from the tokens on
+    // disk without running htgettoken (TokenManager::choose).
+    QString tokenTip(const QString &path) const;
+    bool eventFilter(QObject *obj, QEvent *ev) override;
 
 signals:
     void selectionChanged(const QStringList &paths);

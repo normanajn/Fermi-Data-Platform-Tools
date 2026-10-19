@@ -64,12 +64,22 @@ struct FDPTransferResult: Codable {
 
 struct FDPTokenInfo: Codable, Hashable {
     var source: String
+    var role: String?
     var sub: String
     var iss: String
     var scopes: [String]
     var groups: [String]
     var exp: Int64
     var seconds_left: Int64
+}
+
+/// Token an operation on a path would use (TokenManager::choose).
+struct FDPTokenChoice: Codable {
+    var role: String                 // role asked for by the roles map / forced role ("" = anonymous)
+    var reason: String               // anonymous override forced mapped scope cached fetch missing
+    var covers: Bool
+    var token: FDPTokenInfo?
+    var summary: String              // one line from libfdp (TokenChoice::summary)
 }
 
 struct FDPRoleStatus: Codable, Identifiable {
@@ -207,8 +217,18 @@ final class FDPClient: @unchecked Sendable {
         try call { out, err in fdp_role_for(handle, path, write ? 1 : 0, out, err) }
     }
 
+    /// Token that would be used for path, without running htgettoken.
+    func tokenFor(_ path: String, write: Bool) throws -> FDPTokenChoice {
+        try decode(call { out, err in fdp_token_for(handle, path, write ? 1 : 0, out, err) })
+    }
+
     func roles() throws -> [FDPRoleStatus] {
         try decode(call { out, err in fdp_roles(handle, out, err) })
+    }
+
+    /// Every token on disk (fdp_bt_* files, htgettoken's bt_u<uid>, $BEARER_TOKEN_FILE).
+    func tokens() throws -> [FDPTokenInfo] {
+        try decode(call { out, err in fdp_tokens(handle, out, err) })
     }
 
     func tokenStatus(_ role: String) throws -> FDPTokenInfo? {

@@ -27,6 +27,7 @@ build/fdp-meta generate --data-directory /amsc/dune/scratch/$USER/results --name
 build/fdp-meta login && build/fdp-meta declare --namespace dune_x --dataset r1 --metadatafile m.json
 ./start-fdp-qt.sh  /  ./stop-fdp-qt.sh
 ./start-fdp-browser.sh  /  ./stop-fdp-browser.sh          # macOS
+scripts/package-macos.sh --build              # dist/FDP-Browser-*.{pkg,dmg,zip}; FDP_SIGN_IDENTITY etc. to sign
 PYTHONPATH=build/python venv/bin/python -c 'import fdptools; print(fdptools.FDP().ls("/amsc"))'
 ```
 

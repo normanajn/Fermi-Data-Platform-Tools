@@ -26,7 +26,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.8.2"
+    MARKETING_VERSION: "0.9.1"
     CURRENT_PROJECT_VERSION: "1"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.0"
@@ -64,8 +64,11 @@ targets:
           set -e
           dest="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           mkdir -p "$dest"
+          # libfdp.dylib, its SONAME link and the real file only (the build
+          # tree may hold older libfdp.X.Y.Z.dylib files).
+          real="$(cd "${FDP_BUILD_DIR}" && readlink -f libfdp.dylib)"
           for f in "${FDP_BUILD_DIR}"/libfdp*.dylib; do
-            cp -a "$f" "$dest/"
+            if [ -L "$f" ] || [ "$(readlink -f "$f")" = "$real" ]; then cp -a "$f" "$dest/"; fi
           done
         basedOnDependencyAnalysis: false
 

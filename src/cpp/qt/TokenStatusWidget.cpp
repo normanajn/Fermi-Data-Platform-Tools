@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QTimer>
 
 TokenStatusWidget::TokenStatusWidget(std::shared_ptr<fdp::Client> client, QWidget *parent)
@@ -24,38 +25,64 @@ TokenStatusWidget::TokenStatusWidget(std::shared_ptr<fdp::Client> client, QWidge
     l->addWidget(new QLabel(tr("Role:")));
     l->addWidget(roles_);
     l->addWidget(state_);
+    renew_ = new QPushButton(tr("Renew"));
+    renew_->setToolTip(tr("Fetch a new token for the selected role even if the current one is valid"));
+    rescan_ = new QPushButton(tr("Rescan"));
+    rescan_->setToolTip(tr("Look for token files again (tokens from htgettoken runs in a terminal appear here)"));
     l->addWidget(get_);
+    l->addWidget(renew_);
+    l->addWidget(rescan_);
     connect(roles_, &QComboBox::currentTextChanged, this, &TokenStatusWidget::refresh);
     connect(get_, &QPushButton::clicked, this, [this] { fetch(); });
+    connect(renew_, &QPushButton::clicked, this, [this] { fetch({}, true); });
+    connect(rescan_, &QPushButton::clicked, this, &TokenStatusWidget::reloadRoles);
     auto *timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, &TokenStatusWidget::refresh);
-    timer->start(30000);
+    connect(timer, &QTimer::timeout, this, &TokenStatusWidget::reloadRoles);
+    timer->start(15000);
     reloadRoles();
 }
 
 void TokenStatusWidget::reloadRoles() {
     QString keep = roles_->currentText();
-    roles_->clear();
-    QSet<QString> seen;
+    QSet<QString> set;
     const auto &cfg = client_->config();
     for (const auto &[project, rs0] : cfg.roles) {
         auto rs = cfg.roles_for(project);
-        for (const auto &r : {rs.read, rs.write}) {
-            QString q = QString::fromStdString(r);
-            if (!seen.contains(q)) {
-                seen.insert(q);
-                roles_->addItem(q);
-            }
-        }
+        set.insert(QString::fromStdString(rs.read));
+        set.insert(QString::fromStdString(rs.write));
     }
-    int i = roles_->findText(keep);
-    if (i >= 0) roles_->setCurrentIndex(i);
+    // Directory scan of a few small files; cheap enough for the GUI thread.
+    for (const auto &t : client_->tokens().discover())
+        if (!t.role.empty()) set.insert(QString::fromStdString(t.role));
+    QStringList list(set.begin(), set.end());
+    list.sort();
+    QStringList current;
+    for (int i = 0; i < roles_->count(); ++i) current << roles_->itemText(i);
+    if (current != list) {
+        QSignalBlocker block(roles_);
+        roles_->clear();
+        roles_->addItems(list);
+        int i = roles_->findText(keep);
+        roles_->setCurrentIndex(i >= 0 ? i : 0);
+    }
     refresh();
 }
 
 void TokenStatusWidget::followPath(const QString &path) {
     try {
-        std::string role = client_->tokens().role_for(client_->location(path.toStdString()).path, fdp::Access::Read);
+        auto &tm = client_->tokens();
+        std::string p = client_->location(path.toStdString()).path;
+        std::string role = tm.role_for(p, fdp::Access::Read);
+        auto mapped = role.empty() ? std::nullopt : tm.cached(tm.spec(role));
+        if (!role.empty() && (!mapped || mapped->expired())) {
+            // The token that would actually be used (for_path's scope match).
+            for (const auto &t : tm.discover())
+                if (!t.expired() && !t.role.empty() && t.has_storage_scopes() &&
+                    t.allows(fdp::Access::Read, p, client_->config().base_path)) {
+                    role = t.role;
+                    break;
+                }
+        }
         int i = role.empty() ? -1 : roles_->findText(QString::fromStdString(role));
         if (i >= 0) roles_->setCurrentIndex(i);
     } catch (const std::exception &) {
@@ -84,25 +111,28 @@ void TokenStatusWidget::refresh() {
     }
 }
 
-void TokenStatusWidget::fetch(const QString &roleIn) {
+void TokenStatusWidget::fetch(const QString &roleIn, bool force) {
     QString role = roleIn.isEmpty() ? roles_->currentText() : roleIn;
     get_->setEnabled(false);
+    renew_->setEnabled(false);
     state_->setText(tr("running htgettoken ..."));
     auto client = client_;
     // htgettoken output (device URL, prompts) reaches the GUI through the
     // TokenManager output callback installed by MainWindow.
-    auto *job = new Job([client, role](Job &) -> QVariant {
+    auto *job = new Job([client, role, force](Job &) -> QVariant {
         auto &tm = client->tokens();
-        auto t = tm.get(tm.spec(role.toStdString()), true, false, true);
+        auto t = tm.get(tm.spec(role.toStdString()), true, force, true);
         return QString::fromStdString(fdp::human_duration(t.seconds_left()));
     });
     connect(job, &Job::finished, this, [this, role](const QVariant &v) {
         get_->setEnabled(true);
+        renew_->setEnabled(true);
         emit logLine(tr("token for %1: %2 left").arg(role, v.toString()));
         refresh();
     });
     connect(job, &Job::failed, this, [this, role](const QString &e) {
         get_->setEnabled(true);
+        renew_->setEnabled(true);
         emit logLine(tr("token for %1 failed: %2").arg(role, e));
         refresh();
     });

@@ -5,6 +5,9 @@ fdp\-token \- obtain, inspect and remove Fermi Data Platform bearer tokens
 .SH SYNOPSIS
 .B fdp\-token
 \fICOMMAND\fP [\fB\-r\fP \fIROLE\fP | \fB\-\-for\fP \fIPATH\fP [\fB\-w\fP]] [\fIoptions\fP]
+.br
+.B fdp\-token which
+[\fB\-w\fP] [\fB\-\-protocol\fP \fIwebdav\fP|\fIxrootd\fP] [\fB\-\-json\fP] [\fB\-v\fP] \fIPATH\fP
 .SH DESCRIPTION
 \fBfdp\-token\fP manages the per-role bearer tokens that the other tools use.
 Tokens are obtained with \fBhtgettoken\fP from \fBhtvaultprod.fnal.gov\fP
@@ -90,6 +93,39 @@ a password). Exit 4 if the token has expired.
 Print the roles map (project, access, role) and the state of each cached
 token.
 .TP
+.B scan
+List every bearer token of the user found on disk, whatever its role: the
+\fIfdp_bt_u<uid>_<issuer>_<role>\fP files, htgettoken's own output file
+\fIbt_u<uid>\fP (and \fIbt_u<uid>\-*\fP, \fIbt_u<uid>_*\fP,
+\fIbt_u<uid>.*\fP) in \fBtoken.dir\fP if it is set, otherwise in
+\fB$XDG_RUNTIME_DIR\fP, the temporary directory and \fI/tmp\fP, and the files named by \fB$BEARER_TOKEN_FILE\fP and
+\fBtoken.file\fP.  Only regular files owned by the user that decode as JWTs
+are listed.  For files without a role in the name the role is taken from
+the \fBwlcg.groups\fP claim (\fI/amsc/novaendwrite\fP \(-> novaendwrite).
+\fB\-v\fP adds the storage scopes, \fB\-\-json\fP prints the decoded claims.
+.TP
+.B refresh
+Renew the token of every role found by \fBscan\fP (with \fB\-r\fP: that
+role only), as \fBget \-\-force\fP.  Without \fB\-\-headless\fP no browser
+login is started, so roles whose vault token has expired fail (exit 4) and
+need \fBfdp\-token get \-r\fP \fIROLE\fP.
+.TP
+.BI which " PATH"
+Show the token an operation on \fIPATH\fP would use, and why, without
+running htgettoken (the same decision the transfer code makes; the GUIs show
+it as the path tooltip).  \fB\-w\fP: write access instead of read; the
+protocol comes from the URL scheme or \fB\-\-protocol\fP (XRootD never reads
+anonymously).  The reason is one of: \fIno token (public read)\fP;
+\fIoverride\fP (\fBtoken.file\fP, \fB$BEARER_TOKEN\fP,
+\fB$BEARER_TOKEN_FILE\fP); \fIforced role\fP (\fB\-r\fP); \fIroles map\fP;
+\fIstorage scope covers the path; map wants\fP \fIROLE\fP (another token on
+disk); \fIhtgettoken would run\fP (no valid token for the mapped role).  A
+warning is added when the token's storage scopes do not cover the path.
+\fB\-\-json\fP prints
+.BR {"role","reason","covers","summary","token":{..}|null} ;
+\fB\-v\fP adds the decoded token.  Exit 4 when no token is available and
+fetching is impossible.
+.TP
 .B path
 Print the token file path for the role.
 .TP
@@ -135,6 +171,17 @@ cached token has less than \fBtoken.min_lifetime\fP seconds (300) left. Each
 \fB$XDG_RUNTIME_DIR\fP, else the system temporary directory, so read and
 write tokens do not overwrite each other. Use \fBfdp\-token\fP(1) to inspect
 them.
+.PP
+Tokens obtained outside libfdp are used too.  A token written by a plain
+\fBhtgettoken \-a htvaultprod.fnal.gov \-i amsc \-r novaendwrite\fP (to
+\fI/tmp/bt_u<uid>\fP) counts as the cached token of role
+\fBnovaendwrite\fP when its own file is missing or about to expire, and
+before running htgettoken for the mapped role every discovered token whose
+WLCG storage scopes cover the path is tried (so \fBnovaendwrite\fP, which also
+grants \fIstorage.read:/amsc/novaend\fP, serves reads where the map guesses
+\fBnovaendread\fP).  When several discovered tokens cover the path, the
+first by role name wins, and among tokens of one role the one with the
+longest lifetime.  \fBfdp\-token which\fP \fIPATH\fP shows the result.
 .SH CONFIGURATION
 Settings are resolved in this order, highest first: command line
 (\fB\-\-set\fP and dedicated options) > environment (\fBFDP_*\fP) >
@@ -168,6 +215,11 @@ Inspect and list:
 .nf
 fdp\-token show \-r amscana
 fdp\-token list
+fdp\-token scan \-v
+fdp\-token refresh
+fdp\-token which /amsc/novaend          # novaendwrite, 1h05m left, /tmp/bt_u503 (storage scope ...)
+fdp\-token which \-w /amsc/dune/scratch
+fdp\-token which \-\-protocol xrootd /amsc/public
 .fi
 .RE
 .PP

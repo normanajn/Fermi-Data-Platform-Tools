@@ -85,6 +85,8 @@ struct TokenInfo { raw, source, subject, issuer, audience, scopes, groups, usern
     bool allows(Access, const std::string &path, const std::string &base_path) const;
     bool has_storage_scopes() const; std::string to_json() const; };
 TokenInfo decode_token(const std::string &jwt);
+struct TokenChoice { std::string role; std::optional<TokenInfo> token;
+    std::string reason; bool covers; std::string summary() const; std::string to_json() const; };
 class TokenManager {
     explicit TokenManager(const Config &);
     std::string role_for(const std::string &path, Access, bool anonymous_ok = true) const;
@@ -92,8 +94,10 @@ class TokenManager {
     std::string token_file(const TokenSpec &) const;
     std::optional<TokenInfo> cached(const TokenSpec &) const;
     std::optional<TokenInfo> override_token() const;
+    std::vector<TokenInfo> discover() const;   // all tokens on disk, .role set
     TokenInfo get(const TokenSpec &, bool interactive = true, bool force = false, bool headless = false);
     std::optional<TokenInfo> for_path(const std::string &path, Access, bool anonymous_ok = true);
+    TokenChoice choose(const std::string &path, Access, bool anonymous_ok = true) const;
     void set_login_mode(bool interactive, bool headless, bool allow_fetch = true);
     bool destroy(const TokenSpec &);
     std::string htgettoken_path() const;
@@ -116,6 +120,26 @@ runs
 .BI "\-a " vault " \-i " issuer " \-r " role " \-o " file
 when the cached token has fewer than min_lifetime seconds left; it is
 serialised by a mutex.
+.B discover
+scans the token directories for libfdp's own files, htgettoken's
+\fIbt_u<uid>*\fP and \fB$BEARER_TOKEN_FILE\fP; the role of a token without
+one in its file name comes from
+.BR infer_role (info,\ issuer)
+(the \fBwlcg.groups\fP entry \fI/<issuer>/<role>\fP).
+.B cached
+falls back to a discovered token of the same role, and
+.B for_path
+tries every discovered token whose scopes cover the path before fetching.
+.B choose
+makes the decision of
+.B for_path
+without running htgettoken and reports it: reason anonymous, override,
+forced, mapped, scope (another discovered token covers the path), cached
+(fetching disabled), fetch (htgettoken would run for
+.IR role )
+or missing;
+.B for_path
+is implemented on top of it.
 .B for_path
 returns no token for anonymous public reads; with anonymous_ok=false (XRootD)
 the project's read role is used instead.

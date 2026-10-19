@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -56,6 +57,38 @@ bool RemoteModel::dropMimeData(const QMimeData *data, Qt::DropAction, int, int, 
     return true;
 }
 
+QVariant RemoteModel::data(const QModelIndex &index, int role) const {
+    if (role == Qt::ToolTipRole && index.column() == 0 && tokenTip) {
+        QString path = index.data(PathRole).toString();
+        if (!path.isEmpty()) return tokenTip(path);
+    }
+    return QStandardItemModel::data(index, role);
+}
+
+QString RemoteBrowser::tokenTip(const QString &path) const {
+    QString out = path;
+    for (bool write : {false, true}) {
+        QString line;
+        try {
+            fdp::Location loc = client_->location(path.toStdString());
+            line = QString::fromStdString(client_->tokens()
+                                              .choose(loc.path, write ? fdp::Access::Write : fdp::Access::Read,
+                                                      loc.protocol == fdp::Protocol::WebDAV)
+                                              .summary());
+        } catch (const std::exception &e) {
+            line = QString::fromStdString(e.what());
+        }
+        out += (write ? tr("\nwrite: ") : tr("\nread: ")) + line;
+    }
+    return out;
+}
+
+bool RemoteBrowser::eventFilter(QObject *obj, QEvent *ev) {
+    if (obj == path_ && ev->type() == QEvent::ToolTip && !model_->rootPath.isEmpty())
+        path_->setToolTip(tokenTip(model_->rootPath));
+    return QWidget::eventFilter(obj, ev);
+}
+
 RemoteBrowser::RemoteBrowser(std::shared_ptr<fdp::Client> client, QWidget *parent)
     : QWidget(parent), client_(std::move(client)), model_(new RemoteModel(this)) {
     auto *layout = new QVBoxLayout(this);
@@ -69,6 +102,8 @@ RemoteBrowser::RemoteBrowser(std::shared_ptr<fdp::Client> client, QWidget *paren
     reload->setToolTip(tr("Refresh"));
     path_ = new QLineEdit;
     path_->setPlaceholderText(tr("/amsc/public, public/dune, https://..., root://..."));
+    path_->installEventFilter(this);
+    model_->tokenTip = [this](const QString &p) { return tokenTip(p); };
     bar->addWidget(new QLabel(tr("FDP:")));
     bar->addWidget(path_, 1);
     bar->addWidget(up);

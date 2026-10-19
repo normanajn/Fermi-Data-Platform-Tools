@@ -31,6 +31,15 @@ final class LibFDPTests: XCTestCase {
         XCTAssertTrue(roles.contains { $0.project == "amsc" && $0.read == "amscana" })
     }
 
+    func testTokenFor() throws {
+        let c = try client()
+        let pub = try c.tokenFor("/amsc/public/x", write: false)
+        XCTAssertEqual(pub.reason, "anonymous")
+        XCTAssertNil(pub.token)
+        XCTAssertEqual(pub.summary, "no token (public read)")
+        XCTAssertEqual(try c.tokenFor("/amsc/dune/x", write: true).role, "dunewrite")
+    }
+
     func testNetworkErrorMapsToCode() throws {
         let c = try client()
         try c.setConfig("endpoints.webdav", "http://127.0.0.1:9")

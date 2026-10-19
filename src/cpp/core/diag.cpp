@@ -142,6 +142,9 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
         roles.insert(cfg.roles_for(p).read);
         roles.insert(cfg.roles_for(p).write);
     }
+    auto found = tm.discover();   // tokens of roles outside the map too
+    for (const auto &t : found)
+        if (!t.role.empty()) roles.insert(t.role);
     for (const auto &role : roles) {
         out.push_back(timed("token " + role, [&](Check &c) {
             auto t = tm.cached(tm.spec(role));
@@ -169,6 +172,16 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
                 }
                 c.detail = loc.path + ": role " + role;
                 auto t = tm.cached(tm.spec(role));
+                if (!t || t->expired() || !t->allows(a, loc.path, cfg.base_path)) {
+                    // Another discovered token may cover the path (as for_path() would use it).
+                    for (const auto &d : found) {
+                        if (!d.expired() && d.has_storage_scopes() && d.allows(a, loc.path, cfg.base_path)) {
+                            c.detail += " (map); covered by the " + (d.role.empty() ? std::string("default") : d.role) +
+                                        " token in " + d.source;
+                            return;
+                        }
+                    }
+                }
                 if (!t) {
                     c.status = CheckStatus::Warn;
                     c.detail += ", no cached token";

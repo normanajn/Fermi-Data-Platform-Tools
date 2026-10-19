@@ -61,6 +61,9 @@ final class AppModel {
     // transfers, tokens, log
     var transfers: [Transfer] = []
     var roles: [FDPRoleStatus] = []
+    var tokens: [FDPTokenInfo] = []          // discovered on disk, sorted by role, best first
+    var renewing = Set<String>()             // roles with an htgettoken run in progress
+    var tokenTips: [String: String] = [:]    // path -> "read: ... / write: ..." tooltip, filled on hover
     var log: [String] = []
     var loginURL: URL?
     var metacatSession = ""
@@ -75,6 +78,15 @@ final class AppModel {
         if let base = try? client?.config("storage.public_path") { currentPath = base }
         client?.onTokenOutput = { [weak self] line in
             Task { @MainActor in self?.tokenOutput(line) }
+        }
+        // Rescan the token files periodically, so tokens obtained outside the
+        // app (htgettoken in a terminal) appear without a manual refresh.
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard let self else { return }
+                self.refreshRoles()
+            }
         }
     }
 
@@ -266,9 +278,12 @@ final class AppModel {
         guard let client else { return }
         Task.detached {
             let r = (try? client.roles()) ?? []
+            let t = (try? client.tokens()) ?? []
             let session = (try? client.metacat("session")).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             await MainActor.run {
                 self.roles = r
+                if t != self.tokens { self.tokenTips.removeAll() }
+                self.tokens = t
                 if let s = session, let user = s["user"] as? String, let left = s["seconds_left"] as? Int64 {
                     self.metacatSession = left > 0 ? "\(user) (\(Fmt.duration(left)))" : "\(user) (expired)"
                 } else {
@@ -278,21 +293,86 @@ final class AppModel {
         }
     }
 
-    func fetchToken(_ role: String) {
-        guard let client else { return }
-        append("getting token for \(role) ...")
+    /// One row per role for the sidebar: every role with a token on disk
+    /// (best token first) plus the roles-map roles without one.
+    var tokenRows: [(role: String, token: FDPTokenInfo?, files: [String])] {
+        var rows: [String: (FDPTokenInfo?, [String])] = [:]
+        for t in tokens {
+            let role = (t.role ?? "").isEmpty ? "(default)" : t.role!
+            var r = rows[role] ?? (nil, [])
+            if r.0 == nil { r.0 = t }
+            r.1.append(t.source)
+            rows[role] = r
+        }
+        for r in roles { for role in [r.read, r.write] where rows[role] == nil { rows[role] = (nil, []) } }
+        return rows.keys.sorted().map { (role: $0, token: rows[$0]!.0, files: rows[$0]!.1) }
+    }
+
+    /// Projects of the roles map plus those named by token storage scopes
+    /// (storage.read:/amsc/novaend -> novaend).
+    var projects: [String] {
+        let base = (try? client?.config("storage.base_path")) ?? "/amsc"
+        var set = Set(roles.map(\.project))
+        for t in tokens {
+            for s in t.scopes where s.hasPrefix("storage.") {
+                guard let colon = s.firstIndex(of: ":") else { continue }
+                let path = String(s[s.index(after: colon)...])
+                guard path.hasPrefix(base + "/") else { continue }
+                let first = path.dropFirst(base.count + 1).split(separator: "/").first.map(String.init) ?? ""
+                if !first.isEmpty, first != "public" { set.insert(first) }
+            }
+        }
+        return set.sorted()
+    }
+
+    /// Tooltip naming the token that reads and writes of path would use.
+    /// Computed off the main thread on first hover (local files only, no
+    /// htgettoken); cleared when the set of tokens on disk changes.
+    func loadTokenTip(_ path: String) {
+        guard let client, tokenTips[path] == nil else { return }
+        tokenTips[path] = "token: ..."
+        Task.detached {
+            func line(_ write: Bool) -> String {
+                do {
+                    return try client.tokenFor(path, write: write).summary
+                } catch {
+                    return error.localizedDescription
+                }
+            }
+            let tip = "\(path)\nread: \(line(false))\nwrite: \(line(true))"
+            await MainActor.run { self.tokenTips[path] = tip }
+        }
+    }
+
+    func fetchToken(_ role: String, force: Bool = false) {
+        guard let client, !renewing.contains(role) else { return }
+        renewing.insert(role)
+        append("\(force ? "renewing" : "getting") token for \(role) ...")
         Task.detached {
             do {
-                let t = try client.getToken(role)
+                let t = try client.getToken(role, force: force)
                 await MainActor.run {
-                    self.append("token for \(role): \(Fmt.duration(t.seconds_left)) left")
+                    self.append("token for \(role): \(Fmt.duration(t.seconds_left)) left (\(t.source))")
                     self.loginURL = nil
+                    self.renewing.remove(role)
                     self.refreshRoles()
                 }
             } catch {
-                await MainActor.run { self.append("token for \(role) failed: \(error.localizedDescription)") }
+                await MainActor.run {
+                    self.append("token for \(role) failed: \(error.localizedDescription)")
+                    self.renewing.remove(role)
+                    self.refreshRoles()
+                }
             }
         }
+    }
+
+    /// Renew the token of every role that has one on disk.  htgettoken runs
+    /// are serialised inside libfdp, so this runs them one after another.
+    func renewAllTokens() {
+        let rolesOnDisk = Set(tokens.compactMap { ($0.role ?? "").isEmpty ? nil : $0.role })
+        if rolesOnDisk.isEmpty { append("no tokens on disk to renew") }
+        for r in rolesOnDisk.sorted() { fetchToken(r, force: true) }
     }
 
     func metacatLogin() {

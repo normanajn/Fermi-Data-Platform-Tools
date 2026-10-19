@@ -30,6 +30,8 @@ struct ContentView: View {
                         TextField("FDP path or URL", text: $pathText)
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { model.navigate(pathText) }
+                            .onHover { if $0 { model.loadTokenTip(model.currentPath) } }
+                            .help(model.tokenTips[model.currentPath] ?? "")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -168,14 +170,24 @@ struct SidebarView: View {
                 place("FDP root", "/amsc", "externaldrive.connected.to.line.below")
             }
             Section("Projects") {
-                ForEach(model.roles) { r in
-                    place(r.project, "/amsc/\(r.project)", "folder")
+                ForEach(model.projects, id: \.self) { p in
+                    place(p, "/amsc/\(p)", "folder")
                 }
             }
-            Section("Tokens") {
-                ForEach(model.roles) { r in
-                    tokenRow(r.read, r.read_token)
-                    if r.write != r.read { tokenRow(r.write, r.write_token) }
+            Section {
+                ForEach(model.tokenRows, id: \.role) { row in
+                    tokenRow(row.role, row.token, row.files)
+                }
+            } header: {
+                HStack {
+                    Text("Tokens")
+                    Spacer()
+                    Button { model.refreshRoles() } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless)
+                        .help("Rescan token files (also every 15 s)")
+                    Button { model.renewAllTokens() } label: { Image(systemName: "key.horizontal") }
+                        .buttonStyle(.borderless)
+                        .help("Renew every token on disk with htgettoken")
                 }
             }
             Section("MetaCat") {
@@ -184,24 +196,50 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 150, ideal: 200, max: 320)
+        // Wide enough for "novaendwrite  2h43m" and the project names.
+        .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 420)
     }
 
     private func place(_ title: String, _ path: String, _ icon: String) -> some View {
-        Button { model.navigate(path) } label: { Label(title, systemImage: icon) }
+        Button { model.navigate(path) } label: { Label(title, systemImage: icon).lineLimit(1) }
             .buttonStyle(.plain)
-            .foregroundStyle(model.currentPath.hasPrefix(path) ? Color.accentColor : Color.primary)
+            .foregroundStyle(model.currentPath == path || model.currentPath.hasPrefix(path + "/")
+                             ? Color.accentColor : Color.primary)
+            .onHover { if $0 { model.loadTokenTip(path) } }
+            .help(model.tokenTips[path] ?? path)
     }
 
-    private func tokenRow(_ role: String, _ t: FDPTokenInfo?) -> some View {
-        HStack {
+    private func tokenRow(_ role: String, _ t: FDPTokenInfo?, _ files: [String]) -> some View {
+        let fetchable = role != "(default)"
+        return HStack {
             Circle().fill(color(t)).frame(width: 8, height: 8)
-            Text(role).font(.callout)
-            Spacer()
-            Text(t.map { Fmt.duration($0.seconds_left) } ?? "none").font(.caption).foregroundStyle(.secondary)
+            Text(role).font(.callout).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 4)
+            if model.renewing.contains(role) {
+                ProgressView().controlSize(.mini)
+            } else {
+                Text(t.map { $0.seconds_left > 0 ? Fmt.duration($0.seconds_left) : "expired" } ?? "none")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .contextMenu { Button("Get token for \(role)") { model.fetchToken(role) } }
-        .help(t?.scopes.joined(separator: " ") ?? "no cached token - right-click to get one")
+        .contextMenu {
+            if fetchable {
+                Button("Get token for \(role)") { model.fetchToken(role) }
+                Button("Renew token for \(role)") { model.fetchToken(role, force: true) }
+            }
+            if let t {
+                Button("Copy token file path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(t.source, forType: .string)
+                }
+            }
+            Divider()
+            Button("Rescan tokens") { model.refreshRoles() }
+        }
+        .help(t.map { tok in
+            let storage = tok.scopes.filter { $0.hasPrefix("storage.") }.joined(separator: "\n")
+            return "\(storage)\n\nfile: \(files.joined(separator: "\nfile: "))"
+        } ?? "no cached token - right-click to get one")
     }
 
     private func color(_ t: FDPTokenInfo?) -> Color {
@@ -215,12 +253,14 @@ struct TokenMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(Array(Set(model.roles.flatMap { [$0.read, $0.write] })).sorted(), id: \.self) { role in
+            ForEach(model.tokenRows.map(\.role).filter { $0 != "(default)" }, id: \.self) { role in
                 Button("Get token: \(role)") { model.fetchToken(role) }
             }
             Divider()
+            Button("Renew all tokens") { model.renewAllTokens() }
+            Button("Rescan tokens") { model.refreshRoles() }
+            Divider()
             Button("MetaCat log in") { model.metacatLogin() }
-            Button("Refresh status") { model.refreshRoles() }
         } label: {
             Label("Tokens", systemImage: "key")
         }
@@ -238,6 +278,10 @@ struct FileListView: View {
             TableColumn("Name", value: \.name) { e in
                 Label(e.name, systemImage: e.isDirectory ? "folder.fill" : "doc")
                     .foregroundStyle(e.isDirectory ? Color.accentColor : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onHover { if $0 { model.loadTokenTip(e.path) } }
+                    .help(model.tokenTips[e.path] ?? "")
             }
             .width(min: 160, ideal: 300)
             TableColumn("Size", value: \.size) { e in Text(e.isDirectory ? "" : Fmt.size(e.size)).monospacedDigit() }

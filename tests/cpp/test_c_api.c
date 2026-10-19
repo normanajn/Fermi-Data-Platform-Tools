@@ -39,6 +39,10 @@ int main(void) {
     fdp_free(out);
     CHECK(fdp_role_for(c, "/amsc/public/x", 0, &out, &err) == FDP_OK && strcmp(out, "") == 0);
     fdp_free(out);
+    CHECK(fdp_token_for(c, "/amsc/public/x", 0, &out, &err) == FDP_OK && strstr(out, "\"reason\":\"anonymous\""));
+    fdp_free(out);
+    CHECK(fdp_token_for(c, "/amsc/dune/x", 1, &out, &err) == FDP_OK && strstr(out, "\"role\":\"dunewrite\""));
+    fdp_free(out);
 
     CHECK(fdp_metacat(c, "validate",
                       "{\"namespace\":\"ns\",\"files\":[{\"name\":\"a b\",\"size\":1,\"metadata\":{}}]}", &out,

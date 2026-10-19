@@ -18,21 +18,38 @@ command-line tools and
 and reads the same configuration.
 .TP
 .B Sidebar
-Locations (Public, FDP root), one entry per project of the roles map, the
-token state of every role (green, orange below 10 minutes, red when expired,
-gray when none; the context menu gets a token), and the MetaCat session.
+Locations (Public, FDP root); projects (the roles map plus every project
+named by a token's storage scopes, e.g. \fInovaend\fP from
+\fIstorage.read:/amsc/novaend\fP); tokens: one row per role of the roles map
+and per role with a token on disk, including tokens obtained in a terminal
+with a plain \fBhtgettoken \-i amsc \-r\fP \fIROLE\fP (written to
+\fI/tmp/bt_u<uid>\fP; the role comes from \fBwlcg.groups\fP), see
+\fBfdp\-token scan\fP(1).  Green, orange below 10 minutes, red when expired,
+gray when none.  The list is rescanned every 15 s; the header buttons rescan
+now and renew every token on disk; the context menu gets or renews a role's
+token and copies the token file path.  Last, the MetaCat session.  The
+sidebar is at least 240 points wide (260 by default, up to 420) so role
+names and lifetimes stay readable when the window is resized; it can still
+be hidden with the sidebar button.  Hovering over a location or project shows
+the token tooltip described below.
 .TP
 .B Path bar and file table
 Enter a path or URL. The table is sortable by name, size, time and adler32.
 Double-clicking a directory enters it. The context menu offers Open, Copy URL
-and Copy Path. Dropping files from the Finder uploads them into the current
+and Copy Path.  Hovering over a name (or over the path field, for the current
+directory) shows which token reads and writes of that path would use, the
+token file and its remaining lifetime, and why it was chosen (roles map,
+storage scope of another token, override, or that htgettoken would run), as
+\fBfdp\-token which\fP(1).  It is computed from the token files on disk,
+never by running htgettoken, and refreshed when the tokens change. Dropping files from the Finder uploads them into the current
 directory (existing files are skipped).
 .TP
 .B Toolbar
 Back, Up, Refresh, Download (choose a local folder; existing files skipped),
 Upload (choose files or folders; optionally replace existing files), New
 Folder, Delete (recursive, confirmed), Declare, MetaCat window, Tokens menu
-(get a token per role, MetaCat log in), Inspector toggle.
+(get a token per role, Renew all tokens, Rescan tokens, MetaCat log in),
+Inspector toggle.
 .TP
 .B Inspector
 Storage details of the selected entry (path, size, time, checksums, URL, read
@@ -84,14 +101,31 @@ xcodebuild \-project FDPBrowser.xcodeproj \-scheme FDPBrowser \e
 .fi
 .PP
 A build phase copies \fBlibfdp*.dylib\fP into \fBContents/Frameworks\fP. Its
-other dependencies (Homebrew curl/OpenSSL/Boost/yaml-cpp/XRootD) are linked
+other dependencies (Homebrew OpenSSL/Boost/yaml-cpp/XRootD) are linked
 from their installed locations, so this build is for the build machine.
+.SH INSTALLING
+.BR package-macos (1)
+makes the bundle self-contained (all libraries, the \fBfdp\-*\fP tools and an
+htgettoken helper in \fBContents/Helpers\fP) and builds an installer
+package, a disk image and a zip:
+.PP
+.nf
+scripts/package\-macos.sh \-\-build
+sudo installer \-pkg dist/FDP\-Browser\-0.9.0\-macos\-arm64.pkg \-target /
+.fi
+.PP
+The installed app finds htgettoken on \fBPATH\fP first, then
+\fBContents/Helpers/htgettoken\fP, so it works when started from Finder.
+Remove it with
+.BR fdp-uninstall (1).
 .SH FILES
 .TP
 .B ~/.config/fdp/fdp.yaml
 Settings written by the app.
 .SH SEE ALSO
 .BR start\-fdp\-browser (1),
+.BR package\-macos (1),
+.BR fdp\-uninstall (1),
 .BR stop\-fdp\-browser (1),
 .BR fdp\-qt (1),
 .BR fdp_c (3)

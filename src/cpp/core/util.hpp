@@ -42,4 +42,7 @@ std::string human_duration(std::int64_t seconds);   // 1h02m
 // Look an executable up on PATH; returns the full path or empty.
 std::string which(const std::string &name);
 
+// Directory of the running executable with symlinks resolved; empty if unknown.
+std::string executable_dir();
+
 }  // namespace fdp::util

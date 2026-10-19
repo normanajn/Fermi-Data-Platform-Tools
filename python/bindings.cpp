@@ -88,6 +88,7 @@ PYBIND11_MODULE(_native, m) {
 
     py::class_<TokenInfo>(m, "TokenInfo")
         .def_readonly("source", &TokenInfo::source)
+        .def_readonly("role", &TokenInfo::role)
         .def_readonly("subject", &TokenInfo::subject)
         .def_readonly("issuer", &TokenInfo::issuer)
         .def_readonly("username", &TokenInfo::username)
@@ -105,6 +106,19 @@ PYBIND11_MODULE(_native, m) {
             return "<TokenInfo sub=" + t.subject + " left=" + human_duration(t.seconds_left()) + ">";
         });
     m.def("decode_token", &decode_token, py::arg("jwt"));
+    m.def("infer_role", &infer_role, py::arg("info"), py::arg("issuer"));
+
+    py::class_<TokenChoice>(m, "TokenChoice")
+        .def_readonly("role", &TokenChoice::role)
+        .def_readonly("token", &TokenChoice::token)
+        .def_readonly("reason", &TokenChoice::reason)
+        .def_readonly("covers", &TokenChoice::covers)
+        .def("summary", &TokenChoice::summary)
+        .def("to_json", &TokenChoice::to_json)
+        .def("__repr__", [](const TokenChoice &c) {
+            return "<TokenChoice role=" + c.role + " reason=" + c.reason +
+                   (c.token ? " source=" + c.token->source : std::string()) + ">";
+        });
 
     py::class_<TokenManager>(m, "TokenManager")
         .def("role_for", &TokenManager::role_for, py::arg("path"), py::arg("access"), py::arg("anonymous_ok") = true)
@@ -119,6 +133,9 @@ PYBIND11_MODULE(_native, m) {
              py::call_guard<py::gil_scoped_release>())
         .def("destroy", [](TokenManager &t, const std::string &role) { return t.destroy(t.spec(role)); })
         .def("override_token", &TokenManager::override_token)
+        .def("choose", &TokenManager::choose, py::arg("path"), py::arg("access"), py::arg("anonymous_ok") = true,
+             "token for_path() would use, without running htgettoken")
+        .def("discover", &TokenManager::discover, "every token on disk (role from file name or wlcg.groups)")
         .def("htgettoken_path", &TokenManager::htgettoken_path)
         .def("set_login_mode", &TokenManager::set_login_mode, py::arg("interactive"), py::arg("headless"),
              py::arg("allow_fetch") = true)

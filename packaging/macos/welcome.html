@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px -apple-system, "Helvetica Neue", sans-serif; margin: 0 18px 0 160px; line-height: 1.45; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  td { padding: 3px 12px 3px 0; vertical-align: top; }
+  code { font: 12px ui-monospace, Menlo, monospace; }
+  .muted { color: #6e6e73; }
+  @media (prefers-color-scheme: dark) { .muted { color: #a1a1a6; } }
+</style>
+</head>
+<body>
+<h1>FDP Browser @VERSION@</h1>
+<p>FDP Browser is the macOS client for the Fermi Data Platform: browse the
+dCache namespace at <code>amsc.fnal.gov</code>, download and upload files over
+WebDAV or XRootD with checksum verification, and view, query and declare
+MetaCat / AmSC catalog metadata.  Tokens come from htgettoken, which is
+included.</p>
+<p>This installer puts the following on your Mac. Use <b>Customize</b> to
+leave out the command-line tools.</p>
+<table>
+  <tr><td><b>Application</b></td><td><code>/Applications/FDP Browser.app</code></td></tr>
+  <tr><td><b>Command-line tools</b></td><td><code>/usr/local/bin/fdp-ls</code>, <code>fdp-get</code>, <code>fdp-put</code>, <code>fdp-meta</code> and the other <code>fdp-*</code> tools<br>
+  <code>fdp-uninstall</code>, man pages and an example <code>share/fdp/fdp.yaml</code> under <code>/usr/local</code></td></tr>
+</table>
+<p class="muted">Requires macOS @MINOS@ or later (@ARCHS@).  Your settings in
+<code>~/.config/fdp</code> and cached tokens are not touched.</p>
+</body>
+</html>

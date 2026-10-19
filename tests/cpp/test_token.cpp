@@ -7,6 +7,12 @@
 #include <cppunit/extensions/HelperMacros.h>
 
 #include <ctime>
+#include <filesystem>
+#include <fstream>
+
+#if !defined(_WIN32)
+#  include <unistd.h>
+#endif
 
 using namespace fdp;
 
@@ -18,6 +24,8 @@ class TokenTest : public CppUnit::TestFixture {
     CPPUNIT_TEST(role_resolution);
     CPPUNIT_TEST(forced_role);
     CPPUNIT_TEST(token_files);
+    CPPUNIT_TEST(role_inference);
+    CPPUNIT_TEST(discovery);
     CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -103,6 +111,73 @@ public:
         CPPUNIT_ASSERT(a.find("fdp_bt_u") != std::string::npos);
         CPPUNIT_ASSERT(a.find("_amsc_duneread") != std::string::npos);
         CPPUNIT_ASSERT(!tm.cached(tm.spec("nosuchrole")).has_value());
+    }
+
+    void role_inference() {
+        TokenInfo t;
+        t.groups = {"/amsc/novaendwrite", "/amsc"};
+        CPPUNIT_ASSERT_EQUAL(std::string("novaendwrite"), infer_role(t, "amsc"));
+        t.groups = {"/amsc"};
+        CPPUNIT_ASSERT_EQUAL(std::string(""), infer_role(t, "amsc"));        // issuer default role
+        t.groups = {"/dune", "/dune/production"};
+        CPPUNIT_ASSERT_EQUAL(std::string("production"), infer_role(t, "amsc"));   // other issuer: 2-level group
+    }
+
+    void discovery() {
+#if !defined(_WIN32)
+        namespace fs = std::filesystem;
+        fs::path dir = fs::temp_directory_path() / ("fdp-discover-" + std::to_string(::getpid()));
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        std::string uid = std::to_string(::getuid());
+        long exp = static_cast<long>(std::time(nullptr)) + 7200;
+        auto jwt = [&](const std::string &scope, const std::string &groups) {
+            return fdptest::make_jwt("{\"sub\":\"u\",\"iss\":\"https://cilogon.org/fermilab\",\"scope\":\"" + scope +
+                                     "\",\"wlcg.groups\":" + groups + ",\"exp\":" + std::to_string(exp) + "}");
+        };
+        auto put = [&](const std::string &name, const std::string &text) {
+            std::ofstream(dir / name) << text << "\n";
+        };
+        put("fdp_bt_u" + uid + "_amsc_duneread", jwt("storage.read:/amsc/dune", "[\"/amsc/duneread\",\"/amsc\"]"));
+        put("bt_u" + uid, jwt("storage.read:/amsc/novaend storage.modify:/amsc/novaend",
+                              "[\"/amsc/novaendwrite\",\"/amsc\"]"));
+        put("bt_u" + uid + "x", jwt("storage.read:/amsc/x", "[\"/amsc/xread\"]"));   // other uid prefix: ignored
+        put("bt_u" + uid + "-junk", "not a token");                                   // not a JWT: ignored
+
+        Config c;
+        c.token_dir = dir.string();
+        c.honor_env_token = false;
+        TokenManager tm(c);
+        auto found = tm.discover();
+        CPPUNIT_ASSERT_EQUAL(size_t(2), found.size());
+        CPPUNIT_ASSERT_EQUAL(std::string("duneread"), found[0].role);
+        CPPUNIT_ASSERT_EQUAL(std::string("novaendwrite"), found[1].role);
+        CPPUNIT_ASSERT(found[1].to_json().find("\"role\":\"novaendwrite\"") != std::string::npos);
+
+        // A plain htgettoken output counts as the role's cached token ...
+        auto cached = tm.cached(tm.spec("novaendwrite"));
+        CPPUNIT_ASSERT(cached && cached->source == (dir / ("bt_u" + uid)).string());
+        // ... and serves reads where the map guesses novaendread (no htgettoken run).
+        tm.set_login_mode(false, false, false);
+        auto t = tm.for_path("/amsc/novaend/file", Access::Read);
+        CPPUNIT_ASSERT(t && t->role == "novaendwrite");
+        CPPUNIT_ASSERT_THROW(tm.for_path("/amsc/mu2e/file", Access::Read), Error);   // nothing covers mu2e
+
+        // choose(): the same decision with the reason, never fetching.
+        auto ch = tm.choose("/amsc/novaend/file", Access::Read);
+        CPPUNIT_ASSERT_EQUAL(std::string("scope"), ch.reason);
+        CPPUNIT_ASSERT_EQUAL(std::string("novaendread"), ch.role);
+        CPPUNIT_ASSERT(ch.token && ch.token->role == "novaendwrite" && ch.covers);
+        CPPUNIT_ASSERT(ch.summary().find("novaendwrite") == 0);
+        CPPUNIT_ASSERT_EQUAL(std::string("mapped"), tm.choose("/amsc/dune/f", Access::Read).reason);
+        CPPUNIT_ASSERT_EQUAL(std::string("mapped"), tm.choose("/amsc/novaend/f", Access::Write).reason);
+        CPPUNIT_ASSERT_EQUAL(std::string("anonymous"), tm.choose("/amsc/public/f", Access::Read).reason);
+        CPPUNIT_ASSERT_EQUAL(std::string("missing"), tm.choose("/amsc/mu2e/f", Access::Read).reason);
+        tm.set_login_mode(false, false, true);
+        CPPUNIT_ASSERT_EQUAL(std::string("fetch"), tm.choose("/amsc/mu2e/f", Access::Read).reason);
+        CPPUNIT_ASSERT(tm.choose("/amsc/mu2e/f", Access::Read).to_json().find("\"token\":null") != std::string::npos);
+        fs::remove_all(dir);
+#endif
     }
 };
 

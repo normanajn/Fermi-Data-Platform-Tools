@@ -159,6 +159,64 @@ open "../../build/xcode/Build/Products/Release/FDP Browser.app" --args --path /a
 
 Stop it with `./stop-fdp-browser.sh`.
 
+### macOS packages (installer, disk image, zip)
+
+The build above links Homebrew libraries in place and runs only on the build
+machine.  `scripts/package-macos.sh` (man `package-macos(1)`) makes a
+self-contained bundle and packages it:
+
+```sh
+scripts/package-macos.sh --build              # ad-hoc signed, for this Mac / testing
+ls dist/   # FDP-Browser-0.9.0-macos-arm64.{pkg,dmg,zip}, SHA256SUMS
+```
+
+What goes into `FDP Browser.app`:
+
+| Path | Content |
+|---|---|
+| `Contents/MacOS/FDP Browser` | the SwiftUI app |
+| `Contents/Helpers/fdp-*` | the eleven CLIs |
+| `Contents/Helpers/htgettoken` | PyInstaller one-file htgettoken (from `venv/`); used when none is on `PATH` |
+| `Contents/Frameworks/` | libfdp, OpenSSL, Boost, yaml-cpp, XrdCl, libomp and the XRootD security plugins (`libXrdSec-6.so`, `libXrdSecztn-6.so`, …), rewritten to `@rpath` by `scripts/bundle-dylibs.py` |
+
+The installer package has two choices: the application (`/Applications`) and
+the command-line tools (`/usr/local/bin/fdp-*` symlinks into the app,
+`fdp-uninstall`, man pages, `/usr/local/share/fdp/fdp.yaml`):
+
+```sh
+sudo installer -pkg dist/FDP-Browser-0.9.0-macos-arm64.pkg -target /    # or double-click it
+fdp-diag                                      # htgettoken: /Applications/FDP Browser.app/Contents/Helpers/htgettoken
+sudo fdp-uninstall                            # removes app, links, man pages, receipts (--purge: also ~/.config/fdp)
+```
+
+The disk image is the drag-to-Applications alternative (app only).
+
+**Minimum macOS.**  The bundle needs the highest minimum macOS of the
+libraries in it.  Homebrew bottles are built for the host OS, so a package
+built on macOS 26 with Homebrew requires macOS 26 (the script sets
+`LSMinimumSystemVersion` and the installer's OS check accordingly) and runs
+on the architecture of the build (arm64).  For older systems build the
+dependencies with `MACOSX_DEPLOYMENT_TARGET=14.0` (e.g. vcpkg or source
+builds) and point CMake at them.
+
+**Signing and notarization.**  For distribution to other Macs use the
+Developer ID identities and a notarytool profile:
+
+```sh
+xcrun notarytool store-credentials fdp-notary --apple-id anorman@fnal.gov --team-id H7PRZ8RA2Z   # once
+FDP_SIGN_IDENTITY="Developer ID Application: Andrew Norman (H7PRZ8RA2Z)" \
+FDP_INSTALLER_IDENTITY="Developer ID Installer: Andrew Norman (H7PRZ8RA2Z)" \
+FDP_NOTARY_PROFILE=fdp-notary scripts/package-macos.sh --build
+spctl --assess --type install -v dist/FDP-Browser-0.9.0-macos-arm64.pkg   # accepted, source=Notarized Developer ID
+```
+
+Every Mach-O file is signed with the hardened runtime and a timestamp; the
+htgettoken helper additionally gets `disable-library-validation`
+(`packaging/macos/htgettoken.entitlements`) because PyInstaller's bootloader
+loads the Python runtime it unpacks.  An ad-hoc build opened on another Mac
+is blocked by Gatekeeper; allow it in System Settings > Privacy & Security >
+"Open Anyway", or `xattr -dr com.apple.quarantine "/Applications/FDP Browser.app"`.
+
 ## 8. Running the GUIs
 
 ```sh

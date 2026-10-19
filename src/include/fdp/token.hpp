@@ -33,6 +33,8 @@ struct TokenSpec {
 struct FDP_API TokenInfo {
     std::string raw;                 // encoded JWT
     std::string source;              // file or environment variable it came from
+    std::string role;                // vault role: from the fdp_bt_* file name, else
+                                     // inferred from wlcg.groups (empty: unknown/default)
     std::string subject;
     std::string issuer;              // "iss" claim (URL)
     std::vector<std::string> audience;
@@ -62,6 +64,32 @@ struct FDP_API TokenInfo {
 // text is not a JWT.
 FDP_API TokenInfo decode_token(const std::string &jwt);
 
+// Vault role of a token from its wlcg.groups claim: the group
+// "/<issuer>/<role>" (htgettoken -i ISSUER -r ROLE gives e.g.
+// ["/amsc/novaendwrite", "/amsc"]), else the last component of the first
+// two-level group.  Empty for issuer-default tokens.
+FDP_API std::string infer_role(const TokenInfo &info, const std::string &issuer);
+
+// The token for_path() would send for an operation, decided without running
+// htgettoken (TokenManager::choose).
+struct FDP_API TokenChoice {
+    std::string role;                // role asked for by -r / the roles map ("" = anonymous)
+    std::optional<TokenInfo> token;  // token that would be sent now (none: anonymous or fetch)
+    // anonymous: no token (public WebDAV read); override: token.file /
+    // $BEARER_TOKEN / $BEARER_TOKEN_FILE; forced: the -r role's cached token;
+    // mapped: the roles-map role's cached token; scope: another token on disk
+    // whose storage scopes cover the path; cached: below min_lifetime but
+    // still valid, fetching disabled; fetch: htgettoken would run for role;
+    // missing: no token and fetching disabled (the operation fails).
+    std::string reason;
+    bool covers = false;             // token's storage scopes allow the access (or it has none)
+
+    // One line for people: "novaendwrite, 1h05m left, /tmp/bt_u503 (storage
+    // scope covers the path; map wants novaendread)".
+    std::string summary() const;
+    std::string to_json() const;
+};
+
 class FDP_API TokenManager {
 public:
     using OutputCallback = std::function<void(const std::string &line)>;
@@ -83,10 +111,23 @@ public:
     std::string token_file(const TokenSpec &spec) const;
 
     // Read and decode the cached token for spec, if any (expired or not).
+    // When libfdp's own file for the role is missing or below min_lifetime,
+    // a discovered token of the same role with a longer lifetime is used
+    // (e.g. one written by a plain "htgettoken -r ROLE" to bt_u<uid>).
     std::optional<TokenInfo> cached(const TokenSpec &spec) const;
 
     // Token from the environment / forced token file, if configured.
     std::optional<TokenInfo> override_token() const;
+
+    // Every bearer token of the current user found on disk, expired or not:
+    // fdp_bt_u<uid>_<issuer>_<role> (libfdp's own files) and htgettoken's
+    // default bt_u<uid> plus bt_u<uid>-* / bt_u<uid>_* / bt_u<uid>.* in
+    // token.dir if set, else $XDG_RUNTIME_DIR, the temporary directory and
+    // /tmp, and the
+    // files named by $BEARER_TOKEN_FILE and token.file.  Only regular files
+    // owned by the user that decode as JWTs are returned; role is set from
+    // the file name or wlcg.groups.  Sorted by role, longest lifetime first.
+    std::vector<TokenInfo> discover() const;
 
     // Return a token with at least min_lifetime seconds left, running
     // htgettoken when necessary.  interactive=false passes --nooidc so no
@@ -100,6 +141,11 @@ public:
     // public reads).  Honors the config's forced role / token file and the
     // environment override.  Uses the interactive/headless mode set below.
     std::optional<TokenInfo> for_path(const std::string &path, Access access, bool anonymous_ok = true);
+
+    // The decision for_path() makes, without fetching: which token (and why)
+    // would be used for path+access now.  Reads local files only; used for
+    // GUI tooltips and fdp-token which.
+    TokenChoice choose(const std::string &path, Access access, bool anonymous_ok = true) const;
 
     // How for_path() runs htgettoken when a token must be fetched:
     // interactive=false never starts a browser login; headless=true prints

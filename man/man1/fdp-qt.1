@@ -58,9 +58,17 @@ invalid-name policy, optional sha256), validates them, and declares them. It
 creates the namespace (with an optional owner role) and the dataset if they do
 not exist. A dry run lets MetaCat validate without storing.
 .TP
-.B Role selector and Get token
-The toolbar lists the roles of the roles map with the cached token's remaining
-lifetime. \fBGet token\fP runs \fBhtgettoken \-\-headless\fP. When a browser
+.B Role selector, Get token, Renew, Rescan
+The toolbar lists the roles of the roles map and every role with a token on
+disk (also tokens from a plain \fBhtgettoken \-r\fP \fIROLE\fP run, see
+\fBfdp\-token scan\fP(1)), with the token's remaining lifetime; the list is
+rescanned every 15 s and by \fBRescan\fP.  Browsing a directory selects the
+role whose token would be used for it.  The tooltip of a name in the FDP
+tree, and of the FDP path field, shows which token reads and writes of that
+path would use and why (as \fBfdp\-token which\fP(1)), computed from the
+token files on disk without running htgettoken.  \fBGet token\fP runs
+\fBhtgettoken \-\-headless\fP; \fBRenew\fP does so even when the token is
+still valid. When a browser
 login is needed, a dialog shows the login URL with an \(lqOpen browser\(rq
 button, and the operation continues once you have logged in. Tokens needed by
 transfers are fetched the same way.

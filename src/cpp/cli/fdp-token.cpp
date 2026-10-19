@@ -41,15 +41,16 @@ int main(int argc, char **argv) {
         bool write = false, force = false, headless = false, raw = false;
         auto visible = common_options(c, false);
         visible.add_options()
-            ("for", po::value(&for_path)->value_name("PATH"), "pick the role from the roles map for PATH")
-            ("write,w", po::bool_switch(&write), "with --for: the write role instead of the read role")
+            ("for", po::value(&for_path)->value_name("PATH"), "pick the role from the roles map for PATH (which: the path)")
+            ("write,w", po::bool_switch(&write), "with --for / which: write access instead of read")
             ("force", po::bool_switch(&force), "get: fetch a new token even if the cached one is valid")
             ("headless", po::bool_switch(&headless), "get: print the login URL instead of opening a browser")
             ("raw", po::bool_switch(&raw), "show: print only the encoded token");
         po::options_description hidden;
-        hidden.add_options()("command", po::value(&command));
+        std::string which_path;
+        hidden.add_options()("command", po::value(&command))("path", po::value(&which_path));
         po::positional_options_description pos;
-        pos.add("command", 1);
+        pos.add("command", 1).add("path", 1);
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-token", "COMMAND [options]",
                    "Manage FDP bearer tokens.  Tokens are obtained with htgettoken and kept in\n"
@@ -59,12 +60,18 @@ int main(int argc, char **argv) {
                    "  get      obtain or refresh a token (runs htgettoken; may open a browser)\n"
                    "  show     decode and show the cached token (--raw: print it)\n"
                    "  list     show the role map and the state of each cached token\n"
+                   "  scan     list every token found on disk (also plain htgettoken output\n"
+                   "           such as /tmp/bt_u<uid>), with the role from wlcg.groups\n"
+                   "  refresh  renew the tokens of every discovered role (-r ROLE: just one);\n"
+                   "           never opens a browser unless --headless is given\n"
+                   "  which PATH  show the token an operation on PATH would use (-w: write;\n"
+                   "           --protocol / root:// URLs: XRootD), without running htgettoken\n"
                    "  path     print the token file path\n"
                    "  env      print 'export BEARER_TOKEN_FILE=...' for use with curl/gfal\n"
                    "  destroy  delete the cached token file",
                    visible, pos, hidden, vm))
             return 0;
-        if (command.empty()) throw po::error("no COMMAND given (get, show, list, path, env, destroy)");
+        if (command.empty()) throw po::error("no COMMAND given (get, show, list, scan, refresh, which, path, env, destroy)");
         Config cfg = make_config(c);
         TokenManager tm(cfg);
 
@@ -97,6 +104,68 @@ int main(int argc, char **argv) {
                 std::cout << "\nnote: " << o->source << " is set and is used instead of the role tokens"
                           << " (token.honor_env=false to disable)\n";
             return 0;
+        }
+
+        if (command == "scan") {
+            auto found = tm.discover();
+            if (c.json) {
+                std::cout << "[";
+                for (size_t i = 0; i < found.size(); ++i) std::cout << (i ? "," : "") << found[i].to_json();
+                std::cout << "]\n";
+                return 0;
+            }
+            if (found.empty()) {
+                std::cout << "no tokens found\n";
+                return 0;
+            }
+            std::cout << std::left << std::setw(16) << "ROLE" << std::setw(12) << "STATE" << "FILE\n";
+            for (const auto &t : found) {
+                std::string state = t.expired() ? "expired" : human_duration(t.seconds_left()) + " left";
+                std::cout << std::left << std::setw(16) << (t.role.empty() ? "(default)" : t.role) << std::setw(12)
+                          << state << t.source << "\n";
+                if (c.verbose) {
+                    std::string storage;
+                    for (const auto &s : t.scopes)
+                        if (s.rfind("storage.", 0) == 0) storage += (storage.empty() ? "" : " ") + s;
+                    std::cout << "    " << storage << "\n";
+                }
+            }
+            return 0;
+        }
+        if (command == "which") {
+            std::string p = !which_path.empty() ? which_path : for_path;
+            if (p.empty()) throw po::error("which: give a PATH");
+            Location loc = Location::parse(p, cfg);
+            TokenChoice ch = tm.choose(loc.path, write ? Access::Write : Access::Read,
+                                       loc.protocol == Protocol::WebDAV);
+            if (c.json) {
+                std::cout << ch.to_json() << "\n";
+            } else {
+                std::cout << loc.path << " (" << (write ? "write" : "read") << ", " << protocol_name(loc.protocol)
+                          << "): " << ch.summary() << "\n";
+                if (ch.token && c.verbose) print_info(*ch.token, tm.spec(ch.token->role));
+            }
+            return ch.reason == "missing" ? static_cast<int>(ErrorCode::Auth) : 0;
+        }
+        if (command == "refresh") {
+            std::set<std::string> roles;
+            if (!cfg.role.empty()) roles.insert(cfg.role);
+            else
+                for (const auto &t : tm.discover())
+                    if (!t.role.empty()) roles.insert(t.role);
+            if (roles.empty()) throw Error(ErrorCode::Auth, "no tokens found to refresh (fdp-token get -r ROLE)");
+            int failed = 0;
+            for (const auto &r : roles) {
+                try {
+                    TokenInfo t = tm.get(TokenSpec{cfg.issuer, r}, headless, true, headless);
+                    if (!c.quiet) std::cout << std::left << std::setw(16) << r << human_duration(t.seconds_left())
+                                            << " left  " << t.source << "\n";
+                } catch (const Error &e) {
+                    ++failed;
+                    std::cerr << "fdp-token: " << r << ": " << e.what() << "\n";
+                }
+            }
+            return failed ? static_cast<int>(ErrorCode::Auth) : 0;
         }
 
         std::string role = cfg.role;
