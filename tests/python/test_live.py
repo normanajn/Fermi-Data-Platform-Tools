@@ -3,8 +3,8 @@
 Anonymous tests always run under --live.  Authenticated tests use cached role
 tokens only (never start a login) and skip when none is cached:
 
-    build/fdp-token get -r duneread
-    build/fdp-token get -r dunewrite
+    build/fdp-token get --role duneread
+    build/fdp-token get --role dunewrite
     FDP_LIVE_SCRATCH=/amsc/dune/scratch/$USER pytest tests/python --live --bindir build
 
 FDP_LIVE_SCRATCH enables the write tests (mkdir/put/stat/get/rm in that directory).
@@ -37,7 +37,7 @@ def live(bindir, tmp_path):
 
 
 def cached(live, role):
-    r = live("fdp-token", "show", "-r", role, "--json")
+    r = live("fdp-token", "show", "--role", role, "--json")
     return r.returncode == 0
 
 
@@ -72,11 +72,11 @@ DUNE_FILE = "/amsc/dune/dune_testdataset/dune_1gbtestfile.20260507.1"
 
 def test_xrootd_with_token(live):
     if not cached(live, "duneread"):
-        pytest.skip("no cached duneread token (fdp-token get -r duneread)")
+        pytest.skip("no cached duneread token (fdp-token get --role duneread)")
     r = live("fdp-stat", "--protocol", "xrootd", "-c", DUNE_FILE, check=True)
     assert "93b40001" in r.stdout
     # dCache confines a token to its scopes: a dune token cannot read /amsc/public over xrootd.
-    r = live("fdp-stat", "--protocol", "xrootd", "-r", "duneread", PUBLIC_FILE)
+    r = live("fdp-stat", "--protocol", "xrootd", "--role", "duneread", PUBLIC_FILE)
     assert r.returncode == 4 and "scopes must cover the path" in r.stderr
 
 
@@ -106,4 +106,4 @@ def test_write_cycle(live, tmp_path):
         live("fdp-get", "--protocol", "xrootd", d + "/x/payload.bin", tmp_path / "back2.bin", check=True)
         assert (tmp_path / "back2.bin").read_bytes() == src.read_bytes()
     finally:
-        live("fdp-rm", "-rf", d)
+        live("fdp-rm", "-Rf", d)

@@ -4,7 +4,7 @@
 fdp\-token \- obtain, inspect and remove Fermi Data Platform bearer tokens
 .SH SYNOPSIS
 .B fdp\-token
-\fICOMMAND\fP [\fB\-r\fP \fIROLE\fP | \fB\-\-for\fP \fIPATH\fP [\fB\-w\fP]] [\fIoptions\fP]
+\fICOMMAND\fP [\fB\-\-role\fP \fIROLE\fP | \fB\-\-for\fP \fIPATH\fP [\fB\-w\fP]] [\fIoptions\fP]
 .br
 .B fdp\-token which
 [\fB\-w\fP] [\fB\-\-protocol\fP \fIwebdav\fP|\fIxrootd\fP] [\fB\-\-json\fP] [\fB\-v\fP] \fIPATH\fP
@@ -12,7 +12,7 @@ fdp\-token \- obtain, inspect and remove Fermi Data Platform bearer tokens
 \fBfdp\-token\fP manages the per-role bearer tokens that the other tools use.
 Tokens are obtained with \fBhtgettoken\fP from \fBhtvaultprod.fnal.gov\fP
 (issuer \fBamsc\fP by default) and cached one file per (issuer, role). The
-role is given with \fB\-r\fP, or derived from a path with \fB\-\-for\fP.
+role is given with \fB\-\-role\fP, or derived from a path with \fB\-\-for\fP.
 .SH OPTIONS
 .TP
 .BI \-\-for " PATH"
@@ -46,7 +46,7 @@ A \fI.env\fP file of \fBFDP_*\fP assignments. Default: \fB$FDP_ENV_FILE\fP, then
 .BI \-\-set " KEY=VALUE"
 Override one configuration key, e.g. \fB\-\-set endpoints.webdav=https://host:2880\fP. Repeatable. Wins over every other source.
 .TP
-.BR \-r ", " \-\-role " \fIROLE\fP"
+.BI \-\-role " ROLE"
 Vault role for every operation, overriding the roles map (see \fBROLES AND TOKENS\fP).
 .TP
 .BR \-i ", " \-\-issuer " \fINAME\fP"
@@ -105,10 +105,10 @@ the \fBwlcg.groups\fP claim (\fI/amsc/novaendwrite\fP \(-> novaendwrite).
 \fB\-v\fP adds the storage scopes, \fB\-\-json\fP prints the decoded claims.
 .TP
 .B refresh
-Renew the token of every role found by \fBscan\fP (with \fB\-r\fP: that
+Renew the token of every role found by \fBscan\fP (with \fB\-\-role\fP: that
 role only), as \fBget \-\-force\fP.  Without \fB\-\-headless\fP no browser
 login is started, so roles whose vault token has expired fail (exit 4) and
-need \fBfdp\-token get \-r\fP \fIROLE\fP.
+need \fBfdp\-token get \-\-role\fP \fIROLE\fP.
 .TP
 .BI which " PATH"
 Show the token an operation on \fIPATH\fP would use, and why, without
@@ -117,7 +117,7 @@ it as the path tooltip).  \fB\-w\fP: write access instead of read; the
 protocol comes from the URL scheme or \fB\-\-protocol\fP (XRootD never reads
 anonymously).  The reason is one of: \fIno token (public read)\fP;
 \fIoverride\fP (\fBtoken.file\fP, \fB$BEARER_TOKEN\fP,
-\fB$BEARER_TOKEN_FILE\fP); \fIforced role\fP (\fB\-r\fP); \fIroles map\fP;
+\fB$BEARER_TOKEN_FILE\fP); \fIforced role\fP (\fB\-\-role\fP); \fIroles map\fP;
 \fIstorage scope covers the path; map wants\fP \fIROLE\fP (another token on
 disk); \fIhtgettoken would run\fP (no valid token for the mapped role).  A
 warning is added when the token's storage scopes do not cover the path.
@@ -196,8 +196,8 @@ First-time login for the DUNE read and write roles:
 .PP
 .RS
 .nf
-fdp\-token get \-r duneread
-fdp\-token get \-r dunewrite
+fdp\-token get \-\-role duneread
+fdp\-token get \-\-role dunewrite
 .fi
 .RE
 .PP
@@ -213,7 +213,7 @@ Inspect and list:
 .PP
 .RS
 .nf
-fdp\-token show \-r amscana
+fdp\-token show \-\-role amscana
 fdp\-token list
 fdp\-token scan \-v
 fdp\-token refresh
@@ -227,7 +227,7 @@ Use a cached token with curl:
 .PP
 .RS
 .nf
-eval $(fdp\-token env \-r duneread)
+eval $(fdp\-token env \-\-role duneread)
 curl \-H "Authorization: Bearer $(cat $BEARER_TOKEN_FILE)" https://amsc.fnal.gov:2880/amsc/dune/
 .fi
 .RE

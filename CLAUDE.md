@@ -20,9 +20,9 @@ role.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
 source venv/bin/activate                      # htgettoken on PATH
 build/fdp-diag                                # endpoints, htgettoken, tokens
 build/fdp-ls -l /amsc/public/treasure/aoj/data
-build/fdp-token get -r duneread               # browser login the first time
-build/fdp-get -r /amsc/public/treasure/aoj ./aoj
-build/fdp-put -r ./results /amsc/dune/scratch/$USER/     # dunewrite
+build/fdp-token get --role duneread               # browser login the first time
+build/fdp-get -R /amsc/public/treasure/aoj ./aoj
+build/fdp-put -R ./results /amsc/dune/scratch/$USER/     # dunewrite
 build/fdp-meta generate --data-directory /amsc/dune/scratch/$USER/results --namespace dune_x --dataset r1 -o m.json
 build/fdp-meta login && build/fdp-meta declare --namespace dune_x --dataset r1 --metadatafile m.json
 ./start-fdp-qt.sh  /  ./stop-fdp-qt.sh

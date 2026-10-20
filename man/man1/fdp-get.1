@@ -6,7 +6,7 @@ fdp\-get \- download files from the Fermi Data Platform
 .B fdp\-get
 [\fIoptions\fP] \fISOURCE\fP... \fIDEST\fP
 .SH DESCRIPTION
-\fBfdp\-get\fP downloads remote files, or with \fB\-r\fP whole directories,
+\fBfdp\-get\fP downloads remote files, or with \fB\-R\fP whole directories,
 to the local path \fIDEST\fP. With several sources, a trailing \(oq/\(cq, or an
 existing local directory, \fIDEST\fP is a directory; a recursive copy of a
 directory into an existing directory creates \fIDEST/<name>\fP (cp \-r
@@ -22,7 +22,7 @@ Transient failures (network errors, 5xx, 429) are retried up to
 \fBtransfer.retries\fP times.
 .SH OPTIONS
 .TP
-.BR \-r ", " \-\-recursive
+.BR \-R ", " \-\-recursive
 Download directories recursively.
 .TP
 .BR \-f ", " \-\-force
@@ -57,7 +57,7 @@ A \fI.env\fP file of \fBFDP_*\fP assignments. Default: \fB$FDP_ENV_FILE\fP, then
 Override one configuration key, e.g. \fB\-\-set endpoints.webdav=https://host:2880\fP. Repeatable. Wins over every other source.
 .TP
 .BI \-\-role " ROLE"
-Vault role for every operation, overriding the roles map. In this tool \fB\-r\fP means \fB\-\-recursive\fP (cp/rm convention); the role is only available as \fB\-\-role\fP.
+Vault role for every operation, overriding the roles map.  There is no short form; \fB\-r\fP is rejected in every tool (it meant \fB\-\-recursive\fP here until 0.9.1, now \fB\-R\fP).
 .TP
 .BR \-i ", " \-\-issuer " \fINAME\fP"
 Token issuer passed to \fBhtgettoken \-i\fP (default \fBamsc\fP).
@@ -150,7 +150,7 @@ Download a protected directory with 8 parallel streams (role \fBduneread\fP):
 .PP
 .RS
 .nf
-fdp\-get \-r \-j 8 /amsc/dune/scratch/run42 ~/data/
+fdp\-get \-R \-j 8 /amsc/dune/scratch/run42 ~/data/
 .fi
 .RE
 .PP

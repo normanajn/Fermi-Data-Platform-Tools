@@ -34,6 +34,9 @@ struct Common {
 // Options shared by every tool.  transfer=true adds --parallel / --no-verify.
 po::options_description common_options(Common &c, bool transfer);
 
+// -R/--recursive for fdp-get / fdp-put / fdp-rm (as fdp-ls -R).
+void add_recursive_option(po::options_description &visible, bool &recursive, const char *help);
+
 // Build the effective configuration: file < .env < environment < command line.
 Config make_config(const Common &c);
 
@@ -45,7 +48,9 @@ std::unique_ptr<Client> make_client(const Common &c);
 int run(const char *prog, const std::function<int()> &main_fn);
 
 // Parse argv with the given visible options and positionals.  Prints
-// help/version and returns false when the program should exit 0.
+// help/version and returns false when the program should exit 0.  -r is
+// rejected in every tool with a message pointing to -R and --role (it meant
+// --recursive in fdp-get/put/rm and --role elsewhere until 0.9.1).
 bool parse(int argc, char **argv, const char *prog, const char *synopsis, const char *description,
            const po::options_description &visible, const po::positional_options_description &pos,
            const po::options_description &hidden, po::variables_map &vm);

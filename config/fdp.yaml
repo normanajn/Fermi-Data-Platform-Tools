@@ -31,7 +31,7 @@ token:
 
 # Project -> vault roles.  /amsc/<project>/... uses <project>'s read role for
 # reads and write role for writes.  Projects not listed default to
-# <project>read / <project>write.  Override per command with -r ROLE.
+# <project>read / <project>write.  Override per command with --role ROLE.
 roles:
   dune: {read: duneread, write: dunewrite}
   mu2e: {read: mu2eread, write: mu2ewrite}

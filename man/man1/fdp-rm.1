@@ -6,14 +6,14 @@ fdp\-rm \- remove files and directories on the Fermi Data Platform
 .B fdp\-rm
 [\fIoptions\fP] \fIPATH\fP...
 .SH DESCRIPTION
-\fBfdp\-rm\fP deletes remote files, and with \fB\-r\fP directories with their
+\fBfdp\-rm\fP deletes remote files, and with \fB\-R\fP directories with their
 contents (children first). It first plans the removal and asks for
 confirmation, showing the number of items, unless \fB\-f\fP is given; a
 declined prompt or an end of input skips that path. The project's write
 role is used.
 .SH OPTIONS
 .TP
-.BR \-r ", " \-\-recursive
+.BR \-R ", " \-\-recursive
 Remove directories and their contents.
 .TP
 .BR \-f ", " \-\-force
@@ -39,7 +39,7 @@ A \fI.env\fP file of \fBFDP_*\fP assignments. Default: \fB$FDP_ENV_FILE\fP, then
 Override one configuration key, e.g. \fB\-\-set endpoints.webdav=https://host:2880\fP. Repeatable. Wins over every other source.
 .TP
 .BI \-\-role " ROLE"
-Vault role for every operation, overriding the roles map. In this tool \fB\-r\fP means \fB\-\-recursive\fP (cp/rm convention); the role is only available as \fB\-\-role\fP.
+Vault role for every operation, overriding the roles map.  There is no short form; \fB\-r\fP is rejected in every tool (it meant \fB\-\-recursive\fP here until 0.9.1, now \fB\-R\fP).
 .TP
 .BR \-i ", " \-\-issuer " \fINAME\fP"
 Token issuer passed to \fBhtgettoken \-i\fP (default \fBamsc\fP).

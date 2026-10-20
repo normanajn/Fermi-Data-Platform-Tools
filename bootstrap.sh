@@ -142,6 +142,6 @@ cat <<DONE
 Done.  Try:
   $BUILD_DIR/fdp-diag
   $BUILD_DIR/fdp-ls -l /amsc/public
-  source venv/bin/activate && $BUILD_DIR/fdp-token get -r duneread
+  source venv/bin/activate && $BUILD_DIR/fdp-token get --role duneread
 Python: PYTHONPATH=$BUILD_DIR/python venv/bin/python -c 'import fdptools; print(fdptools.__version__)'
 DONE

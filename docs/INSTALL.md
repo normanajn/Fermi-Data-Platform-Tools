@@ -266,8 +266,8 @@ standalone: `python3 tests/python/mock_dcache.py --port 8080 --root /tmp/mockroo
 3. **Tokens** (a browser login the first time per role):
 
    ```sh
-   build/fdp-token get -r duneread
-   build/fdp-token get -r dunewrite
+   build/fdp-token get --role duneread
+   build/fdp-token get --role dunewrite
    build/fdp-token list
    ```
 4. **MetaCat session** for declaring: `build/fdp-meta login`.

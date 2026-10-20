@@ -22,6 +22,7 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | macOS 26.6 arm64 | AppleClang 17 | 3.9.6 (system) | 6.2.0 | - | pass (bindings) | 40 pytest pass | Python 3.9 compatibility check |
 | macOS 14 (deployment target) | - | - | - | - | builds for 14.0 | - | Homebrew dylibs target 15/26: rebuild deps for distribution (P9) |
 | Linux (AlmaLinux 9 / Ubuntu 24.04) | GCC | 3.9 / 3.12 | distro | qt6-base | CI | CI | `.github/workflows/ci.yml`; not yet run |
+| Linux AlmaLinux 8.10 x86_64 (novadaq-near-gateway-01, no root) | GCC 15.3 (conda-forge) | 3.9 | 5.8.4 (conda-forge) | qt6-main 6.9.2 | pass (ctest 4/4, pytest 41) | pass: anonymous and authenticated (tokens, XRootD, upload, MetaCat, fdp-qt over X11, SSO Kerberos) | `docs/TEST_LINUX_AL8.md` (2026-10-20) |
 | Windows 11 | MSVC 2022 + vcpkg | 3.12 | off | qtbase | CI | CI | htgettoken on Windows untested |
 
 ## Live checks against production (anonymous)
@@ -105,7 +106,17 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 
 | Check | Needs |
 |---|---|
-| amscana token and its scopes | `fdp-token get -r amscana` |
+| amscana token and its scopes | `fdp-token get --role amscana` |
 | `fdp-meta declare` into a namespace containing "test" | user decision (writes to the production catalog) |
 | `fdp-tpc` fndcadoor → amsc | dune issuer + dunewrite |
 | `fdp-globus login -C fdp_public -C nersc --domain nersc.gov`; submit/status | Globus + NERSC account |
+
+## `-r` removal (2026-10-20, 0.10.0)
+
+| Check | Result |
+|---|---|
+| pytest `test_dash_r_is_rejected_everywhere`: fdp-get/put `-r`, fdp-rm `-rf`, fdp-ls `-r ROLE`, fdp-token `get -r ROLE` exit 2 naming `--role` and `-R` | pass |
+| Existing CLI tests converted to `-R` / `--role` (recursive put/get, rm -n -R / -Rf, token path/get --role) | pass |
+| `--help` of fdp-get/put/rm/ls: `-R [ --recursive ]`, `--role ROLE` without short form | pass |
+| macOS: ctest 4/4, XCTest 8/8 at 0.10.0 | pass |
+| AlmaLinux 8.10 gateway (`docs/TEST_LINUX_AL8.md` R1): rebuild at 0.10.0, 0 warnings, ctest 4/4, `fdp-token get -r duneread` rejected | pass |

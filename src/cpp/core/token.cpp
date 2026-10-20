@@ -156,7 +156,7 @@ std::string TokenManager::role_for(const std::string &path, Access access, bool 
     if (project.empty()) {
         // Listing the namespace root (/amsc) is allowed anonymously over WebDAV.
         if (access == Access::Read) return anonymous_ok ? "" : config_.roles_for("amsc").read;
-        throw Error(ErrorCode::Usage, "cannot determine the project for " + path + "; specify a role with -r ROLE");
+        throw Error(ErrorCode::Usage, "cannot determine the project for " + path + "; specify a role with --role ROLE");
     }
     RoleSet rs = config_.roles_for(project);
     return access == Access::Read ? rs.read : rs.write;
@@ -394,7 +394,7 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
         std::string msg = "htgettoken failed for issuer " + spec.issuer +
                           (spec.role.empty() ? "" : " role " + spec.role) + " (exit " + std::to_string(rc) + ")";
         if (!tail.empty()) msg += ": " + tail.back();
-        if (!interactive) msg += "; an interactive login may be required (fdp-token get -r " + spec.role + ")";
+        if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.role + ")";
         throw Error(ErrorCode::Auth, msg);
     }
     auto c = cached(spec);
@@ -405,7 +405,7 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
 std::string TokenChoice::summary() const {
     if (reason == "anonymous") return "no token (public read)";
     if (reason == "fetch") return "role " + role + ": no valid token, htgettoken would run";
-    if (reason == "missing") return "role " + role + ": no valid token (fdp-token get -r " + role + ")";
+    if (reason == "missing") return "role " + role + ": no valid token (fdp-token get --role " + role + ")";
     if (!token) return reason;
     std::string who = token->role.empty() ? "(default role)" : token->role;
     std::string why = reason == "override" ? "override"
@@ -482,7 +482,7 @@ std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access 
     if (ch.reason == "anonymous") return std::nullopt;
     if (ch.token) return ch.token;
     if (ch.reason == "missing")
-        throw Error(ErrorCode::Auth, "no valid cached token for role " + ch.role + " (fdp-token get -r " + ch.role + ")");
+        throw Error(ErrorCode::Auth, "no valid cached token for role " + ch.role + " (fdp-token get --role " + ch.role + ")");
     return get(spec(ch.role), interactive_.load(), false, headless_.load());
 }
 

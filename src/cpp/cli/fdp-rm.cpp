@@ -22,16 +22,16 @@ int main(int argc, char **argv) {
             opts_desc.add(opt);
         }
         opts_desc.add_options()
-            ("recursive,r", po::bool_switch(&recursive), "remove directories and their contents")
             ("force,f", po::bool_switch(&force), "do not ask for confirmation")
             ("dry-run,n", po::bool_switch(&dry), "show what would be removed");
         po::options_description hidden;
         hidden.add_options()("path", po::value(&paths));
+        add_recursive_option(opts_desc, recursive, "remove directories and their contents");
         po::positional_options_description pos;
         pos.add("path", -1);
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-rm", "[options] PATH...",
-                   "Remove files (and with -r, directories) on the Fermi Data Platform.\n"
+                   "Remove files (and with -R, directories) on the Fermi Data Platform.\n"
                    "Asks for confirmation unless -f is given or stdin is not a terminal.",
                    opts_desc, pos, hidden, vm))
             return 0;

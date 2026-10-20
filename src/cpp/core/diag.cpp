@@ -150,7 +150,7 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
             auto t = tm.cached(tm.spec(role));
             if (!t) {
                 c.status = CheckStatus::Skip;
-                c.detail = "none cached (fdp-token get -r " + role + ")";
+                c.detail = "none cached (fdp-token get --role " + role + ")";
                 return;
             }
             c.status = t->expired() ? CheckStatus::Warn : CheckStatus::Ok;

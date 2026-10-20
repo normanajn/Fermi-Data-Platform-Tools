@@ -14,3 +14,6 @@ core/*
 DerivedData/
 .pytest_cache/
 aqtinstall.log
+
+# Xcode per-user state
+xcuserdata/

@@ -36,9 +36,9 @@ Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
 source venv/bin/activate
 build/fdp-diag
 build/fdp-ls -l /amsc/public/treasure/aoj/data
-build/fdp-token get -r duneread             # browser login the first time
+build/fdp-token get --role duneread             # browser login the first time
 build/fdp-get /amsc/public/amsc.txt .
-build/fdp-put -r mydir /amsc/dune/scratch/$USER/
+build/fdp-put -R mydir /amsc/dune/scratch/$USER/
 ./start-fdp-qt.sh                           # or ./start-fdp-browser.sh on macOS
 ```
 

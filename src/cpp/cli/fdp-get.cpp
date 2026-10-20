@@ -13,13 +13,11 @@ int main(int argc, char **argv) {
         std::vector<std::string> args;
         auto visible = common_options(c, true);
         visible.add_options()
-            ("recursive,r", po::bool_switch(&recursive), "download directories recursively")
             ("force,f", po::bool_switch(&force), "overwrite existing local files")
             ("skip-existing", po::bool_switch(&skip), "leave existing local files alone")
             ("resume", po::bool_switch(&resume), "continue partial downloads (*.fdp-part)")
             ("dry-run,n", po::bool_switch(&dry), "show what would be downloaded")
             ("progress,P", po::bool_switch(&progress), "show progress even when stderr is not a terminal");
-        // -r is taken by --recursive here (cp convention); the role option keeps --role.
         po::options_description hidden;
         hidden.add_options()("arg", po::value(&args));
         po::positional_options_description pos;
@@ -35,8 +33,9 @@ int main(int argc, char **argv) {
             }
             fixed.add(opt);
         }
+        add_recursive_option(fixed, recursive, "download directories recursively");
         if (!parse(argc, argv, "fdp-get", "[options] SOURCE... DEST",
-                   "Download files or (with -r) directories from the Fermi Data Platform to\n"
+                   "Download files or (with -R) directories from the Fermi Data Platform to\n"
                    "the local path DEST.  Downloads go to DEST.fdp-part and are renamed after\n"
                    "the adler32 checksum reported by dCache has been verified.",
                    fixed, pos, hidden, vm))

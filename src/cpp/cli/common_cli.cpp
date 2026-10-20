@@ -27,7 +27,7 @@ po::options_description common_options(Common &c, bool transfer) {
         ("env-file", po::value(&c.env_file)->value_name("FILE"), ".env file (default: $FDP_ENV_FILE, ./.env)")
         ("set", po::value(&c.sets)->composing()->value_name("KEY=VALUE"),
          "override a configuration key, e.g. --set endpoints.webdav=https://host:2880 (repeatable)")
-        ("role,r", po::value(&c.role)->value_name("ROLE"),
+        ("role", po::value(&c.role)->value_name("ROLE"),
          "vault role for every operation (default: from the roles map, e.g. duneread/dunewrite)")
         ("issuer,i", po::value(&c.issuer)->value_name("NAME"), "token issuer (default: amsc)")
         ("token-file", po::value(&c.token_file)->value_name("FILE"), "use this bearer token file as is")
@@ -86,12 +86,22 @@ int run(const char *prog, const std::function<int()> &main_fn) {
     }
 }
 
+void add_recursive_option(po::options_description &visible, bool &recursive, const char *help) {
+    visible.add_options()("recursive,R", po::bool_switch(&recursive), help);
+}
+
 bool parse(int argc, char **argv, const char *prog, const char *synopsis, const char *description,
            const po::options_description &visible, const po::positional_options_description &pos,
            const po::options_description &hidden, po::variables_map &vm) {
+    bool removed_r = false;
+    po::options_description retired;
+    retired.add_options()(",r", po::bool_switch(&removed_r), "removed");
     po::options_description all;
-    all.add(visible).add(hidden);
+    all.add(visible).add(hidden).add(retired);
     po::store(po::command_line_parser(argc, argv).options(all).positional(pos).run(), vm);
+    po::notify(vm);   // sets removed_r
+    if (removed_r)
+        throw po::error("-r is not an option: use --role ROLE for a vault role, -R (--recursive) for directories");
     if (vm.count("help")) {
         std::cout << "Usage: " << prog << " " << synopsis << "\n\n" << description << "\n\n" << visible
                   << "\nSee " << prog << "(1) for details.\n";
@@ -101,7 +111,6 @@ bool parse(int argc, char **argv, const char *prog, const char *synopsis, const 
         std::cout << prog << " " << version() << "\n";
         return false;
     }
-    po::notify(vm);
     return true;
 }
 

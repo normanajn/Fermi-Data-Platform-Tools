@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-19 (version 0.9.1).  Phases follow the approved plan;
+Last updated: 2026-10-20 (version 0.10.0).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -16,12 +16,23 @@ Last updated: 2026-10-19 (version 0.9.1).  Phases follow the approved plan;
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarization blocked until the Apple developer agreement is renewed; minimum macOS 26 with Homebrew-built deps |
 
+0.10.0: command-line change (D36): `--role` has no short form, recursion is
+`-R`/`--recursive` in fdp-ls/get/put/rm, and `-r` is rejected everywhere with
+a message naming both.  Scripts using `fdp-token get -r ROLE` or
+`fdp-get -r DIR` must change.
+
 0.9.1: token discovery (D31, D32): tokens from plain htgettoken runs (e.g.
 `novaendwrite` in `/tmp/bt_u503`) are listed by `fdp-token scan`, both GUIs
 and `fdp-diag`, and used for paths their scopes cover; GUIs rescan every 15 s
 and can renew one or all tokens; `fdp-token refresh`.  Path tooltips in both
 GUIs and `fdp-token which PATH` name the token an operation would use and why
 (D33); the FDP Browser sidebar no longer shrinks below 240 pt (D34).
+
+Linux: AlmaLinux 8.10 build without root (conda-forge toolchain, Python 3.9,
+XRootD 5.8, Qt 6.9) passes all automated suites and the anonymous live checks;
+interactive authenticated tests (Kerberos and device-flow tokens, discovery,
+XRootD, upload/remove, live pytest, fdp-qt over X11, MetaCat, Fermi SSO
+Kerberos) pass as well; see `docs/TEST_LINUX_AL8.md`.
 
 ## Open items
 

@@ -22,7 +22,6 @@ int main(int argc, char **argv) {
             opts_desc.add(opt);
         }
         opts_desc.add_options()
-            ("recursive,r", po::bool_switch(&recursive), "upload directories recursively")
             ("replace", po::bool_switch(&replace), "delete existing remote files before uploading")
             ("skip-existing", po::bool_switch(&skip), "leave existing remote files alone")
             ("no-mkdir", po::bool_switch(&no_mkdir), "do not create missing remote directories")
@@ -30,11 +29,12 @@ int main(int argc, char **argv) {
             ("progress,P", po::bool_switch(&progress), "show progress even when stderr is not a terminal");
         po::options_description hidden;
         hidden.add_options()("arg", po::value(&args));
+        add_recursive_option(opts_desc, recursive, "upload directories recursively");
         po::positional_options_description pos;
         pos.add("arg", -1);
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-put", "[options] SOURCE... DEST",
-                   "Upload local files or (with -r) directories to DEST on the Fermi Data\n"
+                   "Upload local files or (with -R) directories to DEST on the Fermi Data\n"
                    "Platform.  dCache does not overwrite files: an existing destination is an\n"
                    "error unless --replace or --skip-existing is given.  The adler32 checksum\n"
                    "is sent with the upload and compared with dCache's afterwards.",

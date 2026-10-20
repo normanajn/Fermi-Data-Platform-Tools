@@ -113,13 +113,13 @@ def test_put_recursive_parallel(run, tmp_path, mock):
         d = tree / ("d%d" % (i % 3))
         d.mkdir(parents=True, exist_ok=True)
         (d / ("f%02d.dat" % i)).write_bytes(os.urandom(1000 + i))
-    r = run("fdp-put", "-r", "-j", "4", tree, "/amsc/dune/")
+    r = run("fdp-put", "-R", "-j", "4", tree, "/amsc/dune/")
     assert r.returncode == 0, r.stderr
     for f in tree.rglob("*.dat"):
         rel = f.relative_to(tmp_path)
         assert (mock.root / "amsc" / "dune" / rel).read_bytes() == f.read_bytes()
     # and back again
-    r = run("fdp-get", "-r", "-j", "4", "/amsc/dune/tree", tmp_path / "back")
+    r = run("fdp-get", "-R", "-j", "4", "/amsc/dune/tree", tmp_path / "back")
     assert r.returncode == 0, r.stderr
     for f in tree.rglob("*.dat"):
         assert (tmp_path / "back" / f.relative_to(tree)).read_bytes() == f.read_bytes()
@@ -151,9 +151,9 @@ def test_mkdir_and_rm(run, mock):
     (mock.root / "amsc" / "dune" / "a" / "b" / "f.txt").write_text("f")
     r = run("fdp-rm", "-f", "/amsc/dune/a")
     assert r.returncode == 2 and "is a directory" in r.stderr
-    r = run("fdp-rm", "-n", "-r", "/amsc/dune/a")
+    r = run("fdp-rm", "-n", "-R", "/amsc/dune/a")
     assert r.stdout.count("would rm") == 4
-    r = run("fdp-rm", "-rf", "/amsc/dune/a")
+    r = run("fdp-rm", "-Rf", "/amsc/dune/a")
     assert r.returncode == 0, r.stderr
     assert not (mock.root / "amsc" / "dune" / "a").exists()
 
@@ -170,18 +170,18 @@ def test_token_tool(run, tmp_path):
     assert "duneread" in r.stdout and "amscana" in r.stdout
     r = run("fdp-token", "show")
     assert r.returncode == 0 and "tester" in r.stdout
-    r = run("fdp-token", "path", "-r", "duneread", token=False)
+    r = run("fdp-token", "path", "--role", "duneread", token=False)
     assert r.stdout.strip().endswith("_amsc_duneread")
     r = run("fdp-token", "path", "--for", "/amsc/dune/x", "--write", token=False)
     assert r.stdout.strip().endswith("_amsc_dunewrite")
-    r = run("fdp-token", "get", "-r", "duneread", "--no-browser", token=False)
+    r = run("fdp-token", "get", "--role", "duneread", "--no-browser", token=False)
     assert r.returncode == 4 and "htgettoken not found" in r.stderr
 
 
 def test_cached_role_token_is_used(run, tmp_path, env):
     # Simulate a token written by htgettoken for role duneread.
     from conftest import make_jwt
-    r = run("fdp-token", "path", "-r", "duneread", token=False)
+    r = run("fdp-token", "path", "--role", "duneread", token=False)
     path = r.stdout.strip()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
@@ -302,3 +302,14 @@ def test_token_scan_uses_plain_htgettoken_output(run, mock, tmp_path):
     assert "novaendwrite" in r.stdout and "map wants novaendread" in r.stdout
     choice = _json.loads(run("fdp-token", "which", "-w", "--json", "/amsc/novaend", token=False).stdout)
     assert choice["reason"] == "mapped" and choice["token"]["role"] == "novaendwrite" and choice["covers"]
+
+
+def test_dash_r_is_rejected_everywhere(run, mock):
+    # -r meant --recursive in fdp-get/put/rm and --role elsewhere until 0.9.1;
+    # now role is --role only and recursion is -R in every tool.
+    for argv in (("fdp-get", "-r", "/amsc/dune/a", "."), ("fdp-put", "-r", "x", "/amsc/dune/"),
+                 ("fdp-rm", "-rf", "/amsc/dune/a"), ("fdp-ls", "-r", "duneread", "/amsc/dune"),
+                 ("fdp-token", "get", "-r", "duneread")):
+        r = run(*argv, token=False)
+        assert r.returncode == 2, argv
+        assert "use --role ROLE" in r.stderr and "-R (--recursive)" in r.stderr, r.stderr

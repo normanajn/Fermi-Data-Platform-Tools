@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
                    "  list     show the role map and the state of each cached token\n"
                    "  scan     list every token found on disk (also plain htgettoken output\n"
                    "           such as /tmp/bt_u<uid>), with the role from wlcg.groups\n"
-                   "  refresh  renew the tokens of every discovered role (-r ROLE: just one);\n"
+                   "  refresh  renew the tokens of every discovered role (--role ROLE: just one);\n"
                    "           never opens a browser unless --headless is given\n"
                    "  which PATH  show the token an operation on PATH would use (-w: write;\n"
                    "           --protocol / root:// URLs: XRootD), without running htgettoken\n"
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
             else
                 for (const auto &t : tm.discover())
                     if (!t.role.empty()) roles.insert(t.role);
-            if (roles.empty()) throw Error(ErrorCode::Auth, "no tokens found to refresh (fdp-token get -r ROLE)");
+            if (roles.empty()) throw Error(ErrorCode::Auth, "no tokens found to refresh (fdp-token get --role ROLE)");
             int failed = 0;
             for (const auto &r : roles) {
                 try {
@@ -178,7 +178,7 @@ int main(int argc, char **argv) {
             }
         }
         if (role.empty() && command != "show")
-            throw po::error("specify a role with -r ROLE or a path with --for PATH");
+            throw po::error("specify a role with --role ROLE or a path with --for PATH");
         TokenSpec spec{cfg.issuer, role};
 
         if (command == "get") {
@@ -194,7 +194,7 @@ int main(int argc, char **argv) {
                 if (!t) throw Error(ErrorCode::Auth, "no role given and no $BEARER_TOKEN / $BEARER_TOKEN_FILE set");
             } else {
                 t = tm.cached(spec);
-                if (!t) throw Error(ErrorCode::Auth, "no cached token for role " + role + " (run: fdp-token get -r " + role + ")");
+                if (!t) throw Error(ErrorCode::Auth, "no cached token for role " + role + " (run: fdp-token get --role " + role + ")");
             }
             if (raw) std::cout << t->raw << "\n";
             else if (c.json) std::cout << t->to_json() << "\n";

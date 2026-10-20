@@ -31,10 +31,10 @@ install prefix). The FDP documentation is at
   | amsc    | amscana   | amscana    |
   | other `X` | `Xread` | `Xwrite`   |
 
-* `--role ROLE` forces a role. In `fdp-ls`, `fdp-stat`, `fdp-mkdir`,
-  `fdp-token`, `fdp-tpc`, `fdp-meta` and `fdp-diag` the short form is `-r`. In
-  `fdp-get`, `fdp-put` and `fdp-rm`, `-r` means `--recursive`, so there the role
-  is only available as `--role`.
+* `--role ROLE` forces a role in every tool; it has no short form.  Recursion is
+  `-R` / `--recursive` (`fdp-ls`, `fdp-get`, `fdp-put`, `fdp-rm`).  `-r` is not
+  an option anywhere: until 0.9.1 it meant `--role` in some tools and
+  `--recursive` in others, and it is now rejected with a message naming both.
 * Configuration precedence is: command line > `FDP_*` environment > `.env` >
   `config/fdp.yaml` (or `~/.config/fdp/fdp.yaml`) > defaults. The environment
   name of a key is `FDP_` + the key upper-cased, with `.` → `_`. For example
@@ -55,32 +55,32 @@ Each role is cached in its own file, `fdp_bt_u<uid>_amsc_<role>`, in
 demand. To get them in advance (the first time opens a browser login):
 
 ```sh
-fdp-token get -r duneread
-fdp-token get -r dunewrite
-fdp-token get -r amscana
+fdp-token get --role duneread
+fdp-token get --role dunewrite
+fdp-token get --role amscana
 ```
 
 Over ssh, or anywhere without a local browser:
 
 ```sh
-fdp-token get -r dunewrite --headless       # prints the URL and code to open elsewhere
+fdp-token get --role dunewrite --headless       # prints the URL and code to open elsewhere
 ```
 
 Inspect and manage tokens:
 
 ```sh
 fdp-token list                              # roles map and token state
-fdp-token show -r duneread                  # subject, expiry, scopes, groups
+fdp-token show --role duneread                  # subject, expiry, scopes, groups
 fdp-token get --for /amsc/dune/scratch -w   # role picked from the path (dunewrite)
-fdp-token destroy -r dunewrite
+fdp-token destroy --role dunewrite
 ```
 
 Use a cached token with other tools:
 
 ```sh
-eval $(fdp-token env -r duneread)
+eval $(fdp-token env --role duneread)
 gfal-ls https://amsc.fnal.gov:2880/amsc/dune
-curl -H "Authorization: Bearer $(fdp-token show -r duneread --raw)" https://amsc.fnal.gov:2880/amsc/dune/
+curl -H "Authorization: Bearer $(fdp-token show --role duneread --raw)" https://amsc.fnal.gov:2880/amsc/dune/
 ```
 
 If `$BEARER_TOKEN` or `$BEARER_TOKEN_FILE` is set, it is used instead of the
@@ -106,9 +106,9 @@ https and root URLs.
 ```sh
 fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5 .
 fdp-get /amsc/public/amsc.txt /tmp/amsc.txt
-fdp-get -r -j 8 /amsc/public/treasure/aoj/data ./aoj-data   # recursive, 8 parallel
+fdp-get -R -j 8 /amsc/public/treasure/aoj/data ./aoj-data   # recursive, 8 parallel
 fdp-get -rn /amsc/public/treasure/aoj ./aoj                  # dry run: show the plan
-fdp-get --skip-existing -r /amsc/dune/scratch/run42 ./       # only missing files
+fdp-get --skip-existing -R /amsc/dune/scratch/run42 ./       # only missing files
 fdp-get -f /amsc/public/amsc.txt ./                          # overwrite local copy
 fdp-get --resume /amsc/public/treasure/aoj/data/RunG_batch1.h5 ./RunG_batch1.h5
 ```
@@ -126,10 +126,10 @@ How a download proceeds:
 
 ```sh
 fdp-put results.h5 /amsc/dune/scratch/anorman/              # dunewrite
-fdp-put -r -j 8 ./run42 /amsc/dune/scratch/anorman/         # tree -> .../anorman/run42
-fdp-put -r --skip-existing ./run42 /amsc/dune/scratch/anorman/
+fdp-put -R -j 8 ./run42 /amsc/dune/scratch/anorman/         # tree -> .../anorman/run42
+fdp-put -R --skip-existing ./run42 /amsc/dune/scratch/anorman/
 fdp-put --replace results.h5 /amsc/dune/scratch/anorman/results.h5
-fdp-put -n -r ./run42 /amsc/dune/scratch/anorman/           # dry run
+fdp-put -n -R ./run42 /amsc/dune/scratch/anorman/           # dry run
 fdp-put --role amscana notes.txt /amsc/amsc/notes/
 ```
 
@@ -302,7 +302,7 @@ python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
   no project. Get that token first, or use WebDAV, the default:
 
   ```sh
-  fdp-token get -r amscana && fdp-ls --protocol xrootd /amsc/public
+  fdp-token get --role amscana && fdp-ls --protocol xrootd /amsc/public
   ```
 
 **`htgettoken not found (token.htgettoken = 'htgettoken')`**
@@ -315,7 +315,7 @@ python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
 **`htgettoken failed ... an interactive login may be required`**
 : The vault has no refresh token for this role yet, and a browser login was
   not allowed (`--no-browser`, a GUI, or no terminal). Run
-  `fdp-token get -r ROLE` once in a terminal, or add `--headless` to do it
+  `fdp-token get --role ROLE` once in a terminal, or add `--headless` to do it
   from another machine.
 
 **Upload fails with "remote file exists" / dCache "Operation not permitted"**
@@ -324,7 +324,7 @@ python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
 
 **HTTP 401/403 on a project path (exit 4)**
 : The token's scopes or groups do not cover the path. Check with
-  `fdp-diag /amsc/<project>/...` and `fdp-token show -r ROLE`. Request the
+  `fdp-diag /amsc/<project>/...` and `fdp-token show --role ROLE`. Request the
   affiliation role through ServiceNow; see the FDP "Getting Started" page.
 
 **adler32 mismatch (exit 9)**
