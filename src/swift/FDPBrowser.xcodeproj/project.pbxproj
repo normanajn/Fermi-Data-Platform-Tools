@@ -153,6 +153,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = C957AED2B31ACA815F35C0A9 /* Build configuration list for PBXNativeTarget "FDPBrowser" */;
 			buildPhases = (
+				362D342E19682779C0A9EEE3 /* Build libfdp (CMake) */,
 				E655EACF1B928CDF3763F63E /* Sources */,
 				A1F3DA80144BB2C3043DF60A /* Resources */,
 				DE521AB688F27BCDFD7D1C7A /* Embed libfdp */,
@@ -219,6 +220,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		362D342E19682779C0A9EEE3 /* Build libfdp (CMake) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build libfdp (CMake)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nif [ \"${FDP_SKIP_CMAKE}\" = \"YES\" ]; then echo \"FDP_SKIP_CMAKE=YES: not building libfdp\"; exit 0; fi\ncache=\"${FDP_BUILD_DIR}/CMakeCache.txt\"\nif [ ! -f \"$cache\" ]; then\n  echo \"error: ${FDP_BUILD_DIR} is not a configured CMake tree; run: cmake -S \\\"${SRCROOT}/../..\\\" -B \\\"${FDP_BUILD_DIR}\\\" (or ./bootstrap.sh)\"\n  exit 1\nfi\n# The cmake that configured the tree; Xcode's PATH lacks Homebrew.\ncmake=\"$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' \"$cache\")\"\n[ -x \"$cmake\" ] || cmake=\"$(PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\" command -v cmake)\"\n# Clean environment: Xcode exports MACOSX_DEPLOYMENT_TARGET, SDKROOT,\n# ARCHS ... which would change how clang builds the CMake tree.\nexec env -i HOME=\"$HOME\" USER=\"$USER\" TMPDIR=\"$TMPDIR\" LANG=\"${LANG:-en_US.UTF-8}\" \\\n    PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\" \\\n    \"$cmake\" --build \"${FDP_BUILD_DIR}\" --target fdp -j \"$(sysctl -n hw.ncpu)\"\n";
+		};
 		DE521AB688F27BCDFD7D1C7A /* Embed libfdp */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -319,7 +339,9 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				FDP_BUILD_DIR = "$(SRCROOT)/../../build";
+				FDP_SKIP_CMAKE = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -475,7 +497,9 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				FDP_BUILD_DIR = "$(SRCROOT)/../../build";
+				FDP_SKIP_CMAKE = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;

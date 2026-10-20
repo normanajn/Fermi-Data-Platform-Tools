@@ -159,6 +159,15 @@ open "../../build/xcode/Build/Products/Release/FDP Browser.app" --args --path /a
 
 Stop it with `./stop-fdp-browser.sh`.
 
+In Xcode: configure the CMake tree once (`./bootstrap.sh` or `cmake -S . -B build`),
+then `open src/swift/FDPBrowser.xcodeproj`, scheme **FDPBrowser**, ⌘R / ⌘U.  The
+pre-build phase *Build libfdp (CMake)* runs `cmake --build $FDP_BUILD_DIR --target fdp`
+(default `build/`) in a clean environment before every build, so C++ changes are
+picked up (about 1 s when nothing changed).  `FDP_SKIP_CMAKE=YES` (build setting
+or `xcodebuild ... FDP_SKIP_CMAKE=YES`) skips it.  The project is generated from
+`src/swift/project.yml`: make changes there and rerun `xcodegen generate`, as
+settings edited in the Xcode GUI are overwritten.
+
 ### macOS packages (installer, disk image, zip)
 
 The build above links Homebrew libraries in place and runs only on the build

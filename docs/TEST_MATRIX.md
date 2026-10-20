@@ -90,6 +90,17 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | FDP Browser sidebar at default size (screenshot): role names and lifetimes untruncated | pass |
 | Tooltip display on hover (Swift `.help`, Qt `ToolTipRole`) | not verified by screenshot (tooltips are not captured); same libfdp call as `fdp-token which` |
 
+## Xcode CMake pre-build phase (2026-10-20, 0.9.1)
+
+| Check | Result |
+|---|---|
+| `touch src/cpp/core/token.cpp`, xcodebuild only: token.cpp recompiled, libfdp relinked, minos unchanged (26.0, Xcode's 14.0 not leaked) | pass |
+| No-change xcodebuild (phase runs, "Built target fdp") | pass (4 s total) |
+| `FDP_SKIP_CMAKE=YES` | pass (phase skipped) |
+| `FDP_BUILD_DIR` = unconfigured directory: build fails with the `cmake -S ... -B ...` hint | pass |
+| XCTest via xcodebuild test | pass (8/8) |
+| Interactive ⌘R in the Xcode GUI | not run (same build phases as xcodebuild) |
+
 ## Live checks still pending
 
 | Check | Needs |

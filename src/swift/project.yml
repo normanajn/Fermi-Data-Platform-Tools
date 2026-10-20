@@ -3,9 +3,12 @@
 #
 # libfdp is built by CMake (../../build by default, override with FDP_BUILD_DIR)
 # and reached from Swift through the C ABI (src/include/fdp/fdp_c.h) via the
-# bridging header.  A build phase copies libfdp into Contents/Frameworks.
+# bridging header.  A pre-build phase runs "cmake --build $FDP_BUILD_DIR
+# --target fdp", so C++ changes are picked up by every Xcode build (set
+# FDP_SKIP_CMAKE=YES to skip it); the tree must have been configured once.
+# A post-build phase copies libfdp into Contents/Frameworks.
 #
-#     cmake -S ../.. -B ../../build && cmake --build ../../build --target fdp
+#     cmake -S ../.. -B ../../build        # once
 #     xcodegen generate
 #     xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser -configuration Release \
 #                -derivedDataPath ../../build/xcode build
@@ -39,8 +42,11 @@ settings:
     LIBRARY_SEARCH_PATHS: ["$(FDP_BUILD_DIR)"]
     OTHER_LDFLAGS: ["-lfdp"]
     LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks", "$(FDP_BUILD_DIR)"]
+    FDP_SKIP_CMAKE: NO
     ARCHS: "$(NATIVE_ARCH_ACTUAL)"
     ONLY_ACTIVE_ARCH: YES
+    # The build phases read and write the CMake tree outside the project.
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
 
 targets:
   FDPBrowser:
@@ -58,6 +64,25 @@ targets:
         # Icon: Resources/Assets.xcassets/AppIcon, generated from data/icon/fdp.png
         # by scripts/make-icon.swift.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    preBuildScripts:
+      - name: Build libfdp (CMake)
+        script: |
+          set -e
+          if [ "${FDP_SKIP_CMAKE}" = "YES" ]; then echo "FDP_SKIP_CMAKE=YES: not building libfdp"; exit 0; fi
+          cache="${FDP_BUILD_DIR}/CMakeCache.txt"
+          if [ ! -f "$cache" ]; then
+            echo "error: ${FDP_BUILD_DIR} is not a configured CMake tree; run: cmake -S \"${SRCROOT}/../..\" -B \"${FDP_BUILD_DIR}\" (or ./bootstrap.sh)"
+            exit 1
+          fi
+          # The cmake that configured the tree; Xcode's PATH lacks Homebrew.
+          cmake="$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' "$cache")"
+          [ -x "$cmake" ] || cmake="$(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" command -v cmake)"
+          # Clean environment: Xcode exports MACOSX_DEPLOYMENT_TARGET, SDKROOT,
+          # ARCHS ... which would change how clang builds the CMake tree.
+          exec env -i HOME="$HOME" USER="$USER" TMPDIR="$TMPDIR" LANG="${LANG:-en_US.UTF-8}" \
+              PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+              "$cmake" --build "${FDP_BUILD_DIR}" --target fdp -j "$(sysctl -n hw.ncpu)"
+        basedOnDependencyAnalysis: false
     postBuildScripts:
       - name: Embed libfdp
         script: |

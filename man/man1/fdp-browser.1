@@ -100,6 +100,13 @@ xcodebuild \-project FDPBrowser.xcodeproj \-scheme FDPBrowser \e
     FDP_BUILD_DIR=$PWD/../../build build
 .fi
 .PP
+The project (generated from \fIsrc/swift/project.yml\fP; open
+\fIsrc/swift/FDPBrowser.xcodeproj\fP in Xcode) has a pre-build phase that
+runs \fBcmake \-\-build\fP \fI$FDP_BUILD_DIR\fP \fB\-\-target fdp\fP with a
+clean environment (Xcode's \fBMACOSX_DEPLOYMENT_TARGET\fP, \fBSDKROOT\fP
+etc. are not passed to clang), so Xcode builds pick up libfdp changes; the
+CMake tree must have been configured once.  \fBFDP_SKIP_CMAKE=YES\fP skips
+the phase.
 A build phase copies \fBlibfdp*.dylib\fP into \fBContents/Frameworks\fP. Its
 other dependencies (Homebrew OpenSSL/Boost/yaml-cpp/XRootD) are linked
 from their installed locations, so this build is for the build machine.
