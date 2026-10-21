@@ -64,6 +64,8 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | `pkgutil --expand` + CLI postinstall into a scratch volume: links, man pages, manifest | pass |
 | `pkgutil --check-signature` (Developer ID Installer, timestamp) | pass |
 | `spctl --assess` | rejected: "Unnotarized Developer ID" (expected; notarization pending) |
+| 2026-10-21, 0.10.0: `package-macos.sh --build` with Developer ID Application/Installer and `FDP_NOTARY_PROFILE=readmd-notary` (Apple agreement renewed) | pass: zip, dmg, pkg each "Accepted" by the notary service and stapled |
+| `spctl --assess` of the pkg (install), dmg (open) and the app from the zip (execute) | pass: "accepted, source=Notarized Developer ID"; `stapler validate` ok |
 | `fdp-uninstall --dry-run` | pass |
 | Installation into `/Applications` with `installer` (needs sudo) | not run |
 
@@ -121,3 +123,4 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | `--help` of fdp-get/put/rm/ls: `-R [ --recursive ]`, `--role ROLE` without short form | pass |
 | macOS: ctest 4/4, XCTest 8/8 at 0.10.0 | pass |
 | AlmaLinux 8.10 gateway (`docs/TEST_LINUX_AL8.md` R1): rebuild at 0.10.0, 0 warnings, ctest 4/4, `fdp-token get -r duneread` rejected | pass |
+| AlmaLinux 8.10 gateway R2: `--role` tokens, `-R` get/put/ls round trip and `-Rf` removal against production | pass |

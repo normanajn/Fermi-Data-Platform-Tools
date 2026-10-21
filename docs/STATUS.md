@@ -14,7 +14,7 @@ Last updated: 2026-10-20 (version 0.10.0).  Phases follow the approved plan;
 | P6 | Python bindings (fdptools, pybind11) | done | tested on Python 3.12 and 3.9 |
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
-| P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarization blocked until the Apple developer agreement is renewed; minimum macOS 26 with Homebrew-built deps |
+| P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
 
 0.10.0: command-line change (D36): `--role` has no short form, recursion is
 `-R`/`--recursive` in fdp-ls/get/put/rm, and `-r` is rejected everywhere with

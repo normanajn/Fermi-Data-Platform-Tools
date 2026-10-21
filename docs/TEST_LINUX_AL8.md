@@ -91,7 +91,7 @@ Notes:
 | # | Date | Version | Check | Result |
 |---|---|---|---|---|
 | R1 | 2026-10-20 | 0.10.0 (`-r` removed, D36; tree synced from the Mac, uncommitted) | rebuild: 0 compiler warnings; ctest 4/4; `fdp-ls --version` 0.10.0; `fdp-token get -r duneread` exits 2 with the `--role` / `-R` message | pass |
-| R2 | | 0.10.0 | interactive spot check with the new syntax: `fdp-token get --role duneread --no-browser`; `fdp-get -R ...`; `fdp-rm -Rf ...` | |
+| R2 | 2026-10-21 | 0.10.0 | interactive spot check with the new syntax (run by Claude, private `FDP_TOKEN_DIR`): `fdp-token get --role duneread --no-browser`; `fdp-token get --role dunewrite --no-browser` (needed `~/.config/htgettoken/credkey-amsc-dunewrite` = `anorman`, as htgettoken writes after an OIDC login; added for the test and removed after); `fdp-get -R` public dir (6 files); `fdp-put -R` / `fdp-ls -R` / `fdp-get -R` round trip in `/amsc/dune/scratch/anorman/r2-111457`, adler32-verified both ways; `fdp-rm -Rf` then `fdp-ls` exit 5; `fdp-rm -rf` rejected. Cleanup: bearer tokens, the added credkey, `/tmp/vt_u46550` (left from I-tests) removed | pass |
 
 ## Security notes for interactive testing
 
