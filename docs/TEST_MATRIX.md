@@ -66,6 +66,7 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | `spctl --assess` | rejected: "Unnotarized Developer ID" (expected; notarization pending) |
 | 2026-10-21, 0.10.0: `package-macos.sh --build` with Developer ID Application/Installer and `FDP_NOTARY_PROFILE=readmd-notary` (Apple agreement renewed) | pass: zip, dmg, pkg each "Accepted" by the notary service and stapled |
 | `spctl --assess` of the pkg (install), dmg (open) and the app from the zip (execute) | pass: "accepted, source=Notarized Developer ID"; `stapler validate` ok |
+| 2026-10-21: new Developer ID certificates from the **G2** intermediate (Application 8DC0A32B…, Installer DF7902E7…, valid to 2027-11-20; the earlier pair and the original intermediate expire 2027-02-01). Notarized build selecting them by SHA-1 (`FDP_SIGN_IDENTITY` / `FDP_INSTALLER_IDENTITY`), output `dist/g2-test` | pass: zip, dmg, pkg accepted and stapled; spctl "Notarized Developer ID" for all three; app, dmg and pkg leaves are the G2 certificates; signing by name is ambiguous while the old identities remain in the keychain |
 | `fdp-uninstall --dry-run` | pass |
 | Installation into `/Applications` with `installer` (needs sudo) | not run |
 
