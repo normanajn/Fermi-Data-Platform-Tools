@@ -24,7 +24,7 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | Linux (AlmaLinux 9 / Ubuntu 24.04) | GCC | 3.9 / 3.12 | distro | qt6-base | CI | CI | `.github/workflows/ci.yml`; not yet run |
 | Linux AlmaLinux 9.8 x86_64 (mu2e-mc1-worker-01, distro RPMs) | GCC 11.5 | 3.9.25 | 5.9.6 (OSG) | qt6-qtbase 6.6.2 | pass (0 warnings, ctest 4/4, pytest 42) | anonymous live pass; interactive J1-J11 pass (tokens, XRootD 5.9.6, upload, -R round trip, live pytest, fdp-qt over X11 incl. Get token/Renew/transfer, MetaCat login + MQL query, Fermi SSO password login to DocDB): J1-J13 pass | `docs/TEST_LINUX_AL9.md` (2026-10-20) |
 | Linux AlmaLinux 8.10 x86_64 (novadaq-near-gateway-01, no root) | GCC 15.3 (conda-forge) | 3.9 | 5.8.4 (conda-forge) | qt6-main 6.9.2 | pass (ctest 4/4, pytest 41) | pass: anonymous and authenticated (tokens, XRootD, upload, MetaCat, fdp-qt over X11, SSO Kerberos) | `docs/TEST_LINUX_AL8.md` (2026-10-20) |
-| Windows 11 | MSVC 2022 + vcpkg | 3.12 | off | qtbase | CI | CI | htgettoken on Windows untested |
+| Windows 11 Home 26200 x64 | MSVC 14.44 (VS 2022 BuildTools 17.14) | 3.13.12 | off (WIN32 default) | not built | pass (0 errors) | ctest 3/3, pytest 37 pass / 4 skip | `docs/TEST_WINDOWS11.md` (2026-10-22); needed `NOMINMAX`, no vcpkg `pybind11`, and `bootstrap.ps1` now propagates exit codes |
 
 ## Live checks against production (anonymous)
 
