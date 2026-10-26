@@ -53,6 +53,9 @@ final class AppModel {
     var listing = false
     var listError: String?
     var history: [String] = []
+    /// Number of the latest navigation or refresh; only its result may change
+    /// entries, listing or listError (results arrive in any order).
+    private(set) var navigationID = 0
 
     // inspector
     var metacatRecord: Data?
@@ -111,29 +114,43 @@ final class AppModel {
 
     func navigate(_ path: String, recordHistory: Bool = true) {
         guard let client else { return }
+        let id = beginNavigation(path, recordHistory: recordHistory)
+        Task.detached {
+            do {
+                let list = try client.list(path)
+                await MainActor.run { self.finishNavigation(id, path: path, entries: list, error: nil) }
+            } catch {
+                let message = error.localizedDescription
+                await MainActor.run { self.finishNavigation(id, path: path, entries: [], error: message) }
+            }
+        }
+    }
+
+    /// The state change of a navigation; returns its number for finishNavigation.
+    @discardableResult
+    func beginNavigation(_ path: String, recordHistory: Bool = true) -> Int {
         if recordHistory, path != currentPath { history.append(currentPath) }
         currentPath = path
         listing = true
         listError = nil
         selection.removeAll()
         metacatRecord = nil
-        Task.detached {
-            do {
-                let list = try client.list(path)
-                await MainActor.run {
-                    guard self.currentPath == path else { return }
-                    self.entries = list.sorted { ($0.isDirectory ? 0 : 1, $0.name) < ($1.isDirectory ? 0 : 1, $1.name) }
-                    self.listing = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.entries = []
-                    self.listing = false
-                    self.listError = error.localizedDescription
-                    self.append("list \(path): \(error.localizedDescription)")
-                }
-            }
+        navigationID += 1
+        return navigationID
+    }
+
+    /// Apply a listing result, unless a newer navigation or refresh started
+    /// since (also for the same path).  Failures are always logged.
+    func finishNavigation(_ id: Int, path: String, entries list: [FDPEntry], error: String?) {
+        if let error { append("list \(path): \(error)") }
+        guard id == navigationID else { return }
+        if let error {
+            entries = []
+            listError = error
+        } else {
+            entries = list.sorted { ($0.isDirectory ? 0 : 1, $0.name) < ($1.isDirectory ? 0 : 1, $1.name) }
         }
+        listing = false
     }
 
     func goUp() {

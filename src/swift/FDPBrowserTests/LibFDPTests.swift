@@ -71,3 +71,51 @@ final class LibFDPTests: XCTestCase {
         XCTAssertEqual(n.children?.first { $0.key == "b" }?.children?.last?.value, "true")
     }
 }
+
+/// Issue #8: only the latest navigation may change the listing, its loading
+/// state or its error, whatever order the results arrive in.
+@MainActor
+final class NavigationTests: XCTestCase {
+    private func entry(_ path: String) -> FDPEntry {
+        FDPEntry(path: path, name: (path as NSString).lastPathComponent, type: "file", size: 1, mtime: 0, checksums: [:])
+    }
+
+    func testFailureOfSupersededNavigationIsIgnored() {
+        let m = AppModel()
+        let a = m.beginNavigation("/amsc/A")
+        let b = m.beginNavigation("/amsc/B")
+        let f = entry("/amsc/B/f")
+        m.finishNavigation(b, path: "/amsc/B", entries: [f], error: nil)
+        m.finishNavigation(a, path: "/amsc/A", entries: [], error: "A failed")   // A fails after B succeeded
+        XCTAssertEqual(m.currentPath, "/amsc/B")
+        XCTAssertEqual(m.entries, [f])
+        XCTAssertNil(m.listError)
+        XCTAssertFalse(m.listing)
+        XCTAssertTrue(m.log.last?.contains("A failed") ?? false)   // still logged
+    }
+
+    func testOlderRefreshOfSamePathIsIgnored() {
+        let m = AppModel()
+        let r1 = m.beginNavigation("/amsc/B", recordHistory: false)
+        let r2 = m.beginNavigation("/amsc/B", recordHistory: false)
+        let f = entry("/amsc/B/f")
+        m.finishNavigation(r2, path: "/amsc/B", entries: [f], error: nil)
+        m.finishNavigation(r1, path: "/amsc/B", entries: [], error: "late")
+        XCTAssertEqual(m.entries, [f])
+        XCTAssertNil(m.listError)
+        // an older success does not replace a newer listing either
+        let r3 = m.beginNavigation("/amsc/B", recordHistory: false)
+        m.finishNavigation(r3, path: "/amsc/B", entries: [], error: nil)
+        m.finishNavigation(r2, path: "/amsc/B", entries: [f], error: nil)
+        XCTAssertEqual(m.entries, [])
+    }
+
+    func testCurrentFailureIsShown() {
+        let m = AppModel()
+        let c = m.beginNavigation("/amsc/C")
+        m.finishNavigation(c, path: "/amsc/C", entries: [], error: "denied")
+        XCTAssertEqual(m.listError, "denied")
+        XCTAssertTrue(m.entries.isEmpty)
+        XCTAssertFalse(m.listing)
+    }
+}
