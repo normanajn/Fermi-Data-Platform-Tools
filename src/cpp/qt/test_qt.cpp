@@ -1,10 +1,28 @@
 // test_qt.cpp - QtTest checks for the fdp-qt building blocks (offscreen).
 #include "Job.hpp"
 #include "JsonTree.hpp"
+#include "RemoteBrowser.hpp"
 #include "TransferQueue.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QItemSelectionModel>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTemporaryDir>
+#include <QTreeView>
 #include <QtTest>
+
+namespace {
+
+quint16 freePort() {
+    QTcpServer s;
+    s.listen(QHostAddress::LocalHost, 0);
+    return s.serverPort();   // closed again when s goes out of scope
+}
+
+}  // namespace
 
 class FdpQtTest : public QObject {
     Q_OBJECT
@@ -77,6 +95,64 @@ private slots:
         m.row(id)->state = TransferModel::State::Done;
         m.removeFinished();
         QCOMPARE(m.rowCount(), 0);
+    }
+
+    // Issue #4: an explicit URL keeps its server and protocol for the listing
+    // and for every path the browser hands out; the configured endpoint
+    // (a closed port here) is never used for it.
+    void remoteBrowserKeepsExplicitEndpoint() {
+#if !defined(FDP_TEST_PYTHON)
+        QSKIP("no Python configured for the mock dCache");
+#else
+        QTemporaryDir root;
+        QVERIFY(QDir(root.path()).mkpath("amsc/public/dune"));
+        QFile f(root.path() + "/amsc/public/dune/hello.txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello\n");
+        f.close();
+        quint16 port = freePort(), closed = freePort();
+        QProcess mock;
+        mock.start(FDP_TEST_PYTHON, {"-u", FDP_TEST_MOCK_DCACHE, "--port", QString::number(port), "--root", root.path()});
+        QVERIFY(mock.waitForStarted(10000));
+        QByteArray out;
+        QTRY_VERIFY_WITH_TIMEOUT((out += mock.readAllStandardOutput()).contains("mock dCache") ||
+                                     mock.state() != QProcess::Running,
+                                 10000);
+        if (mock.state() != QProcess::Running) qWarning() << mock.readAllStandardError();
+        QCOMPARE(mock.state(), QProcess::Running);
+
+        fdp::Config cfg = fdp::Config::defaults();
+        cfg.webdav_url = "http://127.0.0.1:" + std::to_string(closed);   // configured endpoint: nothing listens
+        cfg.token_dir = root.path().toStdString();
+        cfg.honor_env_token = false;
+        cfg.retries = 0;
+        cfg.connect_timeout = 2;
+        auto client = std::make_shared<fdp::Client>(cfg);
+        RemoteBrowser b(client);
+        auto *view = b.findChild<QTreeView *>();
+        QVERIFY(view);
+        const QString base = "http://127.0.0.1:" + QString::number(port);
+
+        b.navigate(base + "/amsc/public/dune");
+        QCOMPARE(b.currentPath(), base + "/amsc/public/dune");
+        QTRY_COMPARE_WITH_TIMEOUT(view->model()->rowCount(), 1, 10000);   // listed on the explicit server
+        QModelIndex row = view->model()->index(0, 0);
+        QCOMPARE(row.data(RemoteModel::PathRole).toString(), base + "/amsc/public/dune/hello.txt");
+        view->selectionModel()->select(row, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        QCOMPARE(b.selectedPaths(), QStringList{base + "/amsc/public/dune/hello.txt"});
+        QCOMPARE(b.targetDirectory(), base + "/amsc/public/dune");
+        b.refresh();
+        QCOMPARE(b.currentPath(), base + "/amsc/public/dune");
+
+        // A bare path, or a URL naming the configured endpoint, is the default endpoint.
+        b.navigate("/amsc/public");
+        QCOMPARE(b.currentPath(), QString("/amsc/public"));
+        b.navigate("http://127.0.0.1:" + QString::number(closed) + "/amsc/public");
+        QCOMPARE(b.currentPath(), QString("/amsc/public"));
+
+        mock.kill();
+        mock.waitForFinished(5000);
+#endif
     }
 };
 

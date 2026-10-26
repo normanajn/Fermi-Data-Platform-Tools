@@ -42,6 +42,10 @@ class RemoteBrowser : public QWidget {
     Q_OBJECT
 public:
     RemoteBrowser(std::shared_ptr<fdp::Client> client, QWidget *parent = nullptr);
+    // Paths handed out by the browser (currentPath, selectedPaths, the
+    // signals, drag data) are addresses: bare namespace paths on the
+    // configured endpoint, full URLs after navigating to an explicit URL on
+    // another server or protocol, so every later operation goes there too.
     QString currentPath() const { return model_->rootPath; }
     QStringList selectedPaths() const;
     // Directory to drop uploads into: the selected directory, else the current path.
@@ -69,6 +73,8 @@ signals:
     void logLine(const QString &line);
 
 private:
+    QString address(const std::string &nsPath) const;   // namespace path -> address
+    std::string nsPath(const QString &address) const;   // address -> namespace path
     void loadChildren(QStandardItem *parent, const QString &path);
     QList<QStandardItem *> makeRow(const QJsonObject &e);
     void contextMenu(const QPoint &pos);
@@ -76,6 +82,8 @@ private:
     void removeSelected();
 
     std::shared_ptr<fdp::Client> client_;
+    fdp::Location endpoint_;            // protocol and server of an explicit URL
+    bool explicitEndpoint_ = false;     // false: the configured default endpoint
     RemoteModel *model_;
     QTreeView *view_;
     QLineEdit *path_;

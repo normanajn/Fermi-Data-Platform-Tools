@@ -77,7 +77,8 @@ void TokenStatusWidget::followPath(const QString &path) {
         if (!role.empty() && (!mapped || mapped->expired())) {
             // The token that would actually be used (for_path's scope match).
             for (const auto &t : tm.discover())
-                if (!t.expired() && !t.role.empty() && t.has_storage_scopes() &&
+                if (!t.expired() && !t.role.empty() && t.issuer_alias == client_->config().issuer &&
+                    t.has_storage_scopes() &&
                     t.allows(fdp::Access::Read, p, client_->config().base_path)) {
                     role = t.role;
                     break;

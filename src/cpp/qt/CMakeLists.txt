@@ -28,7 +28,13 @@ set_target_properties(fdp-qt PROPERTIES
 install(TARGETS fdp-qt BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(FDP_BUILD_TESTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test Network)   # Network: free ports for the mock server (tests only)
     add_executable(fdp-qt-tests test_qt.cpp)
-    target_link_libraries(fdp-qt-tests PRIVATE fdp_qt_lib Qt6::Test)
+    target_link_libraries(fdp-qt-tests PRIVATE fdp_qt_lib Qt6::Test Qt6::Network)
+    # The RemoteBrowser test runs the mock dCache (tests/python) when a Python is configured.
+    if(Python3_EXECUTABLE)
+        target_compile_definitions(fdp-qt-tests PRIVATE FDP_TEST_PYTHON="${Python3_EXECUTABLE}"
+                                   FDP_TEST_MOCK_DCACHE="${PROJECT_SOURCE_DIR}/tests/python/mock_dcache.py")
+    endif()
     add_test(NAME fdp-qt-tests COMMAND fdp-qt-tests -platform offscreen)
 endif()

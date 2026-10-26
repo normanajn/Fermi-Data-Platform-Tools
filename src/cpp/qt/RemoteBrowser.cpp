@@ -131,8 +131,9 @@ RemoteBrowser::RemoteBrowser(std::shared_ptr<fdp::Client> client, QWidget *paren
 
     connect(path_, &QLineEdit::returnPressed, this, [this] { navigate(path_->text()); });
     connect(up, &QToolButton::clicked, this, [this] {
-        QString p = model_->rootPath.section('/', 0, -2);
-        navigate(p.isEmpty() ? "/" : p);
+        std::string p = nsPath(model_->rootPath);
+        auto slash = p.find_last_of('/');
+        navigate(address(slash == 0 || slash == std::string::npos ? "/" : p.substr(0, slash)));
     });
     connect(reload, &QToolButton::clicked, this, &RemoteBrowser::refresh);
     connect(view_, &QTreeView::expanded, this, [this](const QModelIndex &idx) {
@@ -173,7 +174,7 @@ QList<QStandardItem *> RemoteBrowser::makeRow(const QJsonObject &e) {
     bool dir = e["type"].toString() == "dir";
     auto *name = new QStandardItem(style()->standardIcon(dir ? QStyle::SP_DirIcon : QStyle::SP_FileIcon),
                                    e["name"].toString());
-    name->setData(e["path"].toString(), RemoteModel::PathRole);
+    name->setData(address(e["path"].toString().toStdString()), RemoteModel::PathRole);
     name->setData(dir, RemoteModel::IsDirRole);
     name->setData(false, RemoteModel::LoadedRole);
     name->setData(e, RemoteModel::EntryRole);
@@ -194,11 +195,33 @@ QList<QStandardItem *> RemoteBrowser::makeRow(const QJsonObject &e) {
     return {name, sz, mod, cs};
 }
 
+QString RemoteBrowser::address(const std::string &nsPath) const {
+    if (!explicitEndpoint_) return QString::fromStdString(nsPath);
+    fdp::Location l = endpoint_;
+    l.path = fdp::normalize_path(nsPath);
+    return QString::fromStdString(l.url());
+}
+
+std::string RemoteBrowser::nsPath(const QString &addr) const { return client_->location(addr.toStdString()).path; }
+
 void RemoteBrowser::navigate(const QString &pathIn) {
-    QString path = pathIn.trimmed();
-    if (path.isEmpty()) path = QString::fromStdString(client_->config().base_path);
+    QString text = pathIn.trimmed();
+    if (text.isEmpty()) text = QString::fromStdString(client_->config().base_path);
+    QString path;
     try {
-        path = QString::fromStdString(client_->location(path.toStdString()).path);
+        std::string t = text.toStdString();
+        fdp::Location loc = client_->location(t);
+        if (fdp::Location::looks_remote(t)) {
+            // An explicit URL keeps its server and protocol for browsing and
+            // for every operation on what is shown; one that names the
+            // configured endpoint is the same as a bare path.
+            fdp::Location dflt = client_->location(loc.path);
+            explicitEndpoint_ = !(dflt.protocol == loc.protocol && dflt.server == loc.server);
+            endpoint_ = loc;
+        } else {
+            explicitEndpoint_ = false;   // a bare path means the configured endpoint
+        }
+        path = address(loc.path);
     } catch (const std::exception &e) {
         emit statusMessage(QString::fromStdString(e.what()));
         return;
@@ -288,7 +311,7 @@ void RemoteBrowser::newFolder() {
     bool ok = false;
     QString name = QInputDialog::getText(this, tr("New folder"), tr("Create in %1:").arg(dir), QLineEdit::Normal, {}, &ok);
     if (!ok || name.trimmed().isEmpty()) return;
-    QString path = dir + "/" + name.trimmed();
+    QString path = address(nsPath(dir) + "/" + name.trimmed().toStdString());
     auto client = client_;
     auto *job = new Job([client, path](Job &) -> QVariant {
         client->mkdir(path.toStdString(), true);
