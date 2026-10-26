@@ -129,3 +129,15 @@ def test_declare_dry_run_creates_nothing(run, dataset_dir, tmp_path, mock):
     assert r.returncode == 0, r.stderr
     assert "would create namespace newns" in r.stdout
     assert not mock.state.metacat.namespaces
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks")
+def test_generate_local_symlink_stays_in_remote_path(run, dataset_dir, tmp_path):
+    # Issue #2 (related): a link to a file outside the directory is described
+    # under its own name, never as /amsc/dune/run1/../x.
+    (tmp_path / "outside.h5").write_bytes(b"out")
+    os.symlink(str(tmp_path / "outside.h5"), dataset_dir / "a" / "link.h5")
+    r = gen(run, dataset_dir)
+    assert r.returncode == 0, r.stderr
+    paths = sorted(f["metadata"]["fn.path"] for f in json.loads(r.stdout))
+    assert paths == ["/amsc/dune/run1/a/f1.h5", "/amsc/dune/run1/a/link.h5", "/amsc/dune/run1/b/f2.h5"]

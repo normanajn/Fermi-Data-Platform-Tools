@@ -399,3 +399,36 @@ def test_get_fails_when_buffered_flush_fails(bindir, env, tmp_path, mock):
     old.write_bytes(b"old")
     r = get("-f", "/amsc/public/dune/a100.dat", str(old))
     assert r.returncode != 0 and old.read_bytes() == b"old"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks")
+def test_put_recursive_symlinks_stay_in_destination(run, tmp_path, mock):
+    # Issue #2: remote names are lexical; file links upload under their own
+    # name, directory links are not followed, nothing leaves the destination.
+    top = tmp_path / "a" / "b"
+    src = top / "src"
+    (src / "sub").mkdir(parents=True)
+    (tmp_path / "a" / "b" / "sibling.txt").write_text("sibling")
+    (tmp_path / "ancestor.txt").write_text("ancestor")
+    (tmp_path / "outdir").mkdir()
+    (tmp_path / "outdir" / "x.txt").write_text("x")
+    (src / "real.txt").write_text("real")
+    os.symlink("../sibling.txt", src / "link.txt")
+    os.symlink("../../../../ancestor.txt", src / "sub" / "deep.txt")
+    os.symlink(str(tmp_path / "outdir"), src / "dirlink")
+    r = run("fdp-put", "--dry-run", "--json", "-R", src, "/amsc/dune/target")
+    items = json.loads(r.stdout)["items"]
+    planned = sorted(i["destination"] for i in items if i["status"] == "planned")
+    assert planned == ["/amsc/dune/target/link.txt", "/amsc/dune/target/real.txt",
+                       "/amsc/dune/target/sub/deep.txt"], r.stdout
+    skipped = [i for i in items if i["status"] == "skipped"]
+    assert len(skipped) == 1 and skipped[0]["source"].endswith("dirlink") and "not followed" in skipped[0]["error"]
+    # a real upload with --replace touches only the destination tree
+    (mock.root / "amsc" / "dune" / "sibling.txt").write_text("remote sibling, must survive")
+    r = run("fdp-put", "--replace", "-R", src, "/amsc/dune/target")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "target" / "link.txt").read_text() == "sibling"
+    assert (mock.root / "amsc" / "dune" / "target" / "sub" / "deep.txt").read_text() == "ancestor"
+    assert (mock.root / "amsc" / "dune" / "sibling.txt").read_text() == "remote sibling, must survive"
+    assert not (mock.root / "amsc" / "dune" / "target" / "dirlink").exists()
+    assert not (mock.root / "amsc" / "dune" / "ancestor.txt").exists()

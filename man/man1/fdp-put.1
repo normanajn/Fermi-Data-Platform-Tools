@@ -10,7 +10,10 @@ fdp\-put \- upload files to the Fermi Data Platform
 \fIDEST\fP on FDP using the project's write role (\fBdunewrite\fP for
 \fI/amsc/dune/...\fP). \fIDEST\fP is a directory when it exists as one, ends in
 \(oq/\(cq, or several sources are given. Missing remote directories are created
-(MKCOL) unless \fB\-\-no\-mkdir\fP is given. A relative \fIDEST\fP is taken
+(MKCOL) unless \fB\-\-no\-mkdir\fP is given. With \fB\-R\fP, a symbolic link
+to a file is uploaded with the target's content under the link's own name;
+a symbolic link to a directory is not followed and is reported as skipped.
+Remote names are always below the destination. A relative \fIDEST\fP is taken
 under the remote working directory (\fBfdp\-cd\fP(1)); with a single
 \fISOURCE\fP, \fIDEST\fP may be omitted and defaults to that directory.
 .PP

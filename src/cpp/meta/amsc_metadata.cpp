@@ -145,7 +145,9 @@ GenerateResult generate_local(const Config &config, const std::string &dir, cons
     int total = static_cast<int>(files.size()), index = 0;
     for (const auto &p : files) {
         ++index;
-        std::string rel = fs::relative(p, dir).generic_string();
+        // Lexical: fs::relative resolves symlinks and could yield "../x".
+        std::string rel = p.lexically_relative(dir).generic_string();
+        if (rel.empty() || util::starts_with(rel, "../") || rel == "..") continue;
         if (!opts.extension.empty() && !util::ends_with(rel, opts.extension)) continue;
         if (util::starts_with(util::base_name(rel), ".")) continue;   // hidden files
         if (rel.find("/metadata/") != std::string::npos || util::starts_with(rel, "metadata/")) continue;

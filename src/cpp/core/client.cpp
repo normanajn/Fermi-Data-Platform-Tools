@@ -204,6 +204,23 @@ void run_jobs(std::vector<TransferItem> &items, const std::vector<int> &todo, in
 
 bool transient(const Error &e) { return e.code() == ErrorCode::Network || e.code() == ErrorCode::Server; }
 
+// Remote name of a file found below a local upload root: the path as listed,
+// relative to the root without resolving symlinks (fs::relative canonicalises,
+// so a link to ../x became "../x" and escaped the destination).  Empty if it
+// is not strictly below the root.
+std::string upload_rel(const fs::path &p, const fs::path &root) {
+    fs::path r = p.lexically_relative(root);
+    if (r.empty() || r.is_absolute() || r == ".") return "";
+    for (const auto &c : r)
+        if (c == "..") return "";
+    return r.generic_string();
+}
+
+// child() normalises; anything not below root is refused.
+bool below(const Location &l, const Location &root) {
+    return l.path.size() > root.path.size() + 1 && util::starts_with(l.path, root.path == "/" ? "/" : root.path + "/");
+}
+
 }  // namespace
 
 TransferResult Client::get(const std::vector<std::string> &remotes, const std::string &local_dest,
@@ -358,13 +375,34 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
             Location root = dest_is_dir ? dest.child(util::base_name(src)) : dest;
             dirs.insert(root.path);
             std::vector<fs::path> files;
+            // Symlink policy: a link to a file is uploaded with the target's
+            // content under the link's own name (dCache has no symlinks); a
+            // link to a directory is not followed (the iterator does not
+            // descend into it either) and is reported as skipped.
+            auto skip = [&](const std::string &path, const std::string &why, ItemStatus st, ErrorCode code) {
+                TransferItem item;
+                item.source = path;
+                item.status = st;
+                item.error = why;
+                if (st == ItemStatus::Failed) item.code = static_cast<int>(code);
+                result.items.push_back(item);
+            };
             for (auto it = fs::recursive_directory_iterator(src, fs::directory_options::skip_permission_denied);
                  it != fs::recursive_directory_iterator(); ++it) {
-                std::string rel = fs::relative(it->path(), src).generic_string();
-                if (it->is_directory()) {
-                    dirs.insert(root.child(rel).path);
+                std::string rel = upload_rel(it->path(), src);
+                Location target = rel.empty() ? root : root.child(rel);
+                if (rel.empty() || !below(target, root)) {
+                    skip(it->path().string(), "remote name would leave " + root.path, ItemStatus::Failed,
+                         ErrorCode::Usage);
+                    continue;
+                }
+                if (it->is_symlink() && it->is_directory()) {
+                    skip(it->path().string(), "symbolic link to a directory, not followed", ItemStatus::Skipped,
+                         ErrorCode::Ok);
+                } else if (it->is_directory()) {
+                    dirs.insert(target.path);
                 } else if (it->is_regular_file()) {
-                    jobs.push_back({root.child(rel), it->path().string(), static_cast<std::int64_t>(it->file_size())});
+                    jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size())});
                 }
             }
         } else if (util::is_file(src)) {
