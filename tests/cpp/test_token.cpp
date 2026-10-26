@@ -121,6 +121,15 @@ public:
         CPPUNIT_ASSERT_EQUAL(std::string(""), infer_role(t, "amsc"));        // issuer default role
         t.groups = {"/dune", "/dune/production"};
         CPPUNIT_ASSERT_EQUAL(std::string("production"), infer_role(t, "amsc"));   // other issuer: 2-level group
+        CPPUNIT_ASSERT_EQUAL(std::string("dune"), infer_issuer_alias(t, "amsc"));
+        t.groups = {"/amsc/novaendwrite", "/amsc"};
+        CPPUNIT_ASSERT_EQUAL(std::string("amsc"), infer_issuer_alias(t, "amsc"));
+        t.groups = {"/amsc"};
+        CPPUNIT_ASSERT_EQUAL(std::string("amsc"), infer_issuer_alias(t, "amsc"));    // issuer default role
+        t.groups = {"/other"};
+        CPPUNIT_ASSERT_EQUAL(std::string("other"), infer_issuer_alias(t, "amsc"));
+        t.groups = {};
+        CPPUNIT_ASSERT_EQUAL(std::string(""), infer_issuer_alias(t, "amsc"));
     }
 
     void discovery() {

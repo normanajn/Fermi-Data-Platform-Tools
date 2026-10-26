@@ -71,6 +71,7 @@ std::string TokenInfo::to_json() const {
     o["role"] = role;
     o["sub"] = subject;
     o["iss"] = issuer;
+    if (!issuer_alias.empty()) o["issuer_alias"] = issuer_alias;
     if (!username.empty()) o["username"] = username;
     json::bj::array aud, sc, gr;
     for (const auto &a : audience) aud.emplace_back(a);
@@ -188,6 +189,18 @@ std::string infer_role(const TokenInfo &info, const std::string &issuer) {
     return "";
 }
 
+std::string infer_issuer_alias(const TokenInfo &info, const std::string &issuer) {
+    std::string prefix = "/" + issuer + "/";
+    for (const auto &g : info.groups)
+        if (!issuer.empty() && (g == "/" + issuer || util::starts_with(g, prefix))) return issuer;
+    for (size_t depth : {2, 1})   // "/vo/role", then an issuer-default token's "/vo"
+        for (const auto &g : info.groups) {
+            auto parts = util::split(g, '/');
+            if (parts.size() == depth) return parts[0];
+        }
+    return "";
+}
+
 namespace {
 
 // Regular file owned by the current user (anyone can create files in /tmp).
@@ -219,14 +232,17 @@ std::vector<TokenInfo> TokenManager::discover() const {
         dirs.push_back("/tmp");
 #endif
     }
-    std::vector<std::pair<std::string, std::string>> files;   // path, role from name ("\x01" = infer)
+    struct Found {
+        std::string path, role, alias;   // role/alias from the file name; "\x01" = infer from the token
+    };
+    std::vector<Found> files;
     const std::string infer = "\x01";
     std::set<std::string> seen_dirs, seen_files;
-    auto add_file = [&](const std::string &path, const std::string &role) {
+    auto add_file = [&](const std::string &path, const std::string &role, const std::string &alias) {
         std::error_code ec;
         std::string canon = std::filesystem::weakly_canonical(path, ec).string();
         if (ec) canon = path;
-        if (seen_files.insert(canon).second) files.emplace_back(path, role);
+        if (seen_files.insert(canon).second) files.push_back({path, role, alias});
     };
     for (const auto &d : dirs) {
         if (d.empty() || !util::is_dir(d)) continue;
@@ -238,27 +254,34 @@ std::vector<TokenInfo> TokenManager::discover() const {
             std::string name = it->path().filename().string();
             if (util::starts_with(name, fdp_prefix)) {
                 std::string rest = name.substr(fdp_prefix.size());   // <issuer>_<role>
-                std::string role;
-                if (util::starts_with(rest, config_.issuer + "_")) role = rest.substr(config_.issuer.size() + 1);
-                else if (auto p = rest.find('_'); p != std::string::npos) role = rest.substr(p + 1);
+                std::string role, alias;
+                if (util::starts_with(rest, config_.issuer + "_")) {
+                    alias = config_.issuer;
+                    role = rest.substr(config_.issuer.size() + 1);
+                } else if (auto p = rest.find('_'); p != std::string::npos) {
+                    alias = rest.substr(0, p);
+                    role = rest.substr(p + 1);
+                }
                 if (role == "default") role.clear();
-                add_file(it->path().string(), role);
+                add_file(it->path().string(), role, alias);
             } else if (name == ht_name ||
                        (util::starts_with(name, ht_name) && std::string("-_.").find(name[ht_name.size()]) != std::string::npos)) {
-                add_file(it->path().string(), infer);
+                add_file(it->path().string(), infer, infer);
             }
         }
     }
-    if (!env_token_file_.empty()) add_file(env_token_file_, infer);
-    if (!config_.token_file.empty()) add_file(config_.token_file, infer);
+    // token.honor_env=false: the environment's token is not a candidate at all.
+    if (!env_token_file_.empty() && config_.honor_env_token) add_file(env_token_file_, infer, infer);
+    if (!config_.token_file.empty()) add_file(config_.token_file, infer, infer);
 
     std::vector<TokenInfo> out;
-    for (const auto &[path, role] : files) {
+    for (const auto &[path, role, alias] : files) {
         if (!own_regular_file(path)) continue;
         try {
             TokenInfo info = decode_token(read_token_text(path));
             info.source = path;
             info.role = role == infer ? infer_role(info, config_.issuer) : role;
+            info.issuer_alias = alias == infer ? infer_issuer_alias(info, config_.issuer) : alias;
             out.push_back(std::move(info));
         } catch (const Error &) {
             // not a JWT (e.g. a vault token or an unrelated file)
@@ -279,15 +302,20 @@ std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
             TokenInfo info = decode_token(read_token_text(f));
             info.source = f;
             info.role = spec.role;
+            info.issuer_alias = spec.issuer.empty() ? config_.issuer : spec.issuer;
             own = info;
         } catch (const Error &) {
         }
     }
     if (own && own->seconds_left() > config_.min_lifetime) return own;
     if (spec.role.empty() || (!spec.issuer.empty() && spec.issuer != config_.issuer)) return own;
-    // A token for the same role written elsewhere (plain htgettoken -r ROLE).
+    // A token for the same (issuer, role) written elsewhere (plain
+    // htgettoken -i ISSUER -r ROLE).  The role alone is not enough: other
+    // issuers' caches use the same role names.
     for (auto &t : discover()) {
-        if (t.role == spec.role && t.source != f && (!own || t.expires > own->expires)) return t;
+        if (t.role == spec.role && t.issuer_alias == config_.issuer && t.source != f &&
+            (!own || t.expires > own->expires))
+            return t;
     }
     return own;
 }
@@ -461,8 +489,10 @@ TokenChoice TokenManager::choose(const std::string &path, Access access, bool an
         if (usable(mapped)) return pick(mapped, "mapped");
         // Any token on disk, whatever its role (e.g. novaendwrite also
         // grants storage.read:/amsc/novaend, where the map guesses novaendread).
+        // Only the configured issuer's tokens: scopes are relative to an
+        // issuer's storage, so another issuer's storage.read:/ means nothing here.
         for (auto &t : discover())
-            if (usable(std::optional<TokenInfo>(t))) return pick(t, "scope");
+            if (t.issuer_alias == config_.issuer && usable(std::optional<TokenInfo>(t))) return pick(t, "scope");
         // No fallback to "any token": dCache confines a token to its scopes,
         // so a token for /amsc/dune cannot read /amsc/public over XRootD.
     }

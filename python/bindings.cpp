@@ -91,6 +91,7 @@ PYBIND11_MODULE(_native, m) {
         .def_readonly("role", &TokenInfo::role)
         .def_readonly("subject", &TokenInfo::subject)
         .def_readonly("issuer", &TokenInfo::issuer)
+        .def_readonly("issuer_alias", &TokenInfo::issuer_alias)
         .def_readonly("username", &TokenInfo::username)
         .def_readonly("audience", &TokenInfo::audience)
         .def_readonly("scopes", &TokenInfo::scopes)

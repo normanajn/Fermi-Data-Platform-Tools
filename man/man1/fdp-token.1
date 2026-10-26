@@ -101,10 +101,13 @@ List every bearer token of the user found on disk, whatever its role: the
 \fIfdp_bt_u<uid>_<issuer>_<role>\fP files, htgettoken's own output file
 \fIbt_u<uid>\fP (and \fIbt_u<uid>\-*\fP, \fIbt_u<uid>_*\fP,
 \fIbt_u<uid>.*\fP) in \fBtoken.dir\fP if it is set, otherwise in
-\fB$XDG_RUNTIME_DIR\fP, the temporary directory and \fI/tmp\fP, and the files named by \fB$BEARER_TOKEN_FILE\fP and
-\fBtoken.file\fP.  Only regular files owned by the user that decode as JWTs
-are listed.  For files without a role in the name the role is taken from
-the \fBwlcg.groups\fP claim (\fI/amsc/novaendwrite\fP \(-> novaendwrite).
+\fB$XDG_RUNTIME_DIR\fP, the temporary directory and \fI/tmp\fP, and the files named by \fB$BEARER_TOKEN_FILE\fP (only when
+\fBtoken.honor_env\fP is true) and \fBtoken.file\fP.  Only regular files owned
+by the user that decode as JWTs are listed.  For files without a role and
+issuer in the name both are taken from the \fBwlcg.groups\fP claim
+(\fI/amsc/novaendwrite\fP \(-> issuer amsc, role novaendwrite).  A discovered
+token is used for an operation only if its issuer is \fBtoken.issuer\fP:
+another issuer's token with the same role name is listed but never chosen.
 \fB\-v\fP adds the storage scopes, \fB\-\-json\fP prints the decoded claims.
 .TP
 .B refresh

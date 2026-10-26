@@ -432,3 +432,50 @@ def test_put_recursive_symlinks_stay_in_destination(run, tmp_path, mock):
     assert (mock.root / "amsc" / "dune" / "sibling.txt").read_text() == "remote sibling, must survive"
     assert not (mock.root / "amsc" / "dune" / "target" / "dirlink").exists()
     assert not (mock.root / "amsc" / "dune" / "ancestor.txt").exists()
+
+
+def _group_jwt(scope, groups, iss="https://cilogon.org/fermilab"):
+    import time as _time
+    from conftest import b64url
+    payload = {"sub": "tester", "iss": iss, "scope": scope, "wlcg.groups": groups, "exp": int(_time.time()) + 3600}
+    return b64url(json.dumps({"alg": "RS256"}).encode()) + "." + b64url(json.dumps(payload).encode()) + ".c2ln"
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX uid naming")
+def test_discovered_token_must_match_issuer(run, tmp_path):
+    # Issue #5: another issuer's cache with the same role name satisfies
+    # neither the (amsc, duneread) cache lookup nor the storage-scope fallback.
+    tokens = tmp_path / "tokens"
+    tokens.mkdir(exist_ok=True)
+    other = tokens / ("fdp_bt_u%d_other_duneread" % os.getuid())
+    other.write_text(_group_jwt("storage.read:/ storage.modify:/", ["/other/duneread"], "https://other.invalid") + "\n")
+    r = run("fdp-token", "get", "--role", "duneread", token=False)
+    assert r.returncode == 4 and "htgettoken" in r.stderr, r.stdout + r.stderr   # acquisition attempted
+    choice = json.loads(run("fdp-token", "which", "--json", "/amsc/dune/file", token=False).stdout)
+    assert choice["reason"] in ("missing", "fetch") and choice["token"] is None, choice
+    # scan still lists it, with its issuer
+    found = json.loads(run("fdp-token", "scan", "--json", token=False).stdout)
+    assert [t["issuer_alias"] for t in found] == ["other"]
+    # a plain htgettoken file of the configured issuer is still reused
+    plain = tokens / ("bt_u%d" % os.getuid())
+    plain.write_text(_group_jwt("storage.read:/dune", ["/amsc/duneread", "/amsc"]) + "\n")
+    choice = json.loads(run("fdp-token", "which", "--json", "/amsc/dune/file", token=False).stdout)
+    assert choice["token"]["source"] == str(plain) and choice["token"]["issuer_alias"] == "amsc", choice
+
+
+def test_honor_env_false_ignores_bearer_token_file(run, tmp_path):
+    # Issue #6: with token.honor_env=false, $BEARER_TOKEN_FILE is not a
+    # candidate for the mapped-role or the scope fallback.
+    envtok = tmp_path / "envtoken"
+    envtok.write_text(_group_jwt("storage.read:/dune", ["/amsc/duneread"]) + "\n")
+    alt = tmp_path / "alttoken"   # alternate role whose scope covers the path
+    alt.write_text(_group_jwt("storage.read:/dune", ["/amsc/dunepro"]) + "\n")
+    for f in (envtok, alt):
+        e = {"BEARER_TOKEN_FILE": str(f)}
+        r = run("fdp-token", "which", "--json", "/amsc/dune/file", "--set", "token.honor_env=false",
+                token=False, extra_env=e)
+        choice = json.loads(r.stdout)
+        assert choice["reason"] in ("missing", "fetch") and choice["token"] is None, (f, choice)
+        # honoured by default: the environment token overrides
+        choice = json.loads(run("fdp-token", "which", "--json", "/amsc/dune/file", token=False, extra_env=e).stdout)
+        assert choice["reason"] == "override" and choice["token"]["source"] == str(f)

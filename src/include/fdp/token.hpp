@@ -37,6 +37,9 @@ struct FDP_API TokenInfo {
                                      // inferred from wlcg.groups (empty: unknown/default)
     std::string subject;
     std::string issuer;              // "iss" claim (URL)
+    std::string issuer_alias;        // htgettoken -i name it belongs to: from the fdp_bt_*
+                                     // file name, else the first wlcg.groups component
+                                     // (/amsc/duneread -> amsc); empty: unknown
     std::vector<std::string> audience;
     std::vector<std::string> scopes; // "scope" claim split on spaces
     std::vector<std::string> groups; // "wlcg.groups"
@@ -69,6 +72,9 @@ FDP_API TokenInfo decode_token(const std::string &jwt);
 // ["/amsc/novaendwrite", "/amsc"]), else the last component of the first
 // two-level group.  Empty for issuer-default tokens.
 FDP_API std::string infer_role(const TokenInfo &info, const std::string &issuer);
+// The issuer alias that infer_role's group belongs to ("amsc" for
+// /amsc/duneread); empty when no group identifies one.
+FDP_API std::string infer_issuer_alias(const TokenInfo &info, const std::string &issuer);
 
 // The token for_path() would send for an operation, decided without running
 // htgettoken (TokenManager::choose).
