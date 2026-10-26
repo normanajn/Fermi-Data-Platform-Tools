@@ -14,6 +14,26 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### GitHub issues #1-#8 (2026-10-27, Amazon Linux 2023, branch fix/github-issues)
+
+Host: claude.andrewnorman.org (EC2, AL2023, kernel 6.18), GCC 11.5, CMake 3.22, Python 3.9.25,
+Boost 1.75 / yaml-cpp 0.6.3 / CppUnit 1.15 / libcurl 8.21 / OpenSSL 3.5 from AL2023 packages,
+Qt 6.11.3 via aqtinstall in ~/Qt, no XRootD (not packaged for AL2023), no zsh, no Swift.
+Build dir `build-al2023/`, venv `venv-al2023/` (the macOS `build/` and `venv/` are left alone).
+
+| Issue | Regression test | Fails on old code | Result |
+|---|---|---|---|
+| #1 flush failure accepted | `test_get_fails_when_buffered_flush_fails` (RLIMIT_FSIZE 10, SIGXFSZ ignored) | yes: exit 0, 10 bytes, "done" | pass |
+| #2 symlink escapes upload root | `test_put_recursive_symlinks_stay_in_destination`, `test_generate_local_symlink_stays_in_remote_path` | yes: `/amsc/dune/sibling.txt`, `/ancestor.txt` | pass |
+| #3 MetaCat token on cross-origin redirect | `test_redirect_credentials.py` (2 tests) | yes: token sent to the other origin | pass |
+| #4 Qt drops explicit URL endpoint | `FdpQtTest::remoteBrowserKeepsExplicitEndpoint` (mock dCache + closed default port) | yes: path became `/amsc/public/dune` | pass |
+| #5 other issuer's token reused | `test_discovered_token_must_match_issuer`, `TokenTest::role_inference` | yes: exit 0 with `_other_duneread` | pass |
+| #6 honor_env=false ignored | `test_honor_env_false_ignores_bearer_token_file` | yes: reason "mapped" | pass |
+| #7 siblings validated/hashed | `test_generate_selection_touches_only_selected_files` | n/a (new API) | pass; Qt dialog compiled, Swift not compiled |
+| #8 stale Swift listing failure | `NavigationTests` (XCTest, 3 tests) | not run | **not compiled or run here: needs xcodebuild on macOS** |
+
+Totals on AL2023: ctest 4/4 (fdp-qt-tests 8, C ABI, CLI/Python pytest 56 passed + 8 skipped [7 live, 1 zsh], CppUnit 32).
+
 ### 0.12.0 additions (2026-10-26, macOS 26 arm64; zsh 5.9, bash 3.2.57)
 
 | Suite | Test | Result | Covers |
@@ -48,6 +68,7 @@ Not yet run for 0.11.0: Linux (AL8/AL9), Windows (`%APPDATA%\fdp\cwd`), live pro
 | Linux (AlmaLinux 9 / Ubuntu 24.04) | GCC | 3.9 / 3.12 | distro | qt6-base | CI | CI | `.github/workflows/ci.yml`; not yet run |
 | Linux AlmaLinux 9.8 x86_64 (mu2e-mc1-worker-01, distro RPMs) | GCC 11.5 | 3.9.25 | 5.9.6 (OSG) | qt6-qtbase 6.6.2 | pass (0 warnings, ctest 4/4, pytest 42) | anonymous live pass; interactive J1-J11 pass (tokens, XRootD 5.9.6, upload, -R round trip, live pytest, fdp-qt over X11 incl. Get token/Renew/transfer, MetaCat login + MQL query, Fermi SSO password login to DocDB): J1-J13 pass | `docs/TEST_LINUX_AL9.md` (2026-10-20) |
 | Linux AlmaLinux 8.10 x86_64 (novadaq-near-gateway-01, no root) | GCC 15.3 (conda-forge) | 3.9 | 5.8.4 (conda-forge) | qt6-main 6.9.2 | pass (ctest 4/4, pytest 41) | pass: anonymous and authenticated (tokens, XRootD, upload, MetaCat, fdp-qt over X11, SSO Kerberos) | `docs/TEST_LINUX_AL8.md` (2026-10-20) |
+| Amazon Linux 2023 x86_64 (ccs cloud host) | GCC 11.5 | 3.9.25 | - (not packaged) | 6.11.3 (aqt) | pass (0 warnings; FindBoost fallback, no BoostConfig.cmake) | ctest 4/4, pytest 56 (+8 skipped) | 2026-10-27, issues #1-#8 branch |
 | Windows 11 | MSVC 2022 + vcpkg | 3.12 | off | qtbase | CI | CI | htgettoken on Windows untested |
 
 ## Live checks against production (anonymous)
