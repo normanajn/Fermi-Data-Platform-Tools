@@ -124,7 +124,7 @@ MetaCatSession MetaCat::login(const std::string &username, const std::string &ro
     auto req = http::make_request(config_, "GET",
                                   strip_slash(config_.metacat_auth_url) + "/auth?method=token&username=" +
                                       http::url_encode(user));
-    req.headers.push_back("Authorization: bearer " + bearer.raw);
+    req.origin_headers.push_back("Authorization: bearer " + bearer.raw);
     auto r = http::perform_retry(req, config_.retries);
     if (!r.ok()) raise_metacat(r, "MetaCat login as " + user);
     std::string tok = r.header("x-authentication-token");
@@ -143,9 +143,9 @@ bool MetaCat::logout() {
 std::string MetaCat::get(const std::string &uri, bool auth) {
     auto req = http::make_request(config_, "GET", strip_slash(config_.metacat_url) + "/" + uri);
     req.headers.push_back("Accept: application/json-seq, application/json, text/json");
-    if (auth) req.headers.push_back("X-Authentication-Token: " + session_token());
+    if (auth) req.origin_headers.push_back("X-Authentication-Token: " + session_token());
     else if (auto s = session(); s && s->seconds_left() > 0)
-        req.headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
+        req.origin_headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
     auto r = http::perform_retry(req, config_.retries);
     if (!r.ok()) raise_metacat(r, "GET " + uri);
     return json::serialize(unpack(r, "GET " + uri));
@@ -155,9 +155,9 @@ std::string MetaCat::post(const std::string &uri, const std::string &body, bool 
     auto req = http::make_request(config_, "POST", strip_slash(config_.metacat_url) + "/" + uri);
     req.headers.push_back("Accept: application/json-seq, application/json, text/json");
     req.headers.push_back("Content-Type: text/json");
-    if (auth) req.headers.push_back("X-Authentication-Token: " + session_token());
+    if (auth) req.origin_headers.push_back("X-Authentication-Token: " + session_token());
     else if (auto s = session(); s && s->seconds_left() > 0)
-        req.headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
+        req.origin_headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
     req.body = body;
     req.has_body = true;
     // Writes are not idempotent: only reads are retried.

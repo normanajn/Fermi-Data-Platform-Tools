@@ -128,7 +128,67 @@ Request make_transfer_request(const Config &config, const std::string &method, c
 
 std::string bearer(const std::string &token) { return "Authorization: Bearer " + token; }
 
+namespace {
+
+Response perform_once(const Request &req);
+
+}  // namespace
+
+bool same_origin(const std::string &a, const std::string &b) {
+    auto origin = [](const std::string &url) -> std::string {
+        CURLU *u = curl_url();
+        if (!u) return "";
+        std::string out;
+        if (curl_url_set(u, CURLUPART_URL, url.c_str(), 0) == CURLUE_OK) {
+            char *scheme = nullptr, *host = nullptr, *port = nullptr;
+            curl_url_get(u, CURLUPART_SCHEME, &scheme, 0);
+            curl_url_get(u, CURLUPART_HOST, &host, 0);
+            curl_url_get(u, CURLUPART_PORT, &port, CURLU_DEFAULT_PORT);
+            if (scheme && host && port) out = util::lower(scheme) + "://" + util::lower(host) + ":" + port;
+            curl_free(scheme);
+            curl_free(host);
+            curl_free(port);
+        }
+        curl_url_cleanup(u);
+        return out;
+    };
+    std::string oa = origin(a);
+    return !oa.empty() && oa == origin(b);
+}
+
 Response perform(const Request &req) {
+    if (req.origin_headers.empty()) return perform_once(req);
+    // Follow redirects here so that the origin-bound headers are only sent
+    // while every hop stays on the first URL's origin.
+    Request r = req;
+    r.follow_redirects = false;
+    const std::string origin_url = req.url;
+    bool with_creds = true;
+    for (int hop = 0;; ++hop) {
+        Request one = r;
+        if (with_creds) one.headers.insert(one.headers.end(), req.origin_headers.begin(), req.origin_headers.end());
+        Response resp = perform_once(one);
+        bool redirect = resp.status == 301 || resp.status == 302 || resp.status == 303 || resp.status == 307 ||
+                        resp.status == 308;
+        if (!req.follow_redirects || !redirect || resp.redirect_url.empty() || !resp.error.empty()) return resp;
+        if (hop >= 10) {
+            resp.error = "too many redirects";
+            return resp;
+        }
+        // Once dropped, credentials are not restored by a redirect back.
+        if (!same_origin(origin_url, resp.redirect_url)) with_creds = false;
+        r.url = resp.redirect_url;
+        if (resp.status == 303 && r.method != "HEAD") {
+            r.method = "GET";
+            r.body.clear();
+            r.has_body = false;
+        }
+    }
+}
+
+namespace {
+
+Response perform_once(const Request &req) {
     ensure_init();
     Response resp;
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), curl_easy_cleanup);
@@ -204,6 +264,9 @@ Response perform(const Request &req) {
     char *eff = nullptr;
     curl_easy_getinfo(c, CURLINFO_EFFECTIVE_URL, &eff);
     if (eff) resp.effective_url = eff;
+    char *loc = nullptr;
+    if (!req.follow_redirects && curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &loc) == CURLE_OK && loc)
+        resp.redirect_url = loc;
     if (rc != CURLE_OK) {
         if (resp.aborted && (rc == CURLE_ABORTED_BY_CALLBACK || rc == CURLE_WRITE_ERROR))
             resp.error = "cancelled";
@@ -214,6 +277,8 @@ Response perform(const Request &req) {
     if (upload) std::fclose(upload);
     return resp;
 }
+
+}  // namespace
 
 Response perform_retry(const Request &req, int retries) {
     Response r;

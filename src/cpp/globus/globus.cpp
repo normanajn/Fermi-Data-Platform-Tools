@@ -204,7 +204,8 @@ std::string AmscDataApi::submit(const std::string &token, const std::string &src
     o["destination_url"] = dst;
     o["label"] = label.empty() ? "fdp-globus transfer" : label;
     auto req = http::make_request(config_, "POST", strip_slash(config_.amsc_data_api_url) + "/transfer/globus");
-    req.headers = {"Accept: application/json", "Content-Type: application/json", "Authorization: " + token};
+    req.headers = {"Accept: application/json", "Content-Type: application/json"};
+    req.origin_headers = {"Authorization: " + token};
     req.body = json::serialize(o);
     req.has_body = true;
     auto r = http::perform(req);
@@ -215,7 +216,8 @@ std::string AmscDataApi::submit(const std::string &token, const std::string &src
 std::string AmscDataApi::status(const std::string &token, const std::string &id) {
     auto req = http::make_request(config_, "GET",
                                   strip_slash(config_.amsc_data_api_url) + "/transfer/globus/" + http::url_encode(id));
-    req.headers = {"Accept: application/json", "Authorization: " + token};
+    req.headers = {"Accept: application/json"};
+    req.origin_headers = {"Authorization: " + token};
     auto r = http::perform_retry(req, config_.retries);
     if (!r.ok()) http::raise(r, "GET /transfer/globus/" + id);
     return util::trim(r.body);
@@ -224,7 +226,8 @@ std::string AmscDataApi::status(const std::string &token, const std::string &id)
 std::string AmscDataApi::cancel(const std::string &token, const std::string &id) {
     auto req = http::make_request(config_, "DELETE",
                                   strip_slash(config_.amsc_data_api_url) + "/transfer/globus/" + http::url_encode(id));
-    req.headers = {"Accept: application/json", "Authorization: " + token};
+    req.headers = {"Accept: application/json"};
+    req.origin_headers = {"Authorization: " + token};
     auto r = http::perform(req);
     if (!r.ok()) http::raise(r, "DELETE /transfer/globus/" + id);
     return util::trim(r.body);

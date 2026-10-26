@@ -15,6 +15,11 @@ struct Request {
     std::string method = "GET";
     std::string url;
     std::vector<std::string> headers;        // "Name: value"
+    // Credential headers ("X-Authentication-Token: ...") that may only reach
+    // the request's own origin (scheme, host, port).  libcurl forwards custom
+    // headers on every redirect, so when these are set perform() follows
+    // redirects itself and drops them as soon as a hop leaves the origin.
+    std::vector<std::string> origin_headers;
     std::string body;                         // request body (if upload_path is empty)
     bool has_body = false;
     std::string upload_path;                  // stream this file as the body
@@ -39,6 +44,7 @@ struct Response {
     std::multimap<std::string, std::string> headers;   // lower-cased names
     std::string body;
     std::string effective_url;
+    std::string redirect_url;     // Location of a 3xx not followed, resolved to an absolute URL
     std::string error;            // transport error text, empty on success
     int curl_code = 0;
     bool aborted = false;         // sink/progress returned false
@@ -53,6 +59,10 @@ Request make_request(const Config &config, const std::string &method, const std:
 Request make_transfer_request(const Config &config, const std::string &method, const std::string &url);
 
 Response perform(const Request &req);
+
+// True when both URLs have the same scheme, host and port (default ports
+// filled in, host compared case-insensitively).
+bool same_origin(const std::string &a, const std::string &b);
 
 // Retry transient failures (transport errors, 5xx, 429) with exponential
 // backoff.  Only use for idempotent requests.
