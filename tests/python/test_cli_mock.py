@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import zlib
 
 import pytest
@@ -370,3 +372,30 @@ def test_cd_pwd_and_relative_paths(run, tmp_path, mock):
     r = run("fdp-cd", "--no-check", "https://elsewhere.invalid:2880/amsc/public", token=False)
     assert r.returncode == 2 and "configured endpoint" in r.stderr
     assert run("fdp-cd", token=False).returncode == 0 and pwd()["cwd"] == "/amsc"
+
+
+@pytest.mark.skipif(not hasattr(os, "fork") or sys.platform == "win32", reason="needs RLIMIT_FSIZE")
+def test_get_fails_when_buffered_flush_fails(bindir, env, tmp_path, mock):
+    # Issue #1: fwrite only fills the stdio buffer; with a 10-byte file size
+    # limit the flush in fclose fails (EFBIG).  The download must fail, leave
+    # no truncated file and keep an existing destination intact.
+    import resource
+    import signal
+    (mock.root / "amsc" / "public" / "dune" / "a100.dat").write_bytes(b"a" * 100)
+
+    def limit():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (10, 10))
+
+    def get(*args):
+        return subprocess.run([os.path.join(bindir, "fdp-get"), "--json", *args], env=env, cwd=str(tmp_path),
+                              capture_output=True, text=True, timeout=60, preexec_fn=limit)
+
+    r = get("/amsc/public/dune/a100.dat", "fresh.dat")
+    assert r.returncode != 0, r.stdout
+    assert '"status":"failed"' in r.stdout.replace(" ", "") and "write error" in r.stdout
+    assert not (tmp_path / "fresh.dat").exists() and not (tmp_path / "fresh.dat.fdp-part").exists()
+    old = tmp_path / "existing.dat"
+    old.write_bytes(b"old")
+    r = get("-f", "/amsc/public/dune/a100.dat", str(old))
+    assert r.returncode != 0 and old.read_bytes() == b"old"

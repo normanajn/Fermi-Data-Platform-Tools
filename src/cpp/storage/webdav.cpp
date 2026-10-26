@@ -10,8 +10,10 @@
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/xml_parser.hpp>
 
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <sstream>
 #include <thread>
@@ -179,20 +181,37 @@ public:
         req.headers.push_back("Want-Digest: adler32");
         if (offset > 0) req.headers.push_back("Range: bytes=" + std::to_string(offset) + "-");
         bool write_failed = false;
+        std::int64_t written = 0;
         req.sink = [&](const char *data, size_t n) {
             if (std::fwrite(data, 1, n, f) != n) {
                 write_failed = true;
                 return false;
             }
+            written += static_cast<std::int64_t>(n);
             if (stream_sum) adler.update(data, n);
             return true;
         };
         req.progress = progress_fn(opts, base, offset);
         auto r = http::perform(req);
-        std::fclose(f);
-        if (write_failed) {
+        // fwrite only fills the stdio buffer: the last block reaches the file
+        // in fflush/fclose, which fail on ENOSPC, EDQUOT or RLIMIT_FSIZE.  The
+        // streamed adler32 covers the received bytes, not the stored ones, so
+        // a failed flush must fail the transfer before verification or rename.
+        int flush_errno = 0;
+        errno = 0;
+        if (std::fflush(f) != 0 || std::ferror(f)) flush_errno = errno ? errno : EIO;
+        if (std::fclose(f) != 0 && !flush_errno) flush_errno = errno ? errno : EIO;
+        if (write_failed || flush_errno) {
             std::remove(part.c_str());
-            throw Error(ErrorCode::Generic, "write error on " + part);
+            throw Error(ErrorCode::Generic, "write error on " + part +
+                                                (flush_errno ? std::string(": ") + std::strerror(flush_errno) : ""));
+        }
+        // Second guard: the file on disk must hold everything received.
+        if (util::file_size(part) != offset + written) {
+            std::int64_t have = util::file_size(part);
+            std::remove(part.c_str());
+            throw Error(ErrorCode::Generic, "write error on " + part + ": " + std::to_string(have) +
+                                                " bytes on disk, " + std::to_string(offset + written) + " expected");
         }
         if (!(r.status == 200 || (offset > 0 && r.status == 206)) || !r.error.empty()) {
             if (!opts.resume) std::remove(part.c_str());
