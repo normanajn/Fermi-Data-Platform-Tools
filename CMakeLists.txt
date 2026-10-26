@@ -41,7 +41,12 @@ endif()
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)
 find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
-find_package(Boost 1.75 CONFIG REQUIRED COMPONENTS json program_options)
+# BoostConfig.cmake where the distribution ships it; else CMake's FindBoost
+# module (Amazon Linux 2023's boost-devel 1.75 has no CMake package files).
+find_package(Boost 1.75 CONFIG QUIET COMPONENTS json program_options)
+if(NOT Boost_FOUND)
+    find_package(Boost 1.75 REQUIRED COMPONENTS json program_options)
+endif()
 find_package(yaml-cpp CONFIG REQUIRED)
 if(TARGET yaml-cpp::yaml-cpp)
     set(FDP_YAML_TARGET yaml-cpp::yaml-cpp)
