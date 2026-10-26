@@ -119,9 +119,9 @@ int main(int argc, char **argv) {
             ("namespace", po::value(&ns)->value_name("NS"), "MetaCat namespace")
             ("dataset", po::value(&dataset)->value_name("NAME"), "dataset name (within --namespace)")
             ("data-directory", po::value(&data_dir)->value_name("DIR|URL"),
-             "generate: local directory, or a remote path/URL on FDP")
+             "generate: local directory, or a remote path/URL on FDP (relative: under fdp-pwd if not local)")
             ("remote-path", po::value(&remote_path)->value_name("PATH"),
-             "generate (local): storage path that DIR corresponds to (default: DIR if under /amsc)")
+             "generate (local): storage path that DIR corresponds to (relative: under fdp-pwd; default: DIR if under /amsc)")
             ("extension", po::value(&extension)->value_name(".EXT"), "generate: only files with this extension")
             ("nsubdirs", po::value(&nsubdirs)->value_name("N"), "generate: include the last N directories in names")
             ("ignore-bad-files", po::bool_switch(&ignore_bad), "generate: skip files with invalid names")
@@ -253,14 +253,17 @@ int main(int argc, char **argv) {
             g.bad_names = fix_bad ? amsc::BadNames::Fix : ignore_bad ? amsc::BadNames::Ignore : amsc::BadNames::Abort;
             g.recursive = !no_recursive;
             g.sha256 = !no_sha256;
-            g.remote_path = remote_path;
+            g.remote_path = remote_path.empty() ? "" : client->location(remote_path).path;
             bool tty = stderr_is_tty() && !c.quiet;
             g.progress = [&](const std::string &f, int i, int n) {
                 if (tty) std::cerr << "\r[" << i << "/" << n << "] " << f.substr(f.find_last_of('/') + 1) << "\033[K" << std::flush;
                 return true;
             };
+            // A local directory wins; otherwise /amsc/... and relative paths
+            // (under the fdp-cd directory) are remote.
             bool remote = Location::looks_remote(data_dir) ||
-                          (!std::filesystem::is_directory(data_dir) && data_dir.rfind(client->config().base_path, 0) == 0);
+                          (!std::filesystem::is_directory(data_dir) &&
+                           (data_dir.rfind(client->config().base_path, 0) == 0 || data_dir[0] != '/'));
             auto res = remote ? amsc::generate_remote(*client, data_dir, g)
                               : amsc::generate_local(client->config(), data_dir, g);
             if (tty) std::cerr << "\r\033[K";

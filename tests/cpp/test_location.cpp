@@ -11,6 +11,7 @@ using namespace fdp;
 class LocationTest : public CppUnit::TestFixture {
     CPPUNIT_TEST_SUITE(LocationTest);
     CPPUNIT_TEST(bare_paths);
+    CPPUNIT_TEST(working_directory);
     CPPUNIT_TEST(urls);
     CPPUNIT_TEST(encoding);
     CPPUNIT_TEST(navigation);
@@ -31,6 +32,23 @@ public:
         CPPUNIT_ASSERT(x.protocol == Protocol::XRootD);
         CPPUNIT_ASSERT_EQUAL(std::string("root://amsc.fnal.gov//amsc/public"), x.url());
         CPPUNIT_ASSERT_THROW(Location::parse("", c), Error);
+    }
+
+    void working_directory() {
+        Config c;
+        c.cwd = "/amsc/dune/scratch";
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/dune/scratch/a.h5"), Location::parse("a.h5", c).path);
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/dune/scratch"), Location::parse(".", c).path);
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/dune/x"), Location::parse("../x", c).path);
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/public"), Location::parse("/amsc/public", c).path);
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/public/b"),
+                             Location::parse("https://amsc.fnal.gov:2880/amsc/public/b", c).path);
+        c.cwd = "mu2e/data";   // relative cwd: under base_path
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/mu2e/data/f"), Location::parse("f", c).path);
+        c.cwd.clear();
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc"), Location::parse(".", c).path);
+        c.set("storage.cwd", "/amsc/nova");
+        CPPUNIT_ASSERT_EQUAL(std::string("/amsc/nova"), c.get("storage.cwd"));
     }
 
     void urls() {

@@ -55,6 +55,9 @@ Protocol for bare \fI/amsc/...\fP paths (default \fBwebdav\fP). URLs select thei
 .BI \-\-server " URL"
 WebDAV door (default \fBhttps://amsc.fnal.gov:2880\fP).
 .TP
+.BI \-\-cwd " DIR"
+Remote working directory for relative paths, overriding \fBfdp\-cd\fP(1) and \fB$FDP_STORAGE_CWD\fP (same as \fB\-\-set storage.cwd=\fP\fIDIR\fP).
+.TP
 .BI \-\-ca\-path " DIR"
 CA certificate directory, e.g. \fI/etc/grid\-security/certificates\fP.
 .TP
@@ -71,8 +74,10 @@ Verbose output (one line per transferred file with its verified checksum). For a
 Only print errors.
 .SH ROLES AND TOKENS
 Remote paths are absolute namespace paths (\fI/amsc/dune/x\fP), paths
-relative to \fI/amsc\fP (\fIdune/x\fP), or \fBhttps://\fP, \fBdavs://\fP,
-\fBroot://\fP or \fBroots://\fP URLs.
+relative to the remote working directory (\fIdune/x\fP, \fI../x\fP), or
+\fBhttps://\fP, \fBdavs://\fP, \fBroot://\fP or \fBroots://\fP URLs. The
+working directory is set with \fBfdp\-cd\fP(1) and printed by
+\fBfdp\-pwd\fP(1); it is \fI/amsc\fP (\fBstorage.base_path\fP) until changed.
 .PP
 The role used for an operation is chosen as follows:
 .IP 1. 3
@@ -115,6 +120,10 @@ environment name of a key is \fBFDP_\fP followed by the key upper-cased with
 \fBFDP_ENDPOINTS_WEBDAV\fP, \fBroles.dune.write\fP \(->
 \fBFDP_ROLES_DUNE_WRITE\fP. \fBfdp\-diag \-\-show\-config\fP prints the
 effective configuration.
+.PP
+\fBstorage.cwd\fP has one more source: the state file written by
+\fBfdp\-cd\fP(1), which ranks between the \fI.env\fP file and the
+environment.
 .SH EXAMPLES
 Full check, including the roles for a DUNE path:
 .PP
@@ -182,6 +191,12 @@ Configuration file.
 .B FDP_ENV_FILE
 \&.env file.
 .TP
+.B FDP_STORAGE_CWD
+Remote working directory; overrides the \fBfdp\-cd\fP(1) state file.
+.TP
+.B FDP_SESSION
+Selects the \fBfdp\-cd\fP(1) state file \fIcwd.$FDP_SESSION\fP, e.g. one per shell with \fBexport FDP_SESSION=$$\fP.
+.TP
 .BR BEARER_TOKEN ", " BEARER_TOKEN_FILE
 Token used instead of the role tokens when \fBtoken.honor_env\fP is true.
 .TP
@@ -195,6 +210,9 @@ If \fBhtgettoken\fP is not on \fBPATH\fP, \fI$VIRTUAL_ENV/bin/htgettoken\fP is t
 .I ./config/fdp.yaml\fR, \fI~/.config/fdp/fdp.yaml
 Configuration.
 .TP
+.I ~/.config/fdp/cwd\fR, \fI~/.config/fdp/cwd.$FDP_SESSION
+Remote working directory kept by \fBfdp\-cd\fP(1) (\fI$XDG_CONFIG_HOME/fdp\fP if set; \fI%APPDATA%\\fdp\fP on Windows).
+.TP
 .I ./.env
 Environment-style overrides.
 .TP
@@ -204,6 +222,8 @@ Cached bearer tokens (mode 600).
 .I ~/.config/fdp/metacat_token
 MetaCat session (mode 600).
 .SH SEE ALSO
+\fBfdp\-cd\fP(1),
+\fBfdp\-pwd\fP(1),
 \fBfdp\-ls\fP(1),
 \fBfdp\-get\fP(1),
 \fBfdp\-put\fP(1),

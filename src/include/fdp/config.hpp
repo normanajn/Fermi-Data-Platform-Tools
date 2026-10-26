@@ -35,6 +35,8 @@ struct FDP_API Config {
     std::string base_path = "/amsc";            // namespace root on dCache
     std::string public_path = "/amsc/public";   // readable without a token
     std::string default_protocol = "webdav";    // webdav | xrootd
+    std::string cwd;                            // base for relative paths; empty: base_path
+                                                // (relative values are taken under base_path)
 
     // tokens
     std::string vault = "htvaultprod.fnal.gov";

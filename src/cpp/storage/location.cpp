@@ -128,9 +128,13 @@ Location Location::parse(const std::string &text, const Config &config) {
         loc.protocol = config.default_protocol == "xrootd" ? Protocol::XRootD : Protocol::WebDAV;
         loc.server = strip_slash(loc.protocol == Protocol::XRootD ? config.xrootd_url : config.webdav_url);
         std::string p = text;
-        // Relative paths are taken relative to the namespace root:
-        // "dune/x" -> /amsc/dune/x.
-        if (p[0] != '/') p = config.base_path + "/" + p;
+        // Relative paths are taken relative to storage.cwd (fdp-cd), which
+        // defaults to the namespace root: "dune/x" -> /amsc/dune/x.
+        if (p[0] != '/') {
+            std::string cwd = config.cwd.empty() ? config.base_path : config.cwd;
+            if (cwd[0] != '/') cwd = config.base_path + "/" + cwd;
+            p = cwd + "/" + p;
+        }
         loc.path = normalize_path(p);
     }
     return loc;

@@ -144,7 +144,7 @@ else()
 endif()
 
 # ---------------------------------------------------------------- CLI tools
-set(FDP_CLI_TOOLS fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-globus fdp-token fdp-diag)
+set(FDP_CLI_TOOLS fdp-ls fdp-cd fdp-pwd fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-globus fdp-token fdp-diag)
 if(FDP_BUILD_CLI)
     add_library(fdp_cli_common STATIC src/cpp/cli/common_cli.cpp)
     target_link_libraries(fdp_cli_common PUBLIC FDP::fdp Boost::program_options Boost::json)

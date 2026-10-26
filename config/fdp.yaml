@@ -18,6 +18,7 @@ storage:
   base_path: /amsc                  # root of the FDP namespace
   public_path: /amsc/public         # readable without a token
   default_protocol: webdav          # webdav | xrootd, used for bare /amsc/... paths
+  cwd: ""                           # base for relative paths; "" = base_path (fdp-cd keeps its own, see fdp-cd(1))
 
 token:
   vault: htvaultprod.fnal.gov

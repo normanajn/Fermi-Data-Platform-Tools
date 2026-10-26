@@ -34,15 +34,20 @@ int main(int argc, char **argv) {
             fixed.add(opt);
         }
         add_recursive_option(fixed, recursive, "download directories recursively");
-        if (!parse(argc, argv, "fdp-get", "[options] SOURCE... DEST",
+        if (!parse(argc, argv, "fdp-get", "[options] SOURCE... [DEST]",
                    "Download files or (with -R) directories from the Fermi Data Platform to\n"
-                   "the local path DEST.  Downloads go to DEST.fdp-part and are renamed after\n"
-                   "the adler32 checksum reported by dCache has been verified.",
+                   "the local path DEST (default with one SOURCE: the current local directory).\n"
+                   "Relative SOURCE paths are taken under the fdp-cd directory (fdp-pwd).\n"
+                   "Downloads go to DEST.fdp-part and are renamed after the adler32 checksum\n"
+                   "reported by dCache has been verified.",
                    fixed, pos, hidden, vm))
             return 0;
-        if (args.size() < 2) throw po::error("need at least one SOURCE and a DEST");
-        std::string dest = args.back();
-        args.pop_back();
+        if (args.empty()) throw po::error("need at least one SOURCE");
+        std::string dest = ".";
+        if (args.size() > 1) {
+            dest = args.back();
+            args.pop_back();
+        }
         auto client = make_client(c);
         ProgressPrinter printer(!c.quiet && !c.json && (progress || stderr_is_tty()));
         TransferOptions opts;

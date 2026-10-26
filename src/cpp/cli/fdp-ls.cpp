@@ -24,12 +24,13 @@ int main(int argc, char **argv) {
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-ls", "[options] [PATH|URL]...",
                    "List files on the Fermi Data Platform.  PATH is an absolute namespace path\n"
-                   "(/amsc/public/dune), a path relative to /amsc (public/dune), or a\n"
-                   "https://, davs:// or root:// URL.  Default: /amsc.",
+                   "(/amsc/public/dune), a path relative to the fdp-cd directory (public/dune\n"
+                   "while that is /amsc), or a https://, davs:// or root:// URL.  Default: the\n"
+                   "fdp-cd directory (fdp-pwd).",
                    visible, pos, hidden, vm))
             return 0;
         auto client = make_client(c);
-        if (paths.empty()) paths.push_back(client->config().base_path);
+        if (paths.empty()) paths.push_back(".");
 
         std::vector<Entry> all;
         int rc = 0;

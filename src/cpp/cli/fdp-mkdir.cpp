@@ -19,7 +19,8 @@ int main(int argc, char **argv) {
         pos.add("path", -1);
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-mkdir", "[options] PATH...",
-                   "Create directories on the Fermi Data Platform (uses the project's write role).",
+                   "Create directories on the Fermi Data Platform (uses the project's write role).\n"
+                   "Relative paths are taken under the fdp-cd directory (fdp-pwd).",
                    visible, pos, hidden, vm))
             return 0;
         if (paths.empty()) throw po::error("no PATH given");

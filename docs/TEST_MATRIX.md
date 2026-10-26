@@ -14,6 +14,16 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.11.0 additions (2026-10-26, macOS 26 arm64, AppleClang, worktree build without Qt)
+
+| Suite | Test | Result | Covers |
+|---|---|---|---|
+| libfdp unit | `LocationTest::working_directory` | pass | `storage.cwd` absolute/relative/`.`/`..`, absolute paths and URLs unaffected, empty = base_path, `set/get storage.cwd` |
+| CLI end-to-end | `test_cd_pwd_and_relative_paths` | pass | fdp-cd relative/absolute/URL/`-`/no-arg/--no-check/--json; not-a-directory (2) and missing (5) leave state alone; fdp-pwd --json source; fdp-ls default; fdp-get/put one-argument forms; stat/mkdir/rm relative; precedence `--cwd` > `FDP_STORAGE_CWD` > state file; `FDP_SESSION` separate files; foreign-endpoint URL rejected |
+| all ctest suites | c-api, cli-mock (pytest incl. Python API), unit | 3/3 pass | fdp-qt-tests not built in this run (no Qt changes) |
+
+Not yet run for 0.11.0: Linux (AL8/AL9), Windows (`%APPDATA%\fdp\cwd`), live production check of `fdp-cd` into a token-protected directory (anonymous: `fdp-cd public/treasure/aoj/data && fdp-ls -l` against amsc.fnal.gov passes).
+
 ## Platform / toolchain matrix
 
 | Platform | Compiler | Python | XRootD | Qt | Build | Tests | Notes |

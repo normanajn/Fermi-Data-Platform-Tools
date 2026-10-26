@@ -1,8 +1,12 @@
 // common_cli.cpp - shared option handling for fdp-* tools.
 #include "common_cli.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -34,6 +38,8 @@ po::options_description common_options(Common &c, bool transfer) {
         ("protocol", po::value(&c.protocol)->value_name("webdav|xrootd"),
          "protocol for bare /amsc/... paths (default: webdav)")
         ("server", po::value(&c.server)->value_name("URL"), "WebDAV server URL (default: https://amsc.fnal.gov:2880)")
+        ("cwd", po::value(&c.cwd)->value_name("DIR"),
+         "remote directory for relative paths (default: the fdp-cd directory, else /amsc)")
         ("ca-path", po::value(&c.ca_path)->value_name("DIR"), "CA certificate directory")
         ("no-browser", po::bool_switch(&c.no_browser), "never start a browser login when a token is needed")
         ("json", po::bool_switch(&c.json), "machine-readable JSON output")
@@ -47,8 +53,53 @@ po::options_description common_options(Common &c, bool transfer) {
     return o;
 }
 
+std::string cwd_state_file() {
+    std::string name = "cwd";
+    const char *session = std::getenv("FDP_SESSION");
+    if (session && *session) {
+        name += ".";
+        for (const char *p = session; *p; ++p) name += std::isalnum(static_cast<unsigned char>(*p)) || *p == '-' ? *p : '_';
+    }
+    return user_config_dir() + "/" + name;
+}
+
+CwdState load_cwd_state() {
+    CwdState s;
+    std::ifstream in(cwd_state_file());
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("cwd: ", 0) == 0) s.cwd = line.substr(5);
+        else if (line.rfind("previous: ", 0) == 0) s.previous = line.substr(10);
+    }
+    return s;
+}
+
+void save_cwd_state(const CwdState &s) {
+    namespace fs = std::filesystem;
+    fs::path file = cwd_state_file();
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    fs::path tmp = file;
+    tmp += ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        out << "# fdp-cd state: remote working directory of the fdp-* tools\n"
+            << "cwd: " << s.cwd << "\n";
+        if (!s.previous.empty()) out << "previous: " << s.previous << "\n";
+        if (!out) throw Error(ErrorCode::Generic, "cannot write " + tmp.string());
+    }
+    fs::rename(tmp, file, ec);
+    if (ec) throw Error(ErrorCode::Generic, "cannot write " + file.string() + ": " + ec.message());
+}
+
 Config make_config(const Common &c) {
     Config cfg = Config::load(c.config_file, c.env_file);
+    const char *env_cwd = std::getenv("FDP_STORAGE_CWD");
+    if (!env_cwd || !*env_cwd) {
+        CwdState st = load_cwd_state();
+        if (!st.cwd.empty()) cfg.cwd = st.cwd;
+    }
     for (const auto &kv : c.sets) {
         auto eq = kv.find('=');
         if (eq == std::string::npos) throw Error(ErrorCode::Usage, "--set expects KEY=VALUE, got '" + kv + "'");
@@ -60,6 +111,7 @@ Config make_config(const Common &c) {
     if (!c.protocol.empty()) cfg.set("storage.default_protocol", c.protocol);
     if (!c.server.empty()) cfg.webdav_url = c.server;
     if (!c.ca_path.empty()) cfg.ca_path = c.ca_path;
+    if (!c.cwd.empty()) cfg.cwd = c.cwd;
     if (c.parallel > 0) cfg.parallel = c.parallel;
     if (c.no_verify) cfg.verify_checksum = false;
     return cfg;

@@ -1,7 +1,7 @@
 # Using the Fermi Data Platform tools
 
 This guide is organised by task. Every example is a complete command line.
-Man pages: `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
+Man pages: `fdp-cd(1)`, `fdp-pwd(1)`, `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
 `fdp-stat(1)`, `fdp-tpc(1)`, `fdp-meta(1)`, `fdp-token(1)`, `fdp-diag(1)`,
 `libfdp(3)`, `fdp_c(3)`, `fdptools(3)`. Read them in place with:
 
@@ -15,9 +15,11 @@ install prefix). The FDP documentation is at
 
 ## 1. Paths, roles and configuration in one page
 
-* Remote paths can be absolute (`/amsc/dune/scratch/x`), relative to `/amsc`
-  (`dune/scratch/x`), or URLs: `https://amsc.fnal.gov:2880/amsc/...`,
-  `davs://...`, `root://amsc.fnal.gov//amsc/...`.
+* Remote paths can be absolute (`/amsc/dune/scratch/x`), relative to the
+  remote working directory (`dune/scratch/x`, `../x`), or URLs:
+  `https://amsc.fnal.gov:2880/amsc/...`, `davs://...`,
+  `root://amsc.fnal.gov//amsc/...`.  The working directory is `/amsc` until
+  changed with `fdp-cd` (section 3a).
 * `/amsc/public/...` is world-readable. Reads there over WebDAV go out **without**
   a token.
 * For everything else the project is the first component under `/amsc`.
@@ -91,7 +93,7 @@ role tokens, unless a role is forced with `--role`. To ignore them, set
 ## 3. Listing and inspecting
 
 ```sh
-fdp-ls                                           # /amsc
+fdp-ls                                           # the working directory (fdp-pwd)
 fdp-ls -lH /amsc/public/treasure/aoj/data        # long, human sizes
 fdp-ls -R /amsc/public/treasure/aoj              # recursive
 fdp-ls --json /amsc/dune/scratch                 # JSON (duneread)
@@ -101,13 +103,49 @@ fdp-stat /amsc/public/treasure/aoj/data/RunG_batch0.h5
 `fdp-stat` prints the size, the modification time, the dCache adler32, and the
 https and root URLs.
 
+## 3a. Remote working directory (fdp-cd, fdp-pwd)
+
+`fdp-cd` sets the directory against which every `fdp-*` tool resolves relative
+remote paths; `fdp-pwd` prints it.  Absolute paths and URLs are unaffected.
+
+```sh
+fdp-cd /amsc/dune/scratch/$USER        # checked on the server (duneread): must be a directory
+fdp-pwd                                # /amsc/dune/scratch/anorman
+fdp-ls -l                              # lists it
+fdp-put results.h5                     # -> /amsc/dune/scratch/anorman/results.h5 (DEST defaults to it)
+fdp-put -R ./run42 run42               # -> .../anorman/run42
+fdp-cd run42 && fdp-get file1.h5       # -> ./file1.h5 (local DEST defaults to .)
+fdp-cd ..                              # relative to the current one
+fdp-cd -                               # previous directory (printed)
+fdp-cd                                 # back to /amsc
+fdp-cd --no-check /amsc/dune/scratch/$USER/later   # not created yet
+fdp-pwd --url                          # https://amsc.fnal.gov:2880/amsc/dune/scratch/anorman
+```
+
+Where it is kept and what wins:
+
+| source (highest first) | example |
+|---|---|
+| `--cwd DIR` or `--set storage.cwd=DIR` on any tool | `fdp-ls --cwd /amsc/public` |
+| `FDP_STORAGE_CWD` | `FDP_STORAGE_CWD=/amsc/public fdp-ls` |
+| `fdp-cd` state file `~/.config/fdp/cwd` (`cwd.$FDP_SESSION` if set) | `fdp-cd /amsc/dune` |
+| `storage.cwd` in `.env` / `fdp.yaml` | `storage: {cwd: /amsc/dune}` |
+| `storage.base_path` | `/amsc` |
+
+The state file is per user and shared by all shells, like a bookmark.  For a
+separate working directory per shell (closer to the shell's own `cd`), add
+`export FDP_SESSION=$$` to `~/.zshrc` / `~/.bashrc`.  `fdp-pwd -v` (or
+`--json`) names the source in effect.  The GUIs (fdp-qt, FDP Browser) and the
+Python `fdptools.FDP()` do not read the state file; they use `storage.cwd`
+from the configuration or `FDP_STORAGE_CWD` only.
+
 ## 4. Downloading
 
 ```sh
 fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5 .
 fdp-get /amsc/public/amsc.txt /tmp/amsc.txt
 fdp-get -R -j 8 /amsc/public/treasure/aoj/data ./aoj-data   # recursive, 8 parallel
-fdp-get -rn /amsc/public/treasure/aoj ./aoj                  # dry run: show the plan
+fdp-get -Rn /amsc/public/treasure/aoj ./aoj                  # dry run: show the plan
 fdp-get --skip-existing -R /amsc/dune/scratch/run42 ./       # only missing files
 fdp-get -f /amsc/public/amsc.txt ./                          # overwrite local copy
 fdp-get --resume /amsc/public/treasure/aoj/data/RunG_batch1.h5 ./RunG_batch1.h5
@@ -148,8 +186,8 @@ afterwards.
 ```sh
 fdp-mkdir -p /amsc/dune/scratch/anorman/run43/raw
 fdp-rm /amsc/dune/scratch/anorman/results.h5           # asks for confirmation
-fdp-rm -rn /amsc/dune/scratch/anorman/run42            # what would go
-fdp-rm -rf /amsc/dune/scratch/anorman/run42            # no prompt
+fdp-rm -Rn /amsc/dune/scratch/anorman/run42            # what would go
+fdp-rm -Rf /amsc/dune/scratch/anorman/run42            # no prompt
 ```
 
 ## 7. Third-party copy (server to server)

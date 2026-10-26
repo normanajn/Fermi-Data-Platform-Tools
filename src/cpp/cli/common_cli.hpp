@@ -23,6 +23,7 @@ struct Common {
     std::string protocol;
     std::string server;
     std::string ca_path;
+    std::string cwd;                   // --cwd DIR
     int parallel = 0;
     bool verbose = false;
     bool quiet = false;
@@ -37,8 +38,21 @@ po::options_description common_options(Common &c, bool transfer);
 // -R/--recursive for fdp-get / fdp-put / fdp-rm (as fdp-ls -R).
 void add_recursive_option(po::options_description &visible, bool &recursive, const char *help);
 
-// Build the effective configuration: file < .env < environment < command line.
+// Build the effective configuration: file < .env < fdp-cd state < environment
+// < command line.
 Config make_config(const Common &c);
+
+// Remote working directory kept by fdp-cd.  The state file is
+// <user_config_dir>/cwd, or cwd.<FDP_SESSION> when $FDP_SESSION is set (one
+// directory per shell with `export FDP_SESSION=$$`).  It supplies
+// storage.cwd unless $FDP_STORAGE_CWD, --cwd or --set storage.cwd is given.
+struct CwdState {
+    std::string cwd;        // absolute namespace path; empty: not set
+    std::string previous;   // for fdp-cd -
+};
+std::string cwd_state_file();
+CwdState load_cwd_state();
+void save_cwd_state(const CwdState &s);
 
 // Client with the login mode derived from the options.
 std::unique_ptr<Client> make_client(const Common &c);

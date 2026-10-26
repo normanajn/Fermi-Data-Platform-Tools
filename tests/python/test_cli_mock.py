@@ -203,7 +203,7 @@ def test_config_override_order(run, tmp_path, mock):
 
 
 def test_usage_errors(run):
-    assert run("fdp-get", "/only/one").returncode == 2
+    assert run("fdp-get").returncode == 2
     assert run("fdp-ls", "--bogus").returncode == 2
     assert run("fdp-put", "--replace", "--skip-existing", "a", "b").returncode == 2
 
@@ -313,3 +313,60 @@ def test_dash_r_is_rejected_everywhere(run, mock):
         r = run(*argv, token=False)
         assert r.returncode == 2, argv
         assert "use --role ROLE" in r.stderr and "-R (--recursive)" in r.stderr, r.stderr
+
+
+def test_cd_pwd_and_relative_paths(run, tmp_path, mock):
+    def pwd(**kw):
+        r = run("fdp-pwd", "--json", token=False, **kw)
+        assert r.returncode == 0, r.stderr
+        return json.loads(r.stdout)
+
+    assert pwd() == {"cwd": "/amsc", "url": mock.url + "/amsc", "source": "default (storage.base_path)"}
+    r = run("fdp-cd", "public/dune", token=False)
+    assert r.returncode == 0 and r.stdout == "", r.stderr
+    state = tmp_path / "xdg" / "fdp" / "cwd"
+    assert "cwd: /amsc/public/dune" in state.read_text()
+    assert pwd()["cwd"] == "/amsc/public/dune" and pwd()["source"] == str(state)
+    assert run("fdp-pwd", token=False).stdout == "/amsc/public/dune\n"
+    # fdp-ls defaults to the working directory; fdp-get takes relative
+    # sources from it and defaults DEST to the local directory.
+    assert run("fdp-ls", token=False).stdout.split() == ["hello.txt"]
+    r = run("fdp-get", "hello.txt", token=False)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "hello.txt").read_text() == "hello world\n"
+    # Not a directory / missing: the state is left alone.
+    r = run("fdp-cd", "hello.txt", token=False)
+    assert r.returncode == 2 and "not a directory" in r.stderr
+    assert run("fdp-cd", "nothere").returncode == 5
+    assert pwd()["cwd"] == "/amsc/public/dune"
+    # Relative to the current directory, then upload/stat/mkdir/rm there.
+    assert run("fdp-cd", "../../dune").returncode == 0
+    src = tmp_path / "up.bin"
+    src.write_bytes(os.urandom(4096))
+    r = run("fdp-put", src)
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "up.bin").read_bytes() == src.read_bytes()
+    st = json.loads(run("fdp-stat", "--json", "up.bin").stdout)
+    assert st[0]["path"] == "/amsc/dune/up.bin"
+    assert run("fdp-mkdir", "sub").returncode == 0 and (mock.root / "amsc" / "dune" / "sub").is_dir()
+    assert run("fdp-rm", "-Rf", "sub").returncode == 0 and not (mock.root / "amsc" / "dune" / "sub").exists()
+    # cd - swaps with the previous directory and prints it.
+    r = run("fdp-cd", "-", token=False)
+    assert r.returncode == 0 and r.stdout == "/amsc/public/dune\n", r.stderr
+    assert json.loads(run("fdp-cd", "--json", "-").stdout) == {"cwd": "/amsc/dune", "previous": "/amsc/public/dune"}
+    # Precedence: --cwd > FDP_STORAGE_CWD > state file; FDP_SESSION selects another state file.
+    e = {"FDP_STORAGE_CWD": "/amsc/public"}
+    assert pwd(extra_env=e) == {"cwd": "/amsc/public", "url": mock.url + "/amsc/public",
+                                "source": "environment (FDP_STORAGE_CWD)"}
+    assert run("fdp-ls", "--cwd", "/amsc/public/dune", token=False, extra_env=e).stdout.split() == ["hello.txt"]
+    assert pwd(extra_env={"FDP_SESSION": "1234"})["cwd"] == "/amsc"
+    assert run("fdp-cd", "--no-check", "/amsc/dune/later", extra_env={"FDP_SESSION": "1234"}).returncode == 0
+    assert pwd(extra_env={"FDP_SESSION": "1234"})["cwd"] == "/amsc/dune/later"
+    assert (tmp_path / "xdg" / "fdp" / "cwd.1234").is_file()
+    assert pwd()["cwd"] == "/amsc/dune"
+    # A URL is accepted only on the configured endpoint; no argument resets.
+    assert run("fdp-cd", mock.url + "/amsc/public", token=False).returncode == 0
+    assert pwd()["cwd"] == "/amsc/public"
+    r = run("fdp-cd", "--no-check", "https://elsewhere.invalid:2880/amsc/public", token=False)
+    assert r.returncode == 2 and "configured endpoint" in r.stderr
+    assert run("fdp-cd", token=False).returncode == 0 and pwd()["cwd"] == "/amsc"

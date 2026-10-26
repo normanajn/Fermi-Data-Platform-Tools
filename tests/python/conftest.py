@@ -99,6 +99,9 @@ def env(mock, tmp_path):
         "FDP_TOKEN_DIR": str(tmp_path / "tokens"),
         "FDP_TRANSFER_RETRIES": "1",
         "FDP_METACAT_TOKEN_FILE": str(tmp_path / "metacat_token"),
+        # fdp-cd state (user_config_dir()/cwd) must not come from the user's account.
+        "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
+        "APPDATA": str(tmp_path / "appdata"),
     })
     return e
 

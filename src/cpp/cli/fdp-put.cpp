@@ -33,17 +33,22 @@ int main(int argc, char **argv) {
         po::positional_options_description pos;
         pos.add("arg", -1);
         po::variables_map vm;
-        if (!parse(argc, argv, "fdp-put", "[options] SOURCE... DEST",
+        if (!parse(argc, argv, "fdp-put", "[options] SOURCE... [DEST]",
                    "Upload local files or (with -R) directories to DEST on the Fermi Data\n"
-                   "Platform.  dCache does not overwrite files: an existing destination is an\n"
+                   "Platform.  A relative DEST is taken under the fdp-cd directory (fdp-pwd);\n"
+                   "with one SOURCE, DEST defaults to that directory.\n"
+                   "dCache does not overwrite files: an existing destination is an\n"
                    "error unless --replace or --skip-existing is given.  The adler32 checksum\n"
                    "is sent with the upload and compared with dCache's afterwards.",
                    opts_desc, pos, hidden, vm))
             return 0;
-        if (args.size() < 2) throw po::error("need at least one SOURCE and a DEST");
+        if (args.empty()) throw po::error("need at least one SOURCE");
         if (replace && skip) throw po::error("--replace and --skip-existing are mutually exclusive");
-        std::string dest = args.back();
-        args.pop_back();
+        std::string dest = "./";   // the remote working directory, as a directory
+        if (args.size() > 1) {
+            dest = args.back();
+            args.pop_back();
+        }
         auto client = make_client(c);
         ProgressPrinter printer(!c.quiet && !c.json && (progress || stderr_is_tty()));
         TransferOptions opts;

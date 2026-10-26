@@ -87,6 +87,7 @@ const std::vector<Field> &fields() {
         str_field("endpoints.amsc_data_api", &Config::amsc_data_api_url),
         str_field("storage.base_path", &Config::base_path),
         str_field("storage.public_path", &Config::public_path),
+        str_field("storage.cwd", &Config::cwd),
         {"storage.default_protocol",
          [](Config &c, const std::string &v) {
              std::string l = util::lower(v);

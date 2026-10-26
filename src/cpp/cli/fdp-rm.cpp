@@ -32,6 +32,7 @@ int main(int argc, char **argv) {
         po::variables_map vm;
         if (!parse(argc, argv, "fdp-rm", "[options] PATH...",
                    "Remove files (and with -R, directories) on the Fermi Data Platform.\n"
+                   "Relative paths are taken under the fdp-cd directory (fdp-pwd).\n"
                    "Asks for confirmation unless -f is given or stdin is not a terminal.",
                    opts_desc, pos, hidden, vm))
             return 0;

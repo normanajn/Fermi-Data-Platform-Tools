@@ -4,7 +4,8 @@
 
 Tools for the Fermi Data Platform (FDP): a C++17 library **libfdp** (with a C ABI
 and pybind11 bindings `fdptools`) and the `fdp-*` command-line tools for listing,
-downloading and uploading files on the FDP dCache (`amsc.fnal.gov`, WebDAV port
+downloading and uploading files (relative paths resolve against a remote
+working directory kept by `fdp-cd` / `fdp-pwd`) on the FDP dCache (`amsc.fnal.gov`, WebDAV port
 2880 and XRootD), third-party copy, MetaCat / AmSC catalog metadata
 (generate, validate, declare, query) and Globus transfers through the AmSC data
 movement API; plus two GUIs on the same core: **fdp-qt** (Qt6 Widgets, all
@@ -20,6 +21,7 @@ role.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
 source venv/bin/activate                      # htgettoken on PATH
 build/fdp-diag                                # endpoints, htgettoken, tokens
 build/fdp-ls -l /amsc/public/treasure/aoj/data
+build/fdp-cd /amsc/dune/scratch/$USER && build/fdp-pwd   # relative paths now resolve there
 build/fdp-token get --role duneread               # browser login the first time
 build/fdp-get -R /amsc/public/treasure/aoj ./aoj
 build/fdp-put -R ./results /amsc/dune/scratch/$USER/     # dunewrite
@@ -42,6 +44,10 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
   `src/cpp/cli` (one executable per tool, Boost.Program_options),
   `src/cpp/qt` (fdp-qt), `src/swift` (XcodeGen project, FDP Browser),
   `python/bindings.cpp` + `src/fdptools` (Python).
+- Relative remote paths resolve against `storage.cwd` (`Location::parse`),
+  default `storage.base_path`.  The CLIs fill it from the fdp-cd state file
+  `~/.config/fdp/cwd[.$FDP_SESSION]` (common_cli.cpp), ranked below
+  `FDP_STORAGE_CWD` and `--cwd`; GUIs and Python do not read that file.
 - Client::get/put plan the file list, then transfer files in parallel with
   OpenMP; each backend call fetches the role token it needs (TokenManager is
   thread-safe; htgettoken runs serialised).  Public WebDAV reads go without a
@@ -64,7 +70,8 @@ endpoints: {webdav: https://amsc.fnal.gov:2880, xrootd: root://amsc.fnal.gov,
             metacat: https://metacat.fnal.gov:9443/amsc_meta_prod/app,
             metacat_auth: https://metacat.fnal.gov:8143/auth/amsc,
             amsc_data_api: https://amsc-data-api.nersc.gov}
-storage: {base_path: /amsc, public_path: /amsc/public, default_protocol: webdav}
+storage: {base_path: /amsc, public_path: /amsc/public, default_protocol: webdav,
+          cwd: ""}           # relative-path base; "" = base_path; fdp-cd state file outranks it
 token: {vault: htvaultprod.fnal.gov, issuer: amsc, htgettoken: htgettoken, min_lifetime: 300, honor_env: true}
 roles:                       # /amsc/<project> -> roles; unlisted: <project>read/<project>write
   dune: {read: duneread, write: dunewrite}

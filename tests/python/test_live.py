@@ -24,8 +24,9 @@ PUBLIC_FILE = "/amsc/public/treasure/aoj/data/RunG_batch0.h5"
 
 @pytest.fixture
 def live(bindir, tmp_path):
-    env = {k: v for k, v in os.environ.items() if k != "FDP_CONFIG"}
+    env = {k: v for k, v in os.environ.items() if k not in ("FDP_CONFIG", "FDP_STORAGE_CWD")}
     env.setdefault("FDP_ENV_FILE", os.devnull)
+    env["FDP_SESSION"] = "pytest-live"   # ignore the user's fdp-cd directory
 
     def _run(tool, *args, check=False):
         r = subprocess.run([os.path.join(bindir, tool), "--no-browser", *map(str, args)], env=env,

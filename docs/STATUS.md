@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-20 (version 0.10.0).  Phases follow the approved plan;
+Last updated: 2026-10-26 (version 0.11.0).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,14 @@ Last updated: 2026-10-20 (version 0.10.0).  Phases follow the approved plan;
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.11.0: remote working directory (D37): `fdp-cd [DIR|-]` and `fdp-pwd [--url]`;
+relative remote paths in every tool resolve against it (`storage.cwd`, state
+file `~/.config/fdp/cwd[.$FDP_SESSION]`, `FDP_STORAGE_CWD`, `--cwd`);
+`fdp-ls` without PATH lists it; `fdp-get SRC` / `fdp-put SRC` default DEST to
+the local `.` / the remote working directory.  Non-breaking: until `fdp-cd` is
+used, relative paths are still taken under `/amsc`.  Also: "is a directory"
+errors now say `use -R`, and USAGE.md examples no longer use the rejected `-r`.
 
 0.10.0: command-line change (D36): `--role` has no short form, recursion is
 `-R`/`--recursive` in fdp-ls/get/put/rm, and `-r` is rejected everywhere with

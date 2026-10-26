@@ -148,7 +148,7 @@ TransferResult Client::remove(const std::string &remote, bool recursive, bool dr
     TransferResult result;
     std::vector<Entry> order;   // post-order: children before their directory
     if (top.is_dir()) {
-        if (!recursive) throw Error(ErrorCode::Usage, loc.path + " is a directory (use -r)");
+        if (!recursive) throw Error(ErrorCode::Usage, loc.path + " is a directory (use -R)");
         auto all = list(remote, true);
         // list() is pre-order; deleting in reverse gives children first.
         order.assign(all.rbegin(), all.rend());
@@ -224,7 +224,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
                 TransferItem item;
                 item.source = loc.path;
                 item.status = ItemStatus::Failed;
-                item.error = "is a directory (use -r)";
+                item.error = "is a directory (use -R)";
                 item.code = static_cast<int>(ErrorCode::Usage);
                 result.items.push_back(item);
                 continue;
@@ -350,7 +350,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 TransferItem item;
                 item.source = src;
                 item.status = ItemStatus::Failed;
-                item.error = "is a directory (use -r)";
+                item.error = "is a directory (use -R)";
                 item.code = static_cast<int>(ErrorCode::Usage);
                 result.items.push_back(item);
                 continue;
