@@ -77,6 +77,14 @@ value parse_args(const char *json) {
 std::string get_s(const value &v, const char *k, const std::string &d = "") { return fdp::json::get_string(as_obj(v), k, d); }
 bool get_b(const value &v, const char *k, bool d = false) { return fdp::json::get_bool(as_obj(v), k, d); }
 std::int64_t get_i(const value &v, const char *k, std::int64_t d = 0) { return fdp::json::get_int(as_obj(v), k, d); }
+std::vector<std::string> get_strings(const value &v, const char *k) {
+    std::vector<std::string> out;
+    auto it = as_obj(v).find(k);
+    if (it != as_obj(v).end() && it->value().is_array())
+        for (const auto &x : it->value().as_array())
+            if (x.is_string()) out.emplace_back(x.as_string().data(), x.as_string().size());
+    return out;
+}
 
 // JSON value -> text, for arguments that carry nested JSON (metadata, files).
 std::string get_json(const value &v, const char *k, const std::string &d) {
@@ -383,8 +391,11 @@ int fdp_metacat(fdp_client *c, const char *op_c, const char *args_json, char **j
             g.recursive = get_b(a, "recursive", true);
             g.sha256 = get_b(a, "sha256", true);
             g.remote_path = get_s(a, "remote_path");
-            auto res = get_b(a, "remote") ? fdp::amsc::generate_remote(*c->client, get_s(a, "directory"), g)
-                                          : fdp::amsc::generate_local(c->client->config(), get_s(a, "directory"), g);
+            // "paths": a selection of remote files and directories (GUIs).
+            auto paths = get_strings(a, "paths");
+            auto res = !paths.empty()      ? fdp::amsc::generate_remote_selection(*c->client, paths, g)
+                       : get_b(a, "remote") ? fdp::amsc::generate_remote(*c->client, get_s(a, "directory"), g)
+                                            : fdp::amsc::generate_local(c->client->config(), get_s(a, "directory"), g);
             object o;
             o["files"] = fdp::json::parse(res.files_json.empty() ? "[]" : res.files_json, "files");
             o["count"] = res.count;

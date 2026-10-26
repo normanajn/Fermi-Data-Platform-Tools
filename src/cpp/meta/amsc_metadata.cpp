@@ -14,6 +14,8 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <map>
+#include <set>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -176,39 +178,103 @@ GenerateResult generate_local(const Config &config, const std::string &dir, cons
     return res;
 }
 
-GenerateResult generate_remote(Client &client, const std::string &remote_dir, const GenerateOptions &opts) {
-    Location dir = client.location(remote_dir);
-    auto entries = client.list(remote_dir, opts.recursive);
+namespace {
+
+// One batch of remote files to describe: entries named relative to base.
+struct RemoteBatch {
+    Location base;
+    std::vector<Entry> entries;
+};
+
+// Records for the files of every batch.  Names are validated and files read
+// for sha256 only here, so only the batches' own files are touched.
+GenerateResult remote_records(Client &client, const std::vector<RemoteBatch> &batches, const GenerateOptions &opts) {
     GenerateResult res;
     json::bj::array out;
-    int total = static_cast<int>(entries.size()), index = 0;
-    for (const auto &e : entries) {
-        ++index;
-        if (e.is_dir()) continue;
-        std::string rel = e.path.substr(dir.path.size());
-        while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
-        if (!opts.extension.empty() && !util::ends_with(rel, opts.extension)) continue;
-        std::string name = metacat_name(rel, opts.nsubdirs);
-        if (!handle_name(name, opts, res)) continue;
-        if (opts.progress && !opts.progress(e.path, index, total)) throw Error(ErrorCode::Cancelled, "cancelled");
-        if (!res.bad.empty()) continue;
-        std::map<std::string, std::string> cs;
-        auto ad = e.checksums.find("adler32");
-        if (ad != e.checksums.end() && !ad->second.empty()) cs["adler32"] = ad->second;
-        if (opts.sha256) {
-            Sha256 s;
-            Location fl = dir;
-            fl.path = e.path;
-            client.read(fl.url(), [&](const char *d, size_t n) {
-                s.update(d, n);
-                return true;
-            });
-            cs["sha256"] = s.hex();
+    std::set<std::string> done;   // a file reached twice is described once
+    int total = 0, index = 0;
+    for (const auto &b : batches) total += static_cast<int>(b.entries.size());
+    for (const auto &b : batches) {
+        for (const auto &e : b.entries) {
+            ++index;
+            if (e.is_dir() || !done.insert(e.path).second) continue;
+            std::string rel = e.path.substr(std::min(e.path.size(), b.base.path.size()));
+            while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
+            if (!opts.extension.empty() && !util::ends_with(rel, opts.extension)) continue;
+            std::string name = metacat_name(rel, opts.nsubdirs);
+            if (!handle_name(name, opts, res)) continue;
+            if (opts.progress && !opts.progress(e.path, index, total)) throw Error(ErrorCode::Cancelled, "cancelled");
+            if (!res.bad.empty()) continue;
+            std::map<std::string, std::string> cs;
+            auto ad = e.checksums.find("adler32");
+            if (ad != e.checksums.end() && !ad->second.empty()) cs["adler32"] = ad->second;
+            if (opts.sha256) {
+                Sha256 s;
+                Location fl = b.base;
+                fl.path = e.path;
+                client.read(fl.url(), [&](const char *d, size_t n) {
+                    s.update(d, n);
+                    return true;
+                });
+                cs["sha256"] = s.hex();
+            }
+            out.push_back(file_record(client.config(), opts, name, e.path, e.size, cs));
         }
-        out.push_back(file_record(client.config(), opts, name, e.path, e.size, cs));
     }
     finish(res, out);
     return res;
+}
+
+bool under(const std::string &path, const std::string &dir) {
+    return dir == "/" ? path.size() > 1 : util::starts_with(path, dir + "/");
+}
+
+}  // namespace
+
+GenerateResult generate_remote(Client &client, const std::string &remote_dir, const GenerateOptions &opts) {
+    Location dir = client.location(remote_dir);
+    return remote_records(client, {{dir, client.list(remote_dir, opts.recursive)}}, opts);
+}
+
+GenerateResult generate_remote_selection(Client &client, const std::vector<std::string> &paths,
+                                         const GenerateOptions &opts) {
+    // Classify the selection; directories are listed (recursively if
+    // opts.recursive), files are described on their own, without listing or
+    // reading their siblings.
+    std::map<std::string, Entry> dirs, files;   // by absolute path: sorted, deduplicated
+    std::map<std::string, Location> where;
+    for (const auto &p : paths) {
+        Location loc = client.location(p);
+        Entry e = client.stat(p);
+        if (!e.is_dir() && e.checksums.find("adler32") == e.checksums.end()) e = client.stat(p, true);
+        e.path = loc.path;
+        where[loc.path] = loc;
+        (e.is_dir() ? dirs : files)[loc.path] = e;
+    }
+    // A directory or file already covered by a selected directory is dropped.
+    auto covered = [&](const std::string &path) {
+        for (const auto &[d, de] : dirs) {
+            if (d == path) continue;
+            if (opts.recursive ? under(path, d) : (under(path, d) && path.find('/', d.size() + 1) == std::string::npos))
+                return true;
+        }
+        return false;
+    };
+    std::vector<RemoteBatch> batches;
+    for (const auto &[d, de] : dirs) {
+        if (opts.recursive && covered(d)) continue;
+        batches.push_back({where[d], client.list(where[d].url(), opts.recursive)});
+    }
+    std::map<std::string, RemoteBatch> by_parent;   // selected files, grouped by directory
+    for (const auto &[f, fe] : files) {
+        if (covered(f)) continue;
+        Location parent = where[f].parent();
+        auto &b = by_parent[parent.path];
+        b.base = parent;
+        b.entries.push_back(fe);
+    }
+    for (auto &[_, b] : by_parent) batches.push_back(std::move(b));
+    return remote_records(client, batches, opts);
 }
 
 std::string dataset_metadata(const Config &config, const std::string &dataset, const std::string &description,

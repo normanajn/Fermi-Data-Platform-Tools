@@ -116,6 +116,16 @@ FDP_API GenerateResult generate_local(const Config &config, const std::string &d
 // Metadata for files already on FDP (listed over WebDAV).
 FDP_API GenerateResult generate_remote(Client &client, const std::string &remote_dir, const GenerateOptions &opts);
 
+// Metadata for a selection of remote files and directories (the GUIs'
+// "Declare to MetaCat"): directories are listed (recursively unless
+// opts.recursive is false); selected files are described on their own, so
+// unselected siblings are neither name-checked nor read for sha256.
+// Repeated paths, and files or subdirectories inside a selected directory,
+// are described once.  Names are relative to the listed directory, or the
+// file name for a selected file.
+FDP_API GenerateResult generate_remote_selection(Client &client, const std::vector<std::string> &paths,
+                                                 const GenerateOptions &opts);
+
 // Dataset-level metadata with the AmSC required fields.
 FDP_API std::string dataset_metadata(const Config &config, const std::string &dataset,
                                      const std::string &description, const std::string &remote_dir);

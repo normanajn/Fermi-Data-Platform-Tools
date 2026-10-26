@@ -149,3 +149,38 @@ def test_reconfigure_during_transfers(fdp, tmp_path):
     for t in threads:
         t.join()
     assert not errors, errors
+
+
+def test_generate_selection_touches_only_selected_files(fdp, mock):
+    # Issue #7: a selected file is described on its own: an invalid or
+    # unreadable sibling does not block it and siblings are not read.
+    d = mock.root / "amsc" / "dune" / "sel"
+    (d / "sub").mkdir(parents=True)
+    (d / "good.h5").write_bytes(b"good")
+    (d / "bad name.h5").write_bytes(b"bad")
+    (d / "big.h5").write_bytes(b"x" * 100000)
+    (d / "locked.h5").write_bytes(b"locked")
+    (d / "sub" / "s.h5").write_bytes(b"s")
+    os.chmod(d / "locked.h5", 0)
+    try:
+        mock.state.requests.clear()
+        r = fdp.metacat.generate_selection(["/amsc/dune/sel/good.h5"], "dune_x", "ds")
+        assert r["bad"] == [] and [f["name"] for f in r["files"]] == ["good.h5"]
+        assert r["files"][0]["metadata"]["fn.path"] == "/amsc/dune/sel/good.h5"
+        assert r["files"][0]["checksums"]["sha256"]
+        reads = {p for m, p, _ in mock.state.requests if m == "GET"}   # door + pool request per read
+        assert reads == {"/amsc/dune/sel/good.h5"}, reads
+        # the whole directory still checks every name
+        r = fdp.metacat.generate_selection(["/amsc/dune/sel/sub/s.h5", "/amsc/dune/sel/good.h5"], "dune_x", "ds",
+                                           sha256=False)
+        assert sorted(f["name"] for f in r["files"]) == ["good.h5", "s.h5"]
+        # repeats and overlaps are described once: the directory covers its files and subdirectory
+        r = fdp.metacat.generate_selection(["/amsc/dune/sel/sub", "/amsc/dune/sel/sub/s.h5", "/amsc/dune/sel/sub/",
+                                            "/amsc/dune/sel/sub/s.h5"], "dune_x", "ds", sha256=False)
+        assert [f["metadata"]["fn.path"] for f in r["files"]] == ["/amsc/dune/sel/sub/s.h5"]
+        os.chmod(d / "locked.h5", 0o644)   # the mock's PROPFIND checksums every entry
+        r = fdp.metacat.generate_selection(["/amsc/dune/sel", "/amsc/dune/sel/good.h5"], "dune_x", "ds",
+                                           sha256=False)
+        assert "bad name.h5" in r["bad"] and r["files"] == []
+    finally:
+        os.chmod(d / "locked.h5", 0o644)

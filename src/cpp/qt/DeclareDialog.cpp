@@ -110,31 +110,25 @@ void DeclareDialog::generate() {
     QStringList paths = paths_;
     setBusy(true, tr("Generating metadata (listing%1) ...").arg(g.sha256 ? tr(" and reading files for sha256") : QString()));
     auto *job = new Job([client, paths, g](Job &job) mutable -> QVariant {
-        QJsonArray all;
-        QStringList notes;
-        for (const auto &p : paths) {
-            fdp::Entry e = client->stat(p.toStdString());
-            std::string dir = e.is_dir() ? e.path : e.path.substr(0, e.path.find_last_of('/'));
-            fdp::amsc::GenerateOptions opt = g;
-            opt.progress = [&job](const std::string &f, int i, int n) {
-                return job.report(QString::fromStdString(f), i, n, i, n);
-            };
-            if (!e.is_dir()) opt.recursive = false;
-            auto r = fdp::amsc::generate_remote(*client, dir, opt);
-            if (!r.bad.empty()) {
-                QStringList bad;
-                for (const auto &b : r.bad) bad << QString::fromStdString(b);
-                throw fdp::Error(fdp::ErrorCode::Usage, ("invalid file names (choose ignore or fix):\n" + bad.join('\n')).toStdString());
-            }
-            for (const auto &s : r.skipped) notes << QObject::tr("skipped: %1").arg(QString::fromStdString(s));
-            for (const auto &s : r.renamed) notes << QObject::tr("renamed: %1").arg(QString::fromStdString(s));
-            for (const auto &f : QJsonDocument::fromJson(QByteArray::fromStdString(r.files_json)).array()) {
-                QJsonObject o = f.toObject();
-                // A file selection keeps only the selected files from its directory.
-                if (!e.is_dir() && o["metadata"].toObject()["fn.path"].toString() != p) continue;
-                all.append(o);
-            }
+        // One call for the whole selection: selected files are described on
+        // their own (siblings are neither name-checked nor read), directories
+        // recursively, overlaps once.
+        std::vector<std::string> sel;
+        for (const auto &p : paths) sel.push_back(p.toStdString());
+        fdp::amsc::GenerateOptions opt = g;
+        opt.progress = [&job](const std::string &f, int i, int n) {
+            return job.report(QString::fromStdString(f), i, n, i, n);
+        };
+        auto r = fdp::amsc::generate_remote_selection(*client, sel, opt);
+        if (!r.bad.empty()) {
+            QStringList bad;
+            for (const auto &b : r.bad) bad << QString::fromStdString(b);
+            throw fdp::Error(fdp::ErrorCode::Usage, ("invalid file names (choose ignore or fix):\n" + bad.join('\n')).toStdString());
         }
+        QStringList notes;
+        for (const auto &s : r.skipped) notes << QObject::tr("skipped: %1").arg(QString::fromStdString(s));
+        for (const auto &s : r.renamed) notes << QObject::tr("renamed: %1").arg(QString::fromStdString(s));
+        QJsonArray all = QJsonDocument::fromJson(QByteArray::fromStdString(r.files_json.empty() ? "[]" : r.files_json)).array();
         return QVariantList{QJsonDocument(all).toJson(QJsonDocument::Compact), notes};
     });
     connect(job, &Job::progress, this, [this](const QString &item, qint64 done, qint64 total) {

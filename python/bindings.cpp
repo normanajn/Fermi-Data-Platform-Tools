@@ -377,6 +377,37 @@ PYBIND11_MODULE(_native, m) {
           py::arg("dataset") = "", py::arg("extension") = "", py::arg("nsubdirs") = 0, py::arg("bad_names") = "abort",
           py::arg("description") = "", py::arg("remote_path") = "", py::arg("recursive") = true,
           py::arg("sha256") = true);
+    a.def("generate_selection",
+          [](Client &c, const std::vector<std::string> &paths, const std::string &ns, const std::string &dataset,
+             const std::string &extension, int nsubdirs, const std::string &bad_names, const std::string &description,
+             bool recursive, bool sha256) {
+              amsc::GenerateOptions g;
+              g.namespace_name = ns;
+              g.dataset = dataset;
+              g.extension = extension;
+              g.nsubdirs = nsubdirs;
+              g.bad_names = bad_names == "fix" ? amsc::BadNames::Fix
+                            : bad_names == "ignore" ? amsc::BadNames::Ignore
+                                                    : amsc::BadNames::Abort;
+              g.description = description;
+              g.recursive = recursive;
+              g.sha256 = sha256;
+              amsc::GenerateResult r;
+              {
+                  py::gil_scoped_release nogil;
+                  r = amsc::generate_remote_selection(c, paths, g);
+              }
+              py::dict d;
+              d["files_json"] = r.files_json;
+              d["count"] = r.count;
+              d["skipped"] = r.skipped;
+              d["renamed"] = r.renamed;
+              d["bad"] = r.bad;
+              return d;
+          },
+          py::arg("client"), py::arg("paths"), py::arg("namespace") = "", py::arg("dataset") = "",
+          py::arg("extension") = "", py::arg("nsubdirs") = 0, py::arg("bad_names") = "abort",
+          py::arg("description") = "", py::arg("recursive") = true, py::arg("sha256") = true);
     a.def("dataset_metadata", &amsc::dataset_metadata);
     a.def("validate",
           [](const std::string &ns, const std::string &files_json, const std::string &dataset_json) {

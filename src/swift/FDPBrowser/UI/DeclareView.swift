@@ -90,25 +90,20 @@ struct DeclareView: View {
         let paths = paths
         Task.detached {
             do {
-                var all: [[String: Any]] = []
-                var notes: [String] = []
-                for p in paths {
-                    let e = try client.stat(p)
-                    var a = args
-                    a["directory"] = e.isDirectory ? e.path : (e.path as NSString).deletingLastPathComponent
-                    if !e.isDirectory { a["recursive"] = false }
-                    let data = try client.metacat("generate", a)
-                    let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-                    if let bad = obj["bad"] as? [String], !bad.isEmpty {
-                        throw FDPError(code: 2, message: "invalid file names (choose ignore or fix):\n" + bad.joined(separator: "\n"))
-                    }
-                    notes += (obj["skipped"] as? [String] ?? []).map { "skipped: \($0)" }
-                    notes += (obj["renamed"] as? [String] ?? []).map { "renamed: \($0)" }
-                    for f in obj["files"] as? [[String: Any]] ?? [] {
-                        let fp = (f["metadata"] as? [String: Any])?["fn.path"] as? String
-                        if e.isDirectory || fp == e.path { all.append(f) }
-                    }
+                // One call for the whole selection (libfdp generate_remote_selection):
+                // selected files are described on their own, so siblings are neither
+                // name-checked nor read; directories recursively; overlaps once.
+                var a = args
+                a["paths"] = paths
+                let data = try client.metacat("generate", a)
+                let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+                if let bad = obj["bad"] as? [String], !bad.isEmpty {
+                    throw FDPError(code: 2, message: "invalid file names (choose ignore or fix):\n" + bad.joined(separator: "\n"))
                 }
+                var notes: [String] = []
+                notes += (obj["skipped"] as? [String] ?? []).map { "skipped: \($0)" }
+                notes += (obj["renamed"] as? [String] ?? []).map { "renamed: \($0)" }
+                let all = obj["files"] as? [[String: Any]] ?? []
                 let filesJSON = try JSONSerialization.data(withJSONObject: all)
                 let v = try client.metacat("validate", ["namespace": args["namespace"]!,
                                                          "files": String(data: filesJSON, encoding: .utf8)!])

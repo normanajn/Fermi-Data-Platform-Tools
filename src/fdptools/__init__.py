@@ -118,6 +118,13 @@ class MetaCatAPI:
         r["files"] = _json.loads(r.pop("files_json") or "[]")
         return r
 
+    def generate_selection(self, paths, namespace, dataset, **kw):
+        """Metadata for selected remote files and directories: siblings of a
+        selected file are neither name-checked nor read."""
+        r = _native.amsc.generate_selection(self._client, list(paths), namespace, dataset, **kw)
+        r["files"] = _json.loads(r.pop("files_json") or "[]")
+        return r
+
     @staticmethod
     def validate(namespace, files, dataset_metadata=None):
         return _native.amsc.validate(namespace, _json.dumps(files),
