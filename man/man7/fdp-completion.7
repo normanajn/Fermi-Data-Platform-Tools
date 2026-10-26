@@ -1,0 +1,123 @@
+'\" t
+.\" Generated documentation for Fermi Data Platform Tools
+.TH FDP\-COMPLETION 7 "2026-10-26" "fdp-tools 0.12.0" "Fermi Data Platform Tools"
+.SH NAME
+fdp\-completion \- zsh and bash completion for the fdp tools, including remote paths
+.SH SYNOPSIS
+.nf
+\fIprefix\fP/share/zsh/site\-functions/_fdp
+\fIprefix\fP/share/bash\-completion/completions/fdp\-\fItool\fP
+\fBfdp\-ls \-\-complete=\fP\fIPREFIX\fP
+\fBfdp\-ls \-\-complete\-roles\fP | \fB\-\-complete\-keys\fP
+\fBfdp\-\fP\fItool\fP \fB\-\-complete\-options\fP
+.fi
+.SH DESCRIPTION
+The completion scripts complete the options of every \fBfdp\-*\fP tool,
+their values, the subcommands of \fBfdp\-token\fP, \fBfdp\-meta\fP and
+\fBfdp\-globus\fP, local files, and paths on the Fermi Data Platform.
+.PP
+\fBRemote paths\fP are completed by listing the directory on the server:
+absolute (\fI/amsc/public/tr\fP\(->\fI/amsc/public/treasure/\fP), relative to
+the remote working directory set with \fBfdp\-cd\fP(1), or URLs. Directories
+are completed with a trailing \(oq/\(cq so the next TAB descends into them.
+Options already on the command line that change how paths resolve
+(\fB\-\-cwd\fP, \fB\-\-config\fP, \fB\-\-set\fP, \fB\-\-server\fP,
+\fB\-\-protocol\fP, \fB\-\-role\fP, \fB\-\-token\-file\fP, ...) are passed on.
+.PP
+Which arguments are remote:
+.TS
+l l.
+fdp\-cd	remote directories (and \fB\-\fP)
+fdp\-ls, fdp\-rm, fdp\-stat, fdp\-mkdir, fdp\-tpc, fdp\-diag	remote paths
+fdp\-get	remote; from the second argument on also local (DEST)
+fdp\-put	local; from the second argument on also remote (DEST)
+fdp\-token which, fdp\-meta find	remote
+\-\-cwd, \-\-remote\-path, \-\-for	remote
+\-\-data\-directory	local or remote directories
+\-\-role, \-\-other\-role	roles from the roles map and token files on disk
+\-\-set	configuration keys (\fBstorage.cwd=\fP ...)
+FILE / DIR values	local files / directories
+.TE
+.PP
+Completion never logs in. \fBfdp\-ls \-\-complete\fP uses a cached token or
+\fB$BEARER_TOKEN\fP(\fB_FILE\fP), or none below \fI/amsc/public\fP; it never
+runs \fBhtgettoken\fP. A directory that needs a token you do not have simply
+completes to nothing: run \fBfdp\-token get \-\-role\fP \fIROLE\fP (or any
+command that reads it) once. Requests time out after 2 s (connect) / 4 s
+(total) without retries, and errors print nothing.
+.PP
+Each listing is cached for \fB$FDP_COMPLETE_TTL\fP seconds (default 30;
+0 disables) in \fI$XDG_RUNTIME_DIR/fdp\-complete\-u<uid>\fP or the
+temporary directory. The cache directory must be owned by the user and not
+accessible to others, otherwise it is not used.
+.SH INSTALLATION
+\fBcmake \-\-install\fP and the macOS installer put the scripts under
+\fIprefix\fP/share. Shell set-up:
+.TP
+.B zsh
+\fI/usr/local/share/zsh/site\-functions\fP is on the default \fB$fpath\fP of
+the macOS zsh. For other prefixes, before \fBcompinit\fP in \fI~/.zshrc\fP:
+.RS
+.nf
+fpath=(~/.local/share/zsh/site\-functions $fpath)
+autoload \-Uz compinit && compinit
+.fi
+.RE
+After an upgrade, \fBrm ~/.zcompdump*\fP if the new tools do not complete.
+.TP
+.B bash
+With the bash\-completion package (2.x), files in
+\fI~/.local/share/bash\-completion/completions\fP and
+\fI/usr/share/bash\-completion/completions\fP are loaded automatically. Without
+it, or for another prefix, source the script from \fI~/.bashrc\fP:
+.RS
+.nf
+source ~/.local/share/bash\-completion/completions/fdp\-ls
+.fi
+.RE
+Plain bash splits words at \(oq:\(cq and \(oq=\(cq; URLs complete best with
+bash\-completion installed. bash 3.2 (macOS \fI/bin/bash\fP) works, but adds a
+space after a remote directory.
+.SH HELPER OPTIONS
+These hidden options are the interface between the scripts and the tools.
+.TP
+.BI \-\-complete\-options
+(every tool) One line per option: \fI\-\-long\fP TAB \fI\-s\fP TAB
+\fIVALUE\fP TAB \fIdescription\fP; \fIVALUE\fP is empty for switches.
+.TP
+.BI \-\-complete= PREFIX
+(\fBfdp\-ls\fP) Remote entries that complete \fIPREFIX\fP, one per line,
+with the directory part of \fIPREFIX\fP kept as typed and \(oq/\(cq after
+directories. Names starting with \(oq.\(cq are only listed when the typed
+name does. Always exits 0.
+.TP
+.B \-\-complete\-roles
+(\fBfdp\-ls\fP) Role names from the roles map and from token files found on
+disk.
+.TP
+.B \-\-complete\-keys
+(\fBfdp\-ls\fP) Configuration keys accepted by \fB\-\-set\fP.
+.SH ENVIRONMENT
+.TP
+.B FDP_COMPLETE_TTL
+Seconds a remote listing is cached (default 30, 0 disables).
+.TP
+.B XDG_RUNTIME_DIR
+Location of the cache directory.
+.TP
+.BR FDP_SESSION ", " FDP_STORAGE_CWD
+Select the remote working directory relative paths complete under (see
+\fBfdp\-cd\fP(1)).
+.SH EXAMPLES
+.nf
+fdp\-cd /amsc/public/tr<TAB>        \(-> fdp\-cd /amsc/public/treasure/
+fdp\-get ao<TAB>                    \(-> aoj/  aoj_tokenized_Feb2026/
+fdp\-put res<TAB> scr<TAB>          local results.h5, remote scratch/
+fdp\-ls \-\-protocol <TAB>           webdav  xrootd
+fdp\-ls \-\-set storage.c<TAB>       \(-> \-\-set storage.cwd=
+fdp\-token get \-\-role dune<TAB>     duneread  dunewrite
+fdp\-ls \-\-complete=public/tr        public/treasure/
+.fi
+.SH SEE ALSO
+\fBfdp\-cd\fP(1), \fBfdp\-pwd\fP(1), \fBfdp\-ls\fP(1), \fBfdp\-token\fP(1),
+\fBzshcompsys\fP(1), \fBbash\fP(1)

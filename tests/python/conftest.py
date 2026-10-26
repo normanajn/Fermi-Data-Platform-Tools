@@ -102,7 +102,9 @@ def env(mock, tmp_path):
         # fdp-cd state (user_config_dir()/cwd) must not come from the user's account.
         "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
         "APPDATA": str(tmp_path / "appdata"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "run"),   # completion cache
     })
+    (tmp_path / "run").mkdir(mode=0o700, exist_ok=True)
     return e
 
 

@@ -1,0 +1,164 @@
+#compdef fdp-cd fdp-pwd fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-token fdp-diag fdp-globus
+# _fdp - zsh completion for the Fermi Data Platform tools (fdp-*).
+#
+# Options come from `TOOL --complete-options` (cached per shell), remote
+# paths from `fdp-ls --complete PREFIX`, which never starts a login, gives up
+# after a few seconds and caches listings for $FDP_COMPLETE_TTL seconds (30).
+# Relative remote paths complete under the fdp-cd directory (fdp-pwd).
+# Install: put this file in a directory on $fpath before compinit, e.g.
+#   fpath=(~/.local/share/zsh/site-functions $fpath); autoload -Uz compinit; compinit
+
+typeset -gA _fdp_optcache
+
+# Option table of a tool: "--long<TAB>-s<TAB>VALUE<TAB>description" lines.
+_fdp_options() {
+  local tool=$1
+  if [[ -z ${_fdp_optcache[$tool]} ]]; then
+    _fdp_optcache[$tool]="$(_call_program options ${(q)tool} --complete-options 2>/dev/null)"
+  fi
+  print -r -- ${_fdp_optcache[$tool]}
+}
+
+# Remote paths completing the current word; -d: directories only.
+_fdp_remote() {
+  local dirs_only=0 cur=${(Q)PREFIX} e expl
+  [[ $1 == -d ]] && dirs_only=1
+  local -a out dirs files ddisp fdisp
+  out=(${(f)"$(_call_program remote-paths ${(q)_fdp_ls} ${(q)_fdp_ctx[@]} --complete=${(q)cur} 2>/dev/null)"})
+  for e in $out; do
+    if [[ $e == */ ]]; then
+      dirs+=$e; ddisp+=${${e%/}:t}/
+    elif (( ! dirs_only )); then
+      files+=$e; fdisp+=${e:t}
+    fi
+  done
+  _description fdp-paths expl 'FDP path'
+  (( $#dirs )) && compadd "$expl[@]" -S '' -d ddisp -- $dirs
+  (( $#files )) && compadd "$expl[@]" -d fdisp -- $files
+  (( $#dirs + $#files ))
+}
+
+_fdp_roles() {
+  local -a roles
+  roles=(${(f)"$(_call_program roles ${(q)_fdp_ls} ${(q)_fdp_ctx[@]} --complete-roles 2>/dev/null)"})
+  _describe -t roles 'vault role' roles
+}
+
+# Complete the value of option $1 whose value name is $2.
+_fdp_value() {
+  local opt=$1 vname=$2
+  case $opt in
+    --cwd|--remote-path) _fdp_remote -d; return ;;
+    --for) _fdp_remote; return ;;
+    --data-directory) _alternative 'local:local directory:_files -/' 'remote:FDP path:_fdp_remote -d'; return ;;
+    --role|--other-role) _fdp_roles; return ;;
+    --set)
+      local -a keys
+      keys=(${(f)"$(_call_program keys ${(q)_fdp_ls} --complete-keys 2>/dev/null)"})
+      if compset -P '*='; then _message 'value'; else compadd -S '=' -- $keys; fi
+      return ;;
+  esac
+  case $vname in
+    FILE) _files ;;
+    DIR) _files -/ ;;
+    *'|'*)   # alternatives such as webdav|xrootd
+      if [[ $vname != *[^a-z\|]* ]]; then compadd -- ${(s:|:)vname}; else _message $vname; fi ;;
+    *) _message $vname ;;
+  esac
+}
+
+_fdp() {
+  local tool=${words[1]:t} line long short vname
+  local -a table optdescs
+  local -A valopt
+  local _fdp_ls=fdp-ls
+  [[ ${words[1]} == */* && -x ${words[1]:h}/fdp-ls ]] && _fdp_ls=${words[1]:h}/fdp-ls
+  local -a _fdp_ctx
+
+  table=(${(f)"$(_fdp_options ${words[1]})"})
+  for line in $table; do
+    long=${line%%$'\t'*}; line=${line#*$'\t'}
+    short=${line%%$'\t'*}; line=${line#*$'\t'}
+    vname=${line%%$'\t'*}; line=${line#*$'\t'}
+    [[ -n $vname ]] && { [[ -n $long ]] && valopt[$long]=$vname; [[ -n $short ]] && valopt[$short]=$vname; }
+    [[ -n $long ]] && optdescs+=("${long//:/\\:}:${line//:/\\:}")
+    [[ -n $short ]] && optdescs+=("${short}:${line//:/\\:}")
+  done
+
+  # Walk the words before the cursor: positionals, and the options that
+  # change how remote paths resolve (passed on to fdp-ls --complete).
+  local -a pos
+  local -i i=2 ddash=0
+  local w
+  while (( i < CURRENT )); do
+    w=${words[i]}
+    if (( ddash )); then pos+=$w
+    elif [[ $w == -- ]]; then ddash=1
+    elif [[ $w == --*=* ]]; then
+      [[ ${w%%=*} == (--config|--env-file|--set|--cwd|--protocol|--server|--ca-path|--role|--issuer|--token-file) ]] && _fdp_ctx+=$w
+    elif [[ $w == -* && -n ${valopt[$w]} ]]; then
+      [[ $w == (--config|--env-file|--set|--cwd|--protocol|--server|--ca-path|--role|--issuer|--token-file|-i) ]] &&
+        _fdp_ctx+=("$w" "${words[i+1]}")
+      (( i++ ))
+    elif [[ $w == -?* ]]; then :
+    else pos+=$w
+    fi
+    (( i++ ))
+  done
+
+  # Option values: --opt=VALUE and --opt VALUE.
+  if (( ! ddash )) && [[ $PREFIX == --*=* ]]; then
+    local opt=${PREFIX%%=*}
+    if [[ -n ${valopt[$opt]} ]]; then
+      compset -P '*='
+      _fdp_value $opt ${valopt[$opt]}
+    fi
+    return
+  fi
+  local prev=${words[CURRENT-1]}
+  if (( ! ddash && CURRENT > 2 )) && [[ $prev == -* && -n ${valopt[$prev]} ]]; then
+    _fdp_value $prev ${valopt[$prev]}
+    return
+  fi
+  if (( ! ddash )) && [[ $PREFIX == -* ]]; then
+    [[ $tool == fdp-cd && $PREFIX == - ]] && compadd -- -
+    _describe -t options 'option' optdescs
+    return
+  fi
+
+  local -i n=$#pos
+  local -a cmds
+  case $tool in
+    fdp-cd) (( n == 0 )) && _fdp_remote -d ;;
+    fdp-pwd) ;;
+    fdp-ls|fdp-rm|fdp-stat|fdp-mkdir|fdp-tpc|fdp-diag) _fdp_remote ;;
+    fdp-get)
+      if (( n == 0 )); then _fdp_remote
+      else _alternative 'remote:FDP path:_fdp_remote' 'local:local destination:_files'; fi ;;
+    fdp-put)
+      if (( n == 0 )); then _files
+      else _alternative 'local:local file:_files' 'remote:FDP destination:_fdp_remote'; fi ;;
+    fdp-token)
+      cmds=('get:obtain or refresh a token' 'show:decode the cached token' 'list:role map and cached tokens'
+            'scan:every token found on disk' 'refresh:renew discovered tokens' 'which:token an operation on PATH would use'
+            'path:token file path' 'env:print export BEARER_TOKEN_FILE=...' 'destroy:delete the cached token file')
+      if (( n == 0 )); then _describe -t commands 'fdp-token command' cmds
+      elif [[ ${pos[1]} == which ]]; then _fdp_remote; fi ;;
+    fdp-meta)
+      cmds=('login:MetaCat login' 'logout:forget the MetaCat session' 'whoami:current MetaCat user' 'version:server version'
+            'namespaces:list namespaces' 'datasets:list datasets' 'dataset:show a dataset' 'files:files of a dataset'
+            'show:show a file record' 'find:MetaCat record of an FDP path' 'query:MQL query'
+            'generate:build declarations for a directory' 'validate:check declarations' 'declare:declare files'
+            'update:update file metadata')
+      if (( n == 0 )); then _describe -t commands 'fdp-meta command' cmds
+      elif [[ ${pos[1]} == find ]]; then _fdp_remote
+      elif [[ ${pos[1]} == (validate|declare|update) ]]; then _files; fi ;;
+    fdp-globus)
+      cmds=('login:Globus login' 'logout:forget Globus tokens' 'whoami:current identity' 'token:show the access token'
+            'collections:configured collections' 'health:data API health' 'submit:submit a transfer'
+            'status:transfer status' 'cancel:cancel a transfer')
+      (( n == 0 )) && _describe -t commands 'fdp-globus command' cmds ;;
+  esac
+}
+
+_fdp "$@"

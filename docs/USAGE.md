@@ -1,7 +1,7 @@
 # Using the Fermi Data Platform tools
 
 This guide is organised by task. Every example is a complete command line.
-Man pages: `fdp-cd(1)`, `fdp-pwd(1)`, `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
+Man pages: `fdp-completion(7)`, `fdp-cd(1)`, `fdp-pwd(1)`, `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
 `fdp-stat(1)`, `fdp-tpc(1)`, `fdp-meta(1)`, `fdp-token(1)`, `fdp-diag(1)`,
 `libfdp(3)`, `fdp_c(3)`, `fdptools(3)`. Read them in place with:
 
@@ -138,6 +138,23 @@ separate working directory per shell (closer to the shell's own `cd`), add
 `--json`) names the source in effect.  The GUIs (fdp-qt, FDP Browser) and the
 Python `fdptools.FDP()` do not read the state file; they use `storage.cwd`
 from the configuration or `FDP_STORAGE_CWD` only.
+
+## 3b. Shell completion
+
+TAB completes options and their values, subcommands, local files, and remote
+paths, listed from the server (absolute, relative to `fdp-pwd`, or URLs):
+
+```sh
+fdp-cd /amsc/public/tr<TAB>          # -> /amsc/public/treasure/
+fdp-get ao<TAB>                      # aoj/  aoj_tokenized_Feb2026/
+fdp-put res<TAB> scr<TAB>            # local results.h5, then remote scratch/
+fdp-ls --protocol <TAB>              # webdav xrootd
+fdp-token get --role dune<TAB>       # duneread dunewrite
+```
+
+Completion never runs htgettoken: a protected directory completes once a
+token for it is cached.  Listings are cached for 30 s (`FDP_COMPLETE_TTL`).
+Set-up for zsh and bash: INSTALL.md §5 and `fdp-completion(7)`.
 
 ## 4. Downloading
 

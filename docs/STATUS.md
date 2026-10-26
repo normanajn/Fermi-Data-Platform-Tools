@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-26 (version 0.11.0).  Phases follow the approved plan;
+Last updated: 2026-10-26 (version 0.12.0).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,11 @@ Last updated: 2026-10-26 (version 0.11.0).  Phases follow the approved plan;
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.12.0: shell completion (D38) for zsh and bash: options and values,
+subcommands, local files and remote FDP paths (listed from the server without
+logging in, cached 30 s); installed by CMake and the macOS package;
+`fdp-completion(7)`.  PowerShell completion not started.
 
 0.11.0: remote working directory (D37): `fdp-cd [DIR|-]` and `fdp-pwd [--url]`;
 relative remote paths in every tool resolve against it (`storage.cwd`, state

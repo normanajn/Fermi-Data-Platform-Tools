@@ -19,6 +19,7 @@ Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
 |---|---|
 | `fdp-ls`, `fdp-get`, `fdp-put`, `fdp-rm`, `fdp-mkdir`, `fdp-stat` | storage |
 | `fdp-cd`, `fdp-pwd` | remote working directory for relative paths |
+| zsh / bash completion | options, subcommands and remote FDP paths on TAB (`fdp-completion(7)`) |
 | `fdp-tpc` | WebDAV third-party copy (e.g. fndcadoor → amsc) |
 | `fdp-meta` | MetaCat / AmSC metadata |
 | `fdp-token`, `fdp-diag` | tokens, connectivity and token diagnostics |

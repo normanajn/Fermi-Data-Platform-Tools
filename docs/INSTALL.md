@@ -122,7 +122,26 @@ cmake --install build --prefix $HOME/.local
 
 Installation puts the CLIs in `bin/`, libfdp and its CMake package in `lib/`
 (`find_package(fdp)` → `FDP::fdp`), headers in `include/fdp/`, man pages in
-`share/man`, and `config/fdp.yaml` in `share/fdp/`.
+`share/man`, `config/fdp.yaml` in `share/fdp/`, and the shell completion
+scripts in `share/zsh/site-functions/_fdp` and
+`share/bash-completion/completions/fdp-*`.
+
+### Shell completion
+
+Options, subcommands, local files and remote FDP paths complete on TAB
+(`fdp-completion(7)`).  With `--prefix $HOME/.local`:
+
+```sh
+# zsh (~/.zshrc, before compinit; /usr/local/share/zsh/site-functions is already on $fpath)
+fpath=(~/.local/share/zsh/site-functions $fpath)
+autoload -Uz compinit && compinit
+# bash: automatic with bash-completion 2.x; otherwise in ~/.bashrc
+source ~/.local/share/bash-completion/completions/fdp-ls
+```
+
+Remote completion never logs in: protected directories complete once a token
+for the role is cached (`fdp-token get --role duneread`).  After an upgrade,
+`rm ~/.zcompdump*` if zsh does not pick up new tools.
 
 ## 6. Python package
 

@@ -357,6 +357,13 @@ if [ "$DO_PKG" -eq 1 ]; then
     install -m 0644 "$ROOT/man/man1/$t.1" "$PKGW/cli-root/usr-local/share/man/man1/$t.1"
   done
   install -m 0644 "$ROOT/man/man1/fdp-browser.1" "$PKGW/cli-root/usr-local/share/man/man1/fdp-browser.1"
+  mkdir -p "$PKGW/cli-root/usr-local/share/man/man7" "$PKGW/cli-root/usr-local/share/zsh/site-functions" \
+           "$PKGW/cli-root/usr-local/share/bash-completion/completions"
+  install -m 0644 "$ROOT/man/man7/fdp-completion.7" "$PKGW/cli-root/usr-local/share/man/man7/fdp-completion.7"
+  install -m 0644 "$ROOT/completions/zsh/_fdp" "$PKGW/cli-root/usr-local/share/zsh/site-functions/_fdp"
+  for t in $CLI_TOOLS; do
+    install -m 0644 "$ROOT/completions/bash/fdp" "$PKGW/cli-root/usr-local/share/bash-completion/completions/$t"
+  done
   install -m 0644 "$ROOT/config/fdp.yaml" "$PKGW/cli-root/usr-local/share/fdp/fdp.yaml"
   install -m 0755 "$PKGRES/fdp-uninstall" "$PKGW/cli-root/usr-local/bin/fdp-uninstall"
   install -m 0644 "$ROOT/man/man1/fdp-uninstall.1" "$PKGW/cli-root/usr-local/share/man/man1/fdp-uninstall.1"

@@ -48,6 +48,10 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
   default `storage.base_path`.  The CLIs fill it from the fdp-cd state file
   `~/.config/fdp/cwd[.$FDP_SESSION]` (common_cli.cpp), ranked below
   `FDP_STORAGE_CWD` and `--cwd`; GUIs and Python do not read that file.
+- Shell completion: `completions/zsh/_fdp`, `completions/bash/fdp` call the
+  hidden `TOOL --complete-options` (common_cli `parse`) and `fdp-ls
+  --complete=PREFIX | --complete-roles | --complete-keys` (no htgettoken,
+  2 s/4 s timeouts, 30 s listing cache in `$XDG_RUNTIME_DIR/fdp-complete-u<uid>`).
 - Client::get/put plan the file list, then transfer files in parallel with
   OpenMP; each backend call fetches the role token it needs (TokenManager is
   thread-safe; htgettoken runs serialised).  Public WebDAV reads go without a

@@ -1,0 +1,214 @@
+# fdp - bash completion for the Fermi Data Platform tools (fdp-*).
+#
+# Options come from `TOOL --complete-options` (cached per shell), remote
+# paths from `fdp-ls --complete=PREFIX`, which never starts a login, gives up
+# after a few seconds and caches listings for $FDP_COMPLETE_TTL seconds (30).
+# Relative remote paths complete under the fdp-cd directory (fdp-pwd).
+# Works with bash 3.2 and later; with the bash-completion package, ':' and '='
+# do not split words (URLs, --opt=VALUE).  Install: copy or link this file to
+# ~/.local/share/bash-completion/completions/<tool> for each tool, or source it
+# from ~/.bashrc.
+
+# Option table of a tool: "--long<TAB>-s<TAB>VALUE<TAB>description" lines.
+_fdp_options() {
+    local var="_fdp_opts_${1##*/}"
+    var=${var//-/_}
+    if [[ -z ${!var} ]]; then
+        printf -v "$var" '%s' "$("$1" --complete-options 2>/dev/null)"
+    fi
+    printf '%s\n' "${!var}"
+}
+
+# Fields of the table with tabs replaced by \037: tab is IFS white space, so
+# `read` would merge the empty short-option fields.
+_fdp_fields() {
+    local tab=$'\t' us=$'\037'
+    printf '%s\n' "${1//$tab/$us}"
+}
+
+# Value name of option $1 in table $2 (empty for switches and unknown options).
+_fdp_value_name() {
+    local long short vname rest
+    while IFS=$'\037' read -r long short vname rest; do
+        if [[ $1 == "$long" || ( -n $short && $1 == "$short" ) ]]; then
+            printf '%s' "$vname"
+            return
+        fi
+    done < <(_fdp_fields "$2")
+}
+
+_fdp_nospace() { type compopt >/dev/null 2>&1 && compopt -o nospace; }
+
+# Remote paths completing $cur; -d: directories only.
+_fdp_remote() {
+    local line
+    local IFS=$'\n'
+    for line in $("$_fdp_ls" "${_fdp_ctx[@]}" --complete="$cur" 2>/dev/null); do
+        [[ $1 == -d && $line != */ ]] && continue
+        COMPREPLY+=("$line")
+        [[ $line == */ ]] && _fdp_nospace
+    done
+}
+
+_fdp_local() {
+    local IFS=$'\n'
+    if [[ $1 == -d ]]; then
+        COMPREPLY+=($(compgen -d -- "$cur"))
+    else
+        COMPREPLY+=($(compgen -f -- "$cur"))
+    fi
+}
+
+# Complete the value of option $1 whose value name is $2.
+_fdp_value() {
+    local IFS=$'\n'
+    case $1 in
+        --cwd|--remote-path) _fdp_remote -d; return ;;
+        --for) _fdp_remote; return ;;
+        --data-directory) _fdp_local -d; _fdp_remote -d; return ;;
+        --role|--other-role)
+            COMPREPLY+=($(compgen -W "$("$_fdp_ls" "${_fdp_ctx[@]}" --complete-roles 2>/dev/null)" -- "$cur"))
+            return ;;
+        --set)
+            if [[ $cur != *=* ]]; then
+                local k
+                for k in $("$_fdp_ls" --complete-keys 2>/dev/null); do
+                    [[ $k == "$cur"* ]] && COMPREPLY+=("$k=")
+                done
+                _fdp_nospace
+            fi
+            return ;;
+    esac
+    case $2 in
+        FILE) _fdp_local ;;
+        DIR) _fdp_local -d ;;
+        *'|'*)   # alternatives such as webdav|xrootd
+            if [[ $2 != *[^a-z\|]* ]]; then
+                local a
+                local -a alts
+                IFS='|' read -r -a alts <<<"$2"
+                for a in "${alts[@]}"; do [[ $a == "$cur"* ]] && COMPREPLY+=("$a"); done
+            fi ;;
+    esac
+}
+
+_fdp() {
+    local cur prev words cword
+    if declare -F _init_completion >/dev/null 2>&1; then
+        _init_completion -n =: || return
+    else
+        words=("${COMP_WORDS[@]}")
+        cword=$COMP_CWORD
+        cur=${COMP_WORDS[COMP_CWORD]}
+        prev=${COMP_WORDS[COMP_CWORD - 1]}
+    fi
+    COMPREPLY=()
+    local tool=${words[0]##*/} table
+    local _fdp_ls=fdp-ls
+    [[ ${words[0]} == */* && -x ${words[0]%/*}/fdp-ls ]] && _fdp_ls=${words[0]%/*}/fdp-ls
+    table=$(_fdp_options "${words[0]}")
+
+    # Walk the words before the cursor: positionals, and the options that
+    # change how remote paths resolve (passed on to fdp-ls --complete).
+    local -a pos _fdp_ctx
+    pos=()
+    _fdp_ctx=()
+    local i=1 ddash=0 w ctxopts=" --config --env-file --set --cwd --protocol --server --ca-path --role --issuer --token-file -i "
+    while ((i < cword)); do
+        w=${words[i]}
+        if ((ddash)); then
+            pos+=("$w")
+        elif [[ $w == -- ]]; then
+            ddash=1
+        elif [[ $w == --*=* ]]; then
+            [[ $ctxopts == *" ${w%%=*} "* ]] && _fdp_ctx+=("$w")
+        elif [[ $w == -* && -n $(_fdp_value_name "$w" "$table") ]]; then
+            [[ ${words[i + 1]} == = ]] && ((i++))   # plain bash: "--opt" "=" "VALUE"
+            ((i + 1 < cword)) && [[ $ctxopts == *" $w "* ]] && _fdp_ctx+=("$w" "${words[i + 1]}")
+            ((i++))
+        elif [[ $w == -?* || $w == = ]]; then
+            :
+        else
+            pos+=("$w")
+        fi
+        ((i++))
+    done
+
+    local vname
+    if ((!ddash)) && [[ $cur == --*=* ]]; then
+        local opt=${cur%%=*}
+        vname=$(_fdp_value_name "$opt" "$table")
+        if [[ -n $vname ]]; then
+            cur=${cur#*=}
+            _fdp_value "$opt" "$vname"
+            # Without bash-completion's word splitting, '=' already split the word.
+            if declare -F _init_completion >/dev/null 2>&1; then
+                local j
+                for j in "${!COMPREPLY[@]}"; do COMPREPLY[j]="$opt=${COMPREPLY[j]}"; done
+            fi
+        fi
+        return
+    fi
+    # Plain bash splits "--opt=VALUE" into "--opt" "=" "VALUE".
+    local eq=""
+    if ((!ddash && cword > 1)) && [[ $cur == = && $prev == --* ]]; then
+        cur=""
+        eq="="
+    elif ((!ddash && cword > 2)) && [[ $prev == = && ${words[cword - 2]} == --* ]]; then
+        prev=${words[cword - 2]}
+    fi
+    if ((!ddash && cword > 1)) && [[ $prev == -* ]]; then
+        vname=$(_fdp_value_name "$prev" "$table")
+        if [[ -n $vname ]]; then
+            _fdp_value "$prev" "$vname"
+            if [[ -n $eq ]]; then
+                local j
+                for j in "${!COMPREPLY[@]}"; do COMPREPLY[j]="=${COMPREPLY[j]}"; done
+            fi
+            declare -F __ltrim_colon_completions >/dev/null 2>&1 && __ltrim_colon_completions "$cur"
+            return
+        fi
+    fi
+    if ((!ddash)) && [[ $cur == -* ]]; then
+        local long short rest
+        local -a opts
+        opts=()
+        [[ $tool == fdp-cd && $cur == - ]] && opts+=(-)
+        while IFS=$'\037' read -r long short vname rest; do
+            [[ -n $long ]] && opts+=("$long")
+            [[ -n $short ]] && opts+=("$short")
+        done < <(_fdp_fields "$table")
+        COMPREPLY=($(compgen -W "${opts[*]}" -- "$cur"))
+        return
+    fi
+
+    local n=${#pos[@]} cmds=""
+    case $tool in
+        fdp-cd) ((n == 0)) && _fdp_remote -d ;;
+        fdp-pwd) ;;
+        fdp-ls | fdp-rm | fdp-stat | fdp-mkdir | fdp-tpc | fdp-diag) _fdp_remote ;;
+        fdp-get)
+            _fdp_remote
+            ((n > 0)) && _fdp_local ;;
+        fdp-put)
+            _fdp_local
+            ((n > 0)) && _fdp_remote ;;
+        fdp-token)
+            cmds="get show list scan refresh which path env destroy"
+            if ((n == 0)); then COMPREPLY=($(compgen -W "$cmds" -- "$cur"))
+            elif [[ ${pos[0]} == which ]]; then _fdp_remote; fi ;;
+        fdp-meta)
+            cmds="login logout whoami version namespaces datasets dataset files show find query generate validate declare update"
+            if ((n == 0)); then COMPREPLY=($(compgen -W "$cmds" -- "$cur"))
+            elif [[ ${pos[0]} == find ]]; then _fdp_remote
+            elif [[ ${pos[0]} == validate || ${pos[0]} == declare || ${pos[0]} == update ]]; then _fdp_local; fi ;;
+        fdp-globus)
+            cmds="login logout whoami token collections health submit status cancel"
+            ((n == 0)) && COMPREPLY=($(compgen -W "$cmds" -- "$cur")) ;;
+    esac
+    declare -F __ltrim_colon_completions >/dev/null 2>&1 && __ltrim_colon_completions "$cur"
+    return 0
+}
+
+complete -o filenames -F _fdp fdp-cd fdp-pwd fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta \
+    fdp-token fdp-diag fdp-globus

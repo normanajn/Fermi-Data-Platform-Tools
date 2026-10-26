@@ -145,13 +145,26 @@ void add_recursive_option(po::options_description &visible, bool &recursive, con
 bool parse(int argc, char **argv, const char *prog, const char *synopsis, const char *description,
            const po::options_description &visible, const po::positional_options_description &pos,
            const po::options_description &hidden, po::variables_map &vm) {
-    bool removed_r = false;
+    bool removed_r = false, complete_options = false;
     po::options_description retired;
-    retired.add_options()(",r", po::bool_switch(&removed_r), "removed");
+    retired.add_options()(",r", po::bool_switch(&removed_r), "removed")
+        ("complete-options", po::bool_switch(&complete_options), "for shell completion");
     po::options_description all;
     all.add(visible).add(hidden).add(retired);
     po::store(po::command_line_parser(argc, argv).options(all).positional(pos).run(), vm);
     po::notify(vm);   // sets removed_r
+    if (complete_options) {
+        // One line per visible option for the shell completion scripts:
+        // --long <TAB> -s <TAB> VALUE (empty for switches) <TAB> description.
+        for (const auto &o : visible.options()) {
+            std::string shortname = o->canonical_display_name(po::command_line_style::allow_dash_for_short);
+            if (shortname.size() != 2 || shortname[0] != '-') shortname.clear();   // e.g. "config" for --config
+            std::string value = o->semantic()->max_tokens() > 0 ? o->semantic()->name() : "";
+            std::cout << (o->long_name().empty() ? "" : "--" + o->long_name()) << "\t" << shortname << "\t"
+                      << value << "\t" << o->description() << "\n";
+        }
+        return false;
+    }
     if (removed_r)
         throw po::error("-r is not an option: use --role ROLE for a vault role, -R (--recursive) for directories");
     if (vm.count("help")) {

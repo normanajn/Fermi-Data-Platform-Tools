@@ -204,6 +204,16 @@ if(NOT SKBUILD)
     file(GLOB _man3 "${CMAKE_CURRENT_SOURCE_DIR}/man/man3/*.3")
     install(FILES ${_man1} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
     install(FILES ${_man3} DESTINATION ${CMAKE_INSTALL_MANDIR}/man3)
+    install(FILES man/man7/fdp-completion.7 DESTINATION ${CMAKE_INSTALL_MANDIR}/man7)
+    # Shell completion: zsh loads _fdp from site-functions; bash-completion
+    # loads completions/<command> on first use, so the script goes in once per tool.
+    install(FILES completions/zsh/_fdp DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
+    if(FDP_BUILD_CLI)
+        foreach(_tool ${FDP_CLI_TOOLS})
+            install(FILES completions/bash/fdp DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions
+                    RENAME ${_tool})
+        endforeach()
+    endif()
     install(FILES config/fdp.yaml DESTINATION ${CMAKE_INSTALL_DATADIR}/fdp)
 
     write_basic_package_version_file(

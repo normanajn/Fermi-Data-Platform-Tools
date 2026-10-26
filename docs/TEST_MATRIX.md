@@ -14,6 +14,20 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.12.0 additions (2026-10-26, macOS 26 arm64; zsh 5.9, bash 3.2.57)
+
+| Suite | Test | Result | Covers |
+|---|---|---|---|
+| CLI end-to-end | `test_complete_options` | pass | option table format (`-j`/N, `--cwd`/DIR, `webdav\|xrootd`, switches), hidden options not listed |
+| CLI end-to-end | `test_complete_remote` | pass | absolute, relative to fdp-cd and `--cwd`, `../`, URL, names with spaces, dot files, protected dir without token → empty and quick, with `BEARER_TOKEN` → listed, dead server → empty < 10 s |
+| CLI end-to-end | `test_complete_cache` | pass | 0700 cache dir, cached listing reused, `FDP_COMPLETE_TTL=0`, group/world-accessible cache dir ignored |
+| CLI end-to-end | `test_complete_roles_and_keys` | pass | roles map + `--set`, config keys |
+| bash script | `test_bash_completion` (function-level, bash 3.2, no bash-completion) | pass | remote/local by position, option names and values, `--opt = VALUE` split, `--set` keys, roles, subcommands, `which PATH`, fdp-cd dirs only |
+| zsh script | `test_zsh_completion` (interactive `zsh -f` on a pty) | pass | remote insert incl. escaped space, options, alternatives, `--cwd=`, `--set` keys, subcommands, fdp-put local then remote |
+| live (manual) | zsh + bash against amsc.fnal.gov public area | pass | `public/tr` → `public/treasure/`, `PCDF\ Test/`, URL prefix, ~0.3 s uncached |
+
+Not yet run for 0.12.0: bash 4/5 with bash-completion 2.x (Linux), zsh on Linux, Windows (no PowerShell completion).
+
 ### 0.11.0 additions (2026-10-26, macOS 26 arm64, AppleClang, worktree build without Qt)
 
 | Suite | Test | Result | Covers |
