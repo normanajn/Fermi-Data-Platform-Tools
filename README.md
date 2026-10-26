@@ -19,7 +19,7 @@ Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
 |---|---|
 | `fdp-ls`, `fdp-get`, `fdp-put`, `fdp-rm`, `fdp-mkdir`, `fdp-stat` | storage |
 | `fdp-cd`, `fdp-pwd` | remote working directory for relative paths |
-| zsh / bash completion | options, subcommands and remote FDP paths on TAB (`fdp-completion(7)`) |
+| zsh / bash completion | options, subcommands and remote FDP paths on TAB ([docs/COMPLETION.md](docs/COMPLETION.md), `fdp-completion(7)`) |
 | `fdp-tpc` | WebDAV third-party copy (e.g. fndcadoor → amsc) |
 | `fdp-meta` | MetaCat / AmSC metadata |
 | `fdp-token`, `fdp-diag` | tokens, connectivity and token diagnostics |
@@ -48,7 +48,7 @@ macOS installer (self-contained app + CLIs): `scripts/package-macos.sh --build`,
 then `sudo installer -pkg dist/FDP-Browser-*.pkg -target /`
 (see [INSTALL §7](docs/INSTALL.md#macos-packages-installer-disk-image-zip)).
 
-Documentation: [INSTALL](docs/INSTALL.md) · [USAGE](docs/USAGE.md) ·
+Documentation: [INSTALL](docs/INSTALL.md) · [USAGE](docs/USAGE.md) · [TAB completion](docs/COMPLETION.md) ·
 [DESIGN](docs/DESIGN.md) · [DECISIONS](docs/DECISIONS.md) ·
 [STATUS](docs/STATUS.md) · [TEST MATRIX](docs/TEST_MATRIX.md) · man pages in
 `man/` (`MANPATH=$PWD/man man fdp-get`).

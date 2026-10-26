@@ -154,7 +154,8 @@ fdp-token get --role dune<TAB>       # duneread dunewrite
 
 Completion never runs htgettoken: a protected directory completes once a
 token for it is cached.  Listings are cached for 30 s (`FDP_COMPLETE_TTL`).
-Set-up for zsh and bash: INSTALL.md §5 and `fdp-completion(7)`.
+How to enable it in zsh and bash: [COMPLETION.md](COMPLETION.md) and
+`fdp-completion(7)`.
 
 ## 4. Downloading
 

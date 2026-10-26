@@ -141,7 +141,9 @@ source ~/.local/share/bash-completion/completions/fdp-ls
 
 Remote completion never logs in: protected directories complete once a token
 for the role is cached (`fdp-token get --role duneread`).  After an upgrade,
-`rm ~/.zcompdump*` if zsh does not pick up new tools.
+`rm ~/.zcompdump*` if zsh does not pick up new tools.  Every install
+location, frameworks such as oh-my-zsh, bash with and without
+bash-completion, and troubleshooting: [COMPLETION.md](COMPLETION.md).
 
 ## 6. Python package
 
