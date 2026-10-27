@@ -27,7 +27,11 @@ if ($InstallDeps) {
         git clone https://github.com/microsoft/vcpkg $Vcpkg; Assert-Native "git clone vcpkg"
         & "$Vcpkg\bootstrap-vcpkg.bat" -disableMetrics; Assert-Native "bootstrap-vcpkg"
     }
-    $pkgs = @("curl", "openssl", "boost-json", "boost-program-options", "boost-property-tree", "yaml-cpp", "cppunit", "pybind11")
+    # No pybind11 here: it is taken from pip below (-Dpybind11_DIR). The vcpkg
+    # port would also pull in vcpkg's own python3, whose cmake wrapper pins
+    # Python3_INCLUDE_DIR/LIBRARY to that interpreter with NO_DEFAULT_PATH and
+    # makes find_package(Python3 COMPONENTS Development.Module) fail here.
+    $pkgs = @("curl", "openssl", "boost-json", "boost-program-options", "boost-property-tree", "yaml-cpp", "cppunit")
     if ($WithQt) { $pkgs += "qtbase" }
     & "$Vcpkg\vcpkg.exe" install --triplet $triplet @pkgs; Assert-Native "vcpkg install"
 }

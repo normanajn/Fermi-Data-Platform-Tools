@@ -95,7 +95,7 @@ Kerberos) pass as well; see `docs/TEST_LINUX_AL8.md`.
 
 1. amscana token/scopes; a production MetaCat declaration test (namespace containing "test").
 2. `/amsc` currently has no `mu2e` or `nova` directories.
-3. htgettoken on Windows 11 is untested; the Windows build needs CI confirmation.
+3. htgettoken on Windows 11 obtains tokens (duneread verified 2026-10-27); fdp-qt builds and starts there; the Windows build needs CI confirmation.
 4. Globus: the default client id is the public AmSC one; register an own native app if preferred.
 5. P9 packaging: Linux RPM/tarball and Windows installer; macOS notarization
    (`notarytool` answers HTTP 403 "A required agreement is missing or has

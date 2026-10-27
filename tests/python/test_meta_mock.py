@@ -88,7 +88,11 @@ def test_declare_flow(run, dataset_dir, tmp_path, mock):
     r = run("fdp-meta", "login", "-u", "anorman")
     assert r.returncode == 0, r.stderr
     assert "logged in to MetaCat as anorman" in r.stdout
-    assert oct(os.stat(tmp_path / "metacat_token").st_mode & 0o777) == "0o600"
+    assert (tmp_path / "metacat_token").is_file()
+    if os.name != "nt":
+        # Windows reports 0666 for every file whatever the ACL says; there the
+        # token is protected by the ACL it inherits, not by the mode
+        assert oct(os.stat(tmp_path / "metacat_token").st_mode & 0o777) == "0o600"
     r = run("fdp-meta", "whoami")
     assert r.returncode == 0 and "anorman" in r.stdout
     r = run("fdp-meta", "declare", "--namespace", "dune_fdp", "--dataset", "run1", "--metadatafile",

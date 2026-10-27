@@ -54,9 +54,14 @@ int main(void) {
     fdp_free(err);
     err = NULL;
 
-    /* Unreachable server -> network error, not a crash. */
+    /* Unreachable server -> network error, not a crash.  Port 9 is discard:
+       usually nothing listens and the connection is refused at once, but
+       Windows' Simple TCP/IP Services accepts and silently swallows, so cap
+       the timeouts rather than waiting out transfer.timeout (600s). */
     CHECK(fdp_config_set(c, "endpoints.webdav", "http://127.0.0.1:9", &err) == FDP_OK);
     CHECK(fdp_config_set(c, "transfer.retries", "0", &err) == FDP_OK);
+    CHECK(fdp_config_set(c, "transfer.connect_timeout", "2", &err) == FDP_OK);
+    CHECK(fdp_config_set(c, "transfer.timeout", "5", &err) == FDP_OK);
     CHECK(fdp_list(c, "/amsc/public", 0, &out, &err) == FDP_E_NETWORK);
     fdp_free(err);
 

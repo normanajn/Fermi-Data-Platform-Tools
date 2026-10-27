@@ -36,6 +36,10 @@ endif()
 if(WIN32)
     # Executables (CLIs, tests) next to fdp.dll so they find it at run time.
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    # windows.h arrives through curl.h and defines min/max as macros, which
+    # breaks every std::min/std::max in the tree (core, storage, meta, cli).
+    # Needed by all targets, not just fdp, so set it before any are declared.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
 # ---------------------------------------------------------------- dependencies
@@ -143,7 +147,10 @@ set_target_properties(fdp PROPERTIES
     SOVERSION ${PROJECT_VERSION_MAJOR}
 )
 if(MSVC)
-    target_compile_options(fdp PRIVATE /W3 /utf-8)
+    # C4251/C4275 fire on every exported class holding a std:: member. Harmless
+    # while the DLL and its callers share one runtime (vcpkg guarantees that),
+    # and 673 of them would otherwise bury a real warning.
+    target_compile_options(fdp PRIVATE /W3 /utf-8 /wd4251 /wd4275)
 else()
     target_compile_options(fdp PRIVATE -Wall -Wextra)
 endif()
@@ -166,8 +173,11 @@ if(FDP_BUILD_PYTHON)
     pybind11_add_module(_native MODULE python/bindings.cpp)
     target_link_libraries(_native PRIVATE FDP::fdp)
     # Build tree: assemble an importable package in <build>/python/fdptools.
+    # The $<1:...> wrapper stops multi-config generators (Visual Studio, Xcode)
+    # appending /$<CONFIG>, which would put _native a directory below the
+    # __init__.py that imports it.
     set(_pydir ${CMAKE_BINARY_DIR}/python/fdptools)
-    set_target_properties(_native PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${_pydir})
+    set_target_properties(_native PROPERTIES LIBRARY_OUTPUT_DIRECTORY $<1:${_pydir}>)
     if(APPLE)
         set_target_properties(_native PROPERTIES BUILD_RPATH "@loader_path;$<TARGET_FILE_DIR:fdp>")
     endif()

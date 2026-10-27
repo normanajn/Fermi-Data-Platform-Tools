@@ -86,7 +86,9 @@ def mock(tmp_path):
     root = tmp_path / "dcache"
     (root / "amsc" / "public" / "dune").mkdir(parents=True)
     (root / "amsc" / "dune").mkdir(parents=True)
-    (root / "amsc" / "public" / "dune" / "hello.txt").write_text("hello world\n")
+    # write_bytes, not write_text: text mode turns the \n into \r\n on Windows,
+    # which changes both the size and the adler32 the tests check for.
+    (root / "amsc" / "public" / "dune" / "hello.txt").write_bytes(b"hello world\n")
     (root / "amsc" / "dune" / "private.dat").write_bytes(os.urandom(5000))
     with MockDCache(str(root)) as m:
         m.root = root
