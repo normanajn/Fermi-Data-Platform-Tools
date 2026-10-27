@@ -184,6 +184,7 @@ namespace {
 struct RemoteBatch {
     Location base;
     std::vector<Entry> entries;
+    bool listed = true;   // from a directory listing (else: files selected one by one)
 };
 
 // Records for the files of every batch.  Names are validated and files read
@@ -201,13 +202,27 @@ GenerateResult remote_records(Client &client, const std::vector<RemoteBatch> &ba
             std::string rel = e.path.substr(std::min(e.path.size(), b.base.path.size()));
             while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
             if (!opts.extension.empty() && !util::ends_with(rel, opts.extension)) continue;
+            // Same filters as generate_local for files found by listing:
+            // hidden files and metadata/ directories are not data.
+            if (b.listed && (util::starts_with(util::base_name(rel), ".") || rel.find("/metadata/") != std::string::npos ||
+                             util::starts_with(rel, "metadata/")))
+                continue;
             std::string name = metacat_name(rel, opts.nsubdirs);
             if (!handle_name(name, opts, res)) continue;
             if (opts.progress && !opts.progress(e.path, index, total)) throw Error(ErrorCode::Cancelled, "cancelled");
             if (!res.bad.empty()) continue;
             std::map<std::string, std::string> cs;
             auto ad = e.checksums.find("adler32");
-            if (ad != e.checksums.end() && !ad->second.empty()) cs["adler32"] = ad->second;
+            if (ad != e.checksums.end() && !ad->second.empty()) {
+                cs["adler32"] = ad->second;
+            } else {
+                // XRootD listings carry no checksums: ask for it per file.
+                Location fl = b.base;
+                fl.path = e.path;
+                Entry full = client.stat(fl.url(), true);
+                auto fa = full.checksums.find("adler32");
+                if (fa != full.checksums.end() && !fa->second.empty()) cs["adler32"] = fa->second;
+            }
             if (opts.sha256) {
                 Sha256 s;
                 Location fl = b.base;
@@ -278,6 +293,7 @@ GenerateResult generate_remote_selection(Client &client, const std::vector<std::
         root.path = "/";
         auto &b = singles[root.url()];
         b.base = root;
+        b.listed = false;
         b.entries.push_back(fe);
     }
     for (auto &[_, b] : singles) batches.push_back(std::move(b));

@@ -1,6 +1,8 @@
 // fdp-token - obtain, inspect and remove FDP bearer tokens (via htgettoken).
 #include "common_cli.hpp"
 
+#include <boost/json.hpp>
+
 #include <iomanip>
 #include <iostream>
 #include <set>
@@ -78,8 +80,7 @@ int main(int argc, char **argv) {
         if (command == "list") {
             std::set<std::string> projects;
             for (const auto &[p, rs] : cfg.roles) projects.insert(p);
-            if (c.json) std::cout << "[";
-            bool first = true;
+            boost::json::array rows;
             if (!c.json)
                 std::cout << std::left << std::setw(12) << "PROJECT" << std::setw(8) << "ACCESS" << std::setw(14) << "ROLE"
                           << "TOKEN\n";
@@ -89,17 +90,19 @@ int main(int argc, char **argv) {
                     auto t = tm.cached(tm.spec(role));
                     std::string state = !t ? "none" : (t->expired() ? "expired" : human_duration(t->seconds_left()) + " left");
                     if (c.json) {
-                        std::cout << (first ? "" : ",") << "{\"project\":\"" << p << "\",\"access\":\"" << access
-                                  << "\",\"role\":\"" << role << "\",\"seconds_left\":"
-                                  << (t ? t->seconds_left() : 0) << ",\"file\":\"" << tm.token_file(tm.spec(role)) << "\"}";
-                        first = false;
+                        // Built with Boost.JSON: Windows paths and role names need escaping.
+                        rows.push_back(boost::json::object{{"project", p},
+                                                           {"access", access},
+                                                           {"role", role},
+                                                           {"seconds_left", t ? t->seconds_left() : 0},
+                                                           {"file", tm.token_file(tm.spec(role))}});
                     } else {
                         std::cout << std::left << std::setw(12) << p << std::setw(8) << access << std::setw(14) << role
                                   << state << "\n";
                     }
                 }
             }
-            if (c.json) std::cout << "]\n";
+            if (c.json) std::cout << boost::json::serialize(rows) << "\n";
             if (auto o = tm.override_token(); o && !c.json)
                 std::cout << "\nnote: " << o->source << " is set and is used instead of the role tokens"
                           << " (token.honor_env=false to disable)\n";

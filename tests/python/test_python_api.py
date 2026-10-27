@@ -9,13 +9,26 @@ import zlib
 import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-for cand in (os.environ.get("FDP_PYTHONPATH", ""), os.path.join(ROOT, "build", "python"),
-             os.path.join(ROOT, "build-dbg", "python")):
-    if cand and os.path.isdir(os.path.join(cand, "fdptools")):
-        sys.path.insert(0, cand)
-        break
-
-fdptools = pytest.importorskip("fdptools")
+# $FDP_PYTHONPATH (set by ctest) names the build under test: it must hold the
+# package, with no fallback to another build tree.  Without it, the first
+# local build that has one is used.  A package that exists but does not
+# import (missing libfdp, wrong RPATH, ABI mismatch) is a failure, not a skip.
+_explicit = os.environ.get("FDP_PYTHONPATH", "")
+_found = None
+if _explicit:
+    if not os.path.isdir(os.path.join(_explicit, "fdptools")):
+        raise RuntimeError("FDP_PYTHONPATH=%s has no fdptools package" % _explicit)
+    _found = _explicit
+else:
+    for cand in (os.path.join(ROOT, "build", "python"), os.path.join(ROOT, "build-dbg", "python")):
+        if os.path.isdir(os.path.join(cand, "fdptools")):
+            _found = cand
+            break
+if _found:
+    sys.path.insert(0, _found)
+    import fdptools  # noqa: E402  (fails loudly if the extension is broken)
+else:
+    fdptools = pytest.importorskip("fdptools")
 
 
 @pytest.fixture
@@ -206,3 +219,23 @@ def test_generate_selection_nsubdirs_for_selected_files(fdp, mock):
     # default: the file name, sha256 still read from the right server
     r = fdp.metacat.generate_selection(["/amsc/dune/runs/r1/x.root"], "dune_x", "ds")
     assert [f["name"] for f in r["files"]] == ["x.root"] and r["files"][0]["checksums"]["sha256"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell script stand-in for htgettoken")
+def test_reconfigure_keeps_login_mode(env, monkeypatch, tmp_path):
+    # Review: Client.reconfigure built a TokenManager with default (interactive)
+    # login mode, so FDP(interactive=False) could start browser logins after it.
+    log = tmp_path / "htg.args"
+    fake = tmp_path / "htgettoken"
+    fake.write_text('#!/bin/sh\necho "$@" >> %s\nexit 1\n' % log)
+    fake.chmod(0o755)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("BEARER_TOKEN", raising=False)
+    f = fdptools.FDP(interactive=False)
+    cfg = fdptools.Config.load(env["FDP_CONFIG"], os.devnull)
+    cfg.set("token.htgettoken", str(fake))
+    f.reconfigure(cfg)
+    with pytest.raises(fdptools.FDPError):
+        f.ls("/amsc/dune")
+    assert "--nooidc" in log.read_text(), log.read_text()

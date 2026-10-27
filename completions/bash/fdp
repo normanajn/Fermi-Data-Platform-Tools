@@ -92,7 +92,31 @@ _fdp_value() {
     esac
 }
 
+# A word as the shell will pass it: outer quotes removed, a leading ~/
+# expanded (options such as --config ~/x.yaml are handed to fdp-ls).
+_fdp_word() {
+    local w=$1
+    case $w in
+        \"*\") w=${w#\"}; w=${w%\"} ;;
+        \'*\') w=${w#\'}; w=${w%\'} ;;
+    esac
+    [[ $w == "~" || $w == "~/"* ]] && w=$HOME${w#\~}
+    printf '%s' "$w"
+}
+
+# Remote names may contain * ? [: no pathname expansion of the candidate
+# lists against the local directory (bash 3.2 has no "local -").
 _fdp() {
+    local had_f=0 rc
+    [[ $- == *f* ]] && had_f=1
+    set -f
+    _fdp_main "$@"
+    rc=$?
+    ((had_f)) || set +f
+    return $rc
+}
+
+_fdp_main() {
     local cur prev words cword
     if declare -F _init_completion >/dev/null 2>&1; then
         _init_completion -n =: || return
@@ -121,10 +145,10 @@ _fdp() {
         elif [[ $w == -- ]]; then
             ddash=1
         elif [[ $w == --*=* ]]; then
-            [[ $ctxopts == *" ${w%%=*} "* ]] && _fdp_ctx+=("$w")
+            [[ $ctxopts == *" ${w%%=*} "* ]] && _fdp_ctx+=("${w%%=*}=$(_fdp_word "${w#*=}")")
         elif [[ $w == -* && -n $(_fdp_value_name "$w" "$table") ]]; then
             [[ ${words[i + 1]} == = ]] && ((i++))   # plain bash: "--opt" "=" "VALUE"
-            ((i + 1 < cword)) && [[ $ctxopts == *" $w "* ]] && _fdp_ctx+=("$w" "${words[i + 1]}")
+            ((i + 1 < cword)) && [[ $ctxopts == *" $w "* ]] && _fdp_ctx+=("$w" "$(_fdp_word "${words[i + 1]}")")
             ((i++))
         elif [[ $w == -?* || $w == = ]]; then
             :

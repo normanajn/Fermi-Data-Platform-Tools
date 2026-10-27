@@ -16,6 +16,7 @@
 #  include <stdlib.h>
 #else
 #  include <pwd.h>
+#  include <sys/stat.h>
 #  include <unistd.h>
 extern char **environ;
 #endif
@@ -307,6 +308,26 @@ void Config::apply_environment() {
     }
 }
 
+namespace {
+
+// ./config/fdp.yaml and ./.env are found by looking in the current
+// directory; they can set token.htgettoken (executed) and the endpoints that
+// receive tokens, so in someone else's directory they must not be used.
+// Files named explicitly (--config, $FDP_CONFIG, --env-file, $FDP_ENV_FILE)
+// are trusted.
+void check_cwd_file_owner(const std::string &path) {
+#if !defined(_WIN32)
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0 && st.st_uid != getuid() && st.st_uid != 0)
+        throw Error(ErrorCode::Config, "./" + path + " belongs to another user (uid " + std::to_string(st.st_uid) +
+                                           "); not read.  Name it with --config / --env-file if you trust it");
+#else
+    (void)path;
+#endif
+}
+
+}  // namespace
+
 Config Config::load(const std::string &config_path, const std::string &env_file) {
     Config c;
     std::string path = config_path;
@@ -316,6 +337,7 @@ Config Config::load(const std::string &config_path, const std::string &env_file)
     } else {
         for (const std::string &candidate : {std::string("config/fdp.yaml"), user_config_dir() + "/fdp.yaml"}) {
             if (util::is_file(candidate)) {
+                if (candidate == "config/fdp.yaml") check_cwd_file_owner(candidate);
                 c.apply_yaml_file(candidate);
                 break;
             }
@@ -325,8 +347,10 @@ Config Config::load(const std::string &config_path, const std::string &env_file)
     if (envf.empty()) envf = util::getenv_str("FDP_ENV_FILE");
     if (!envf.empty())
         c.apply_env_file(envf);
-    else if (util::is_file(".env"))
+    else if (util::is_file(".env")) {
+        check_cwd_file_owner(".env");
         c.apply_env_file(".env");
+    }
     c.apply_environment();
     return c;
 }

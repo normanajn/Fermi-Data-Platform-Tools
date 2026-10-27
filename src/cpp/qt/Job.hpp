@@ -40,5 +40,5 @@ signals:
 private:
     Fn fn_;
     std::atomic<bool> cancelled_{false};
-    qint64 last_ms_ = 0;
+    std::atomic<qint64> last_ms_{0};   // report() runs on several OpenMP threads
 };

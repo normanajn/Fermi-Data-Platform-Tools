@@ -16,6 +16,18 @@ Last updated: 2026-10-27 (version 0.13.1).  Phases follow the approved plan;
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
 
+Unreleased (branch `fix/review-step2`): code review step 2 (D45): fdp-qt crash
+at exit with a pending login, Settings save no longer persists overrides or
+writes `.env`, stale-PID kill in stop-fdp-qt.sh, installed fdp-qt RPATH, test
+harness no longer skips a broken extension or falls back to another build,
+cwd config files of other users refused, `reconfigure` keeps the login mode,
+`get` continues past a missing source, remote generate filters and XRootD
+adler32, dataset location = common directory, `fdp-token list --json`
+escaping, umask race, case-insensitive duplicate targets, dangling symlinks,
+Qt placeholder drops and duplicate MetaCat reloads, completion glob/tilde/
+`--set=` fixes, bootstrap.ps1 exit codes.  Not done: Swift (H2, stale token
+state), macOS installer (H3), Windows quoting/Unicode, XRootD BEARER_TOKEN (M6).
+
 0.13.1: fixes from a full code review (D44): FDP tokens only go to the
 configured WebDAV/XRootD endpoints (not to other servers or over http://);
 symlinked or foreign role cache files are not trusted; `fdp-token refresh` /

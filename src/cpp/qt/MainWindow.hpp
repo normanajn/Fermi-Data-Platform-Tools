@@ -7,6 +7,7 @@
 #include <QMainWindow>
 
 #include <memory>
+#include <mutex>
 
 class MetaCatBrowser;
 class MetadataPanel;
@@ -41,11 +42,21 @@ signals:
     void line(const QString &text);
 };
 
+// What the htgettoken output callbacks hold instead of a TokenRelay pointer:
+// token managers retired by Settings keep their callback, and an htgettoken
+// run can still be printing when the window is destroyed, so the window
+// disconnects the sink (relay = nullptr) under the mutex before it goes.
+struct TokenSink {
+    std::mutex mutex;
+    TokenRelay *relay = nullptr;
+};
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     MainWindow(std::shared_ptr<fdp::Client> client, const QString &remotePath, const QString &localPath,
                QWidget *parent = nullptr);
+    ~MainWindow() override;
 
 public slots:
     void log(const QString &line);
@@ -81,5 +92,8 @@ private:
     QTabWidget *tabs_;
     TokenStatusWidget *token_;
     TokenRelay *relay_;
+    std::shared_ptr<TokenSink> sink_ = std::make_shared<TokenSink>();
+    void installTokenOutput();
+    void disconnectTokenOutput();
     QString lastUrl_;
 };

@@ -59,6 +59,10 @@ TokenManager &Client::tokens() { return *state().tokens; }
 void Client::reconfigure(const Config &config) {
     auto fresh = std::make_unique<State>(config);
     std::lock_guard<std::mutex> lock(mutex_);
+    // Keep the login mode (interactive, headless, fetching) and htgettoken
+    // output callback: e.g. FDP(interactive=False) must not start browser
+    // logins after a reconfigure.
+    if (!states_.empty()) fresh->tokens->adopt_settings(*states_.back()->tokens);
     states_.push_back(std::move(fresh));
 }
 
@@ -204,6 +208,31 @@ void run_jobs(std::vector<TransferItem> &items, const std::vector<int> &todo, in
 
 bool transient(const Error &e) { return e.code() == ErrorCode::Network || e.code() == ErrorCode::Server; }
 
+// A relative remote name that can be stored below a local directory: no
+// empty, "." or ".." components, and on Windows no '\\' or ':' (path
+// separators and drive/stream syntax there, legal characters in dCache).
+bool local_name_ok(const std::string &rel) {
+    if (rel.empty() || rel[0] == '/') return false;
+    for (const auto &c : util::split(rel, '/', false)) {
+        if (c.empty() || c == "." || c == "..") return false;
+#if defined(_WIN32)
+        if (c.find_first_of("\\:") != std::string::npos) return false;
+#endif
+    }
+    return true;
+}
+
+// Destination identity for the duplicate check: macOS and Windows file
+// systems are case-insensitive by default, so A.dat and a.dat would share
+// one .fdp-part file.
+std::string target_key(const std::string &local) {
+#if defined(_WIN32) || defined(__APPLE__)
+    return util::lower(local);
+#else
+    return local;
+#endif
+}
+
 // Remote name of a file found below a local upload root: the path as listed,
 // relative to the root without resolving symlinks (fs::relative canonicalises,
 // so a link to ../x became "../x" and escaped the destination).  Empty if it
@@ -235,7 +264,20 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
     for (const auto &r : remotes) {
         Location loc = Location::parse(r, s.config);
         auto &be = s.backend(loc.protocol);
-        Entry e = be.stat(loc);
+        Entry e;
+        try {
+            e = be.stat(loc);
+        } catch (const Error &err) {
+            // One missing or forbidden source fails its item, as in put(),
+            // instead of aborting the whole transfer.
+            TransferItem item;
+            item.source = loc.path;
+            item.status = ItemStatus::Failed;
+            item.error = err.what();
+            item.code = static_cast<int>(err.code());
+            result.items.push_back(item);
+            continue;
+        }
         if (e.is_dir()) {
             if (!opts.recursive) {
                 TransferItem item;
@@ -254,6 +296,17 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
             for (const auto &f : list(r, true)) {
                 std::string rel = f.path.substr(loc.path.size());
                 while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
+                if (!local_name_ok(rel)) {
+                    // A remote name that is not a plain relative path here
+                    // (e.g. "..\\x" on Windows) must not leave the destination.
+                    TransferItem item;
+                    item.source = f.path;
+                    item.status = ItemStatus::Failed;
+                    item.error = "remote name cannot be stored safely below " + root;
+                    item.code = static_cast<int>(ErrorCode::Usage);
+                    result.items.push_back(item);
+                    continue;
+                }
                 std::string target = util::join_path(root, rel);
                 if (f.is_dir()) {
                     if (!opts.dry_run) util::make_dirs(target);
@@ -282,7 +335,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
         item.source = j.remote.path;
         item.destination = j.local;
         item.bytes = j.size > 0 ? j.size : 0;
-        if (!targets.insert(j.local).second) {
+        if (!targets.insert(target_key(j.local)).second) {
             // Two sources with the same name would write the same .fdp-part concurrently.
             item.status = ItemStatus::Failed;
             item.error = "another source in this transfer has the same destination " + j.local;
@@ -401,6 +454,8 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                          ErrorCode::Ok);
                 } else if (it->is_directory()) {
                     dirs.insert(target.path);
+                } else if (it->is_symlink() && !fs::exists(it->path())) {
+                    skip(it->path().string(), "dangling symbolic link", ItemStatus::Skipped, ErrorCode::Ok);
                 } else if (it->is_regular_file()) {
                     jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size())});
                 }

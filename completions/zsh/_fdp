@@ -67,6 +67,14 @@ _fdp_value() {
   esac
 }
 
+# A word as the shell will pass it: quotes removed, a leading ~ expanded
+# (options such as --config ~/x.yaml are handed to fdp-ls).
+_fdp_word() {
+  local w=${(Q)1}
+  [[ $w == '~' || $w == '~/'* ]] && w=$HOME${w#\~}
+  print -r -- $w
+}
+
 _fdp() {
   local tool=${words[1]:t} line long short vname
   local -a table optdescs
@@ -95,10 +103,11 @@ _fdp() {
     if (( ddash )); then pos+=$w
     elif [[ $w == -- ]]; then ddash=1
     elif [[ $w == --*=* ]]; then
-      [[ ${w%%=*} == (--config|--env-file|--set|--cwd|--protocol|--server|--ca-path|--role|--issuer|--token-file) ]] && _fdp_ctx+=$w
+      [[ ${w%%=*} == (--config|--env-file|--set|--cwd|--protocol|--server|--ca-path|--role|--issuer|--token-file) ]] &&
+        _fdp_ctx+="${w%%=*}=$(_fdp_word ${w#*=})"
     elif [[ $w == -* && -n ${valopt[$w]} ]]; then
       [[ $w == (--config|--env-file|--set|--cwd|--protocol|--server|--ca-path|--role|--issuer|--token-file|-i) ]] &&
-        _fdp_ctx+=("$w" "${words[i+1]}")
+        _fdp_ctx+=("$w" "$(_fdp_word ${words[i+1]})")
       (( i++ ))
     elif [[ $w == -?* ]]; then :
     else pos+=$w
@@ -110,7 +119,7 @@ _fdp() {
   if (( ! ddash )) && [[ $PREFIX == --*=* ]]; then
     local opt=${PREFIX%%=*}
     if [[ -n ${valopt[$opt]} ]]; then
-      compset -P '*='
+      compset -P '[^=]#='   # up to the first '=' only: --set=key=VALUE keeps key=
       _fdp_value $opt ${valopt[$opt]}
     fi
     return

@@ -5,6 +5,7 @@
 #include <fdp/error.hpp>
 
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -15,6 +16,8 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
+
+#include <cstring>
 
 namespace {
 const char *kKeys[] = {
@@ -69,9 +72,15 @@ SettingsDialog::SettingsDialog(const fdp::Config &config, QWidget *parent) : QDi
     layout->addWidget(tabs, 1);
 
     auto *pl = new QHBoxLayout;
-    std::string where = config.sources.empty() ? fdp::user_config_dir() + "/fdp.yaml" : config.sources.front();
+    // The YAML file in use, else the user configuration file; never a .env
+    // file (which sources may also list).
+    auto yaml = [](const std::string &s) {
+        auto ends = [&](const char *x) { return s.size() >= std::strlen(x) && s.compare(s.size() - std::strlen(x), std::string::npos, x) == 0; };
+        return ends(".yaml") || ends(".yml");
+    };
+    std::string where = fdp::user_config_dir() + "/fdp.yaml";
     for (const auto &s : config.sources)
-        if (s.size() > 5 && s.compare(s.size() - 5, 5, ".yaml") == 0) where = s;
+        if (yaml(s)) where = s;
     path_ = new QLineEdit(QString::fromStdString(where));
     pl->addWidget(new QLabel(tr("Save to:")));
     pl->addWidget(path_, 1);
@@ -100,6 +109,18 @@ fdp::Config SettingsDialog::result() const {
         if (text(0).isEmpty()) continue;
         c.roles[text(0).toStdString()] = {text(1).toStdString(), text(2).toStdString()};
     }
+    return c;
+}
+
+fdp::Config SettingsDialog::fileResult(const std::string &path) const {
+    fdp::Config c = fdp::Config::defaults();
+    if (QFileInfo::exists(QString::fromStdString(path))) c.apply_yaml_file(path);
+    for (auto it = fields_.begin(); it != fields_.end(); ++it) {
+        std::string key = it.key().toStdString(), value = it.value()->text().trimmed().toStdString();
+        if (value != base_.get(key)) c.set(key, value);   // edited in the dialog
+    }
+    fdp::Config edited = result();
+    if (edited.roles != base_.roles) c.roles = edited.roles;
     return c;
 }
 

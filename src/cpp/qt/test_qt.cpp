@@ -2,11 +2,13 @@
 #include "Job.hpp"
 #include "JsonTree.hpp"
 #include "RemoteBrowser.hpp"
+#include "SettingsDialog.hpp"
 #include "TransferQueue.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QItemSelectionModel>
+#include <QLineEdit>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -95,6 +97,31 @@ private slots:
         m.row(id)->state = TransferModel::State::Done;
         m.removeFinished();
         QCOMPARE(m.rowCount(), 0);
+    }
+
+    // Review M10: Settings -> Save writes the YAML file's own values plus the
+    // edits, not the merged configuration (FDP_*, .env and --set overrides).
+    void settingsSaveWritesOnlyEdits() {
+        QTemporaryDir dir;
+        const std::string path = (dir.path() + "/fdp.yaml").toStdString();
+        {
+            QFile f(QString::fromStdString(path));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("transfer:\n  parallel: 6\n");
+        }
+        fdp::Config cfg = fdp::Config::load(path, "/dev/null");
+        cfg.set("endpoints.webdav", "https://override.example:2880");   // as if from FDP_ENDPOINTS_WEBDAV
+        SettingsDialog dlg(cfg);
+        QCOMPARE(dlg.savePath(), QString::fromStdString(path));
+        QLineEdit *parallel = nullptr;
+        for (auto *e : dlg.findChildren<QLineEdit *>())
+            if (e->text() == "6") parallel = e;
+        QVERIFY(parallel);
+        parallel->setText("8");
+        fdp::Config out = dlg.fileResult(path);
+        QCOMPARE(out.parallel, 8);                                         // edited
+        QCOMPARE(out.webdav_url, fdp::Config::defaults().webdav_url);      // override not saved
+        QCOMPARE(dlg.result().webdav_url, std::string("https://override.example:2880"));   // still used this session
     }
 
     // Issue #4: an explicit URL keeps its server and protocol for the listing

@@ -120,12 +120,14 @@ void MetaCatBrowser::logout() {
 
 void MetaCatBrowser::reload() {
     model_->removeRows(0, model_->rowCount());
+    const int gen = ++reloadGen_;   // only the latest reload fills the tree
     auto client = client_;
     auto *job = new Job([client](Job &) -> QVariant {
         fdp::MetaCat mc(client->config(), client->tokens());
         return QStringList{QString::fromStdString(mc.namespaces()), QString::fromStdString(mc.datasets())};
     });
-    connect(job, &Job::finished, this, [this](const QVariant &v) {
+    connect(job, &Job::finished, this, [this, gen](const QVariant &v) {
+        if (gen != reloadGen_) return;
         QStringList parts = v.toStringList();
         QJsonArray nss = QJsonDocument::fromJson(parts[0].toUtf8()).array();
         QJsonArray dss = QJsonDocument::fromJson(parts[1].toUtf8()).array();

@@ -22,6 +22,7 @@
 #  endif
 #  include <windows.h>
 #else
+#  include <fcntl.h>
 #  include <sys/stat.h>
 #  include <unistd.h>
 #endif
@@ -141,10 +142,15 @@ void write_file_private(const std::string &path, const std::string &data) {
     }
 #else
     {
-        mode_t old = umask(077);
-        FILE *f = std::fopen(tmp.c_str(), "wb");
-        umask(old);
-        if (!f) throw Error(ErrorCode::Generic, "cannot write " + tmp);
+        // Mode 0600 from the start, without umask(): the umask is process-wide
+        // and would also apply to files other threads create meanwhile
+        // (.fdp-part downloads during parallel transfers).
+        int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        FILE *f = fd >= 0 ? fdopen(fd, "wb") : nullptr;
+        if (!f) {
+            if (fd >= 0) ::close(fd);
+            throw Error(ErrorCode::Generic, "cannot write " + tmp);
+        }
         bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
         ok = (std::fclose(f) == 0) && ok;
         if (!ok) {

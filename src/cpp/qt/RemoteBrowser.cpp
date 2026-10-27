@@ -50,9 +50,10 @@ bool RemoteModel::dropMimeData(const QMimeData *data, Qt::DropAction, int, int, 
     QString dir = rootPath;
     if (parent.isValid()) {
         QModelIndex first = parent.siblingAtColumn(0);
-        dir = first.data(IsDirRole).toBool() ? first.data(PathRole).toString()
-                                             : first.data(PathRole).toString().section('/', 0, -2);
+        QString p = first.data(PathRole).toString();
+        if (!p.isEmpty()) dir = first.data(IsDirRole).toBool() ? p : p.section('/', 0, -2);
     }
+    if (dir.isEmpty()) return false;
     emit filesDropped(local, dir);
     return true;
 }
@@ -170,6 +171,14 @@ QString RemoteBrowser::targetDirectory() const {
     return model_->rootPath;
 }
 
+// "loading..." / "(error)" rows: not selectable, not a drop target (they
+// have no path; a drop on one used to upload to "/").
+QStandardItem *RemoteBrowser::placeholder(const QString &text) {
+    auto *item = new QStandardItem(text);
+    item->setFlags(Qt::ItemIsEnabled);
+    return item;
+}
+
 QList<QStandardItem *> RemoteBrowser::makeRow(const QJsonObject &e) {
     bool dir = e["type"].toString() == "dir";
     auto *name = new QStandardItem(style()->standardIcon(dir ? QStyle::SP_DirIcon : QStyle::SP_FileIcon),
@@ -180,7 +189,7 @@ QList<QStandardItem *> RemoteBrowser::makeRow(const QJsonObject &e) {
     name->setData(e, RemoteModel::EntryRole);
     name->setEditable(false);
     name->setDropEnabled(dir);
-    if (dir) name->appendRow(new QStandardItem(tr("loading...")));
+    if (dir) name->appendRow(placeholder(tr("loading...")));
     qint64 size = qint64(e["size"].toDouble());
     auto *sz = new QStandardItem(dir ? QString() : QString::fromStdString(fdp::human_size(size)));
     sz->setData(size, Qt::UserRole);
@@ -278,7 +287,7 @@ void RemoteBrowser::loadChildren(QStandardItem *parent, const QString &path) {
             if (!hits.isEmpty()) {
                 QStandardItem *it = model_->itemFromIndex(hits.front());
                 it->removeRows(0, it->rowCount());
-                it->appendRow(new QStandardItem(code == 4 ? tr("(token required)") : tr("(error)")));
+                it->appendRow(placeholder(code == 4 ? tr("(token required)") : tr("(error)")));
                 it->setData(false, RemoteModel::LoadedRole);
             }
         }

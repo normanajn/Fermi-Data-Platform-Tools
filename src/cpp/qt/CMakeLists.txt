@@ -25,6 +25,14 @@ set_target_properties(fdp-qt PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
+# Installed RPATH: libfdp from <prefix>/lib (the bundle's executable is three
+# levels below <prefix> in fdp-qt.app/Contents/MacOS, not one), plus the
+# directories it was linked from outside the system paths, e.g. a private
+# Qt in ~/Qt (aqtinstall).
+if(APPLE)
+    set_target_properties(fdp-qt PROPERTIES INSTALL_RPATH "@executable_path/../../../${CMAKE_INSTALL_LIBDIR}")
+endif()
+set_target_properties(fdp-qt PROPERTIES INSTALL_RPATH_USE_LINK_PATH ON)
 install(TARGETS fdp-qt BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(FDP_BUILD_TESTS)

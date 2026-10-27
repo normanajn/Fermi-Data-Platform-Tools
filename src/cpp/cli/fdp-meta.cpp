@@ -329,14 +329,24 @@ int main(int argc, char **argv) {
             if (!have_ds) {
                 if (dsmeta.empty()) {
                     // Default dataset metadata from the files' common directory.
+                    // The longest common directory of every file, not the
+                    // first file's directory (results/a/x.h5 sorts before
+                    // results/b.h5 in a recursive generate).
                     std::string loc;
-                    auto arr = bj::parse(files).as_array();
-                    if (!arr.empty()) {
-                        auto md = arr[0].as_object().find("metadata");
-                        if (md != arr[0].as_object().end()) {
-                            std::string p = str(md->value().as_object(), "fn.path");
-                            loc = p.substr(0, p.find_last_of('/'));
+                    bool any = false;
+                    bj::value parsed = bj::parse(files);   // must outlive the loop
+                    for (const auto &f : parsed.as_array()) {
+                        auto md = f.as_object().find("metadata");
+                        if (md == f.as_object().end()) continue;
+                        std::string p = str(md->value().as_object(), "fn.path");
+                        std::string dir = p.substr(0, p.find_last_of('/'));
+                        if (!any) {
+                            loc = dir;
+                            any = true;
+                            continue;
                         }
+                        while (!loc.empty() && !(dir == loc || dir.compare(0, loc.size() + 1, loc + "/") == 0))
+                            loc = loc.substr(0, loc.find_last_of('/'));
                     }
                     dsmeta = amsc::dataset_metadata(client->config(), dataset, dataset_description, loc.empty() ? "/" : loc);
                 }

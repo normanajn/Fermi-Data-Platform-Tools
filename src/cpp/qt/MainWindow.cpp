@@ -80,8 +80,8 @@ MainWindow::MainWindow(std::shared_ptr<fdp::Client> client, const QString &remot
 
     // htgettoken: never block on a terminal; show device URLs in the GUI.
     client_->tokens().set_login_mode(true, true);
-    TokenRelay *relay = relay_;
-    client_->tokens().set_output_callback([relay](const std::string &line) { emit relay->line(QString::fromStdString(line)); });
+    sink_->relay = relay_;
+    installTokenOutput();
     connect(relay_, &TokenRelay::line, this, &MainWindow::htgettokenLine, Qt::QueuedConnection);
 
     // ---- local pane
@@ -380,17 +380,18 @@ void MainWindow::settings() {
     if (dlg.exec() != QDialog::Accepted) return;
     try {
         fdp::Config cfg = dlg.result();
-        QSaveFile f(dlg.savePath());
+        QString path = dlg.savePath();
+        if (!path.endsWith(".yaml") && !path.endsWith(".yml"))
+            throw fdp::Error(fdp::ErrorCode::Usage, ("settings are saved as YAML; choose a .yaml file, not " + path).toStdString());
+        fdp::Config fileCfg = dlg.fileResult(path.toStdString());
+        QSaveFile f(path);
         QDir().mkpath(QFileInfo(dlg.savePath()).absolutePath());
         if (!f.open(QIODevice::WriteOnly) ||
-            f.write(QByteArray::fromStdString("# Written by fdp-qt " + std::string(fdp::version()) + "\n" + cfg.to_yaml())) < 0 ||
+            f.write(QByteArray::fromStdString("# Written by fdp-qt " + std::string(fdp::version()) + "\n" + fileCfg.to_yaml())) < 0 ||
             !f.commit())
             throw fdp::Error(fdp::ErrorCode::Generic, ("cannot write " + dlg.savePath()).toStdString());
         f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        client_->reconfigure(cfg);
-        client_->tokens().set_login_mode(true, true);
-        TokenRelay *relay = relay_;
-        client_->tokens().set_output_callback([relay](const std::string &line) { emit relay->line(QString::fromStdString(line)); });
+        client_->reconfigure(cfg);   // keeps the login mode and the output callback
         token_->reloadRoles();
         remote_->refresh();
         log(tr("settings saved to %1").arg(dlg.savePath()));
@@ -419,6 +420,21 @@ void MainWindow::showTab(const QString &name) {
 
 void MainWindow::selectRemote(const QString &name) { remote_->select(name); }
 
+void MainWindow::installTokenOutput() {
+    std::shared_ptr<TokenSink> sink = sink_;
+    client_->tokens().set_output_callback([sink](const std::string &line) {
+        std::lock_guard<std::mutex> lock(sink->mutex);
+        if (sink->relay) emit sink->relay->line(QString::fromStdString(line));   // queued to the GUI thread
+    });
+}
+
+void MainWindow::disconnectTokenOutput() {
+    std::lock_guard<std::mutex> lock(sink_->mutex);
+    sink_->relay = nullptr;
+}
+
+MainWindow::~MainWindow() { disconnectTokenOutput(); }
+
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (queue_->active() > 0 &&
         QMessageBox::question(this, tr("Quit"), tr("Transfers are still running. Cancel them and quit?")) != QMessageBox::Yes) {
@@ -430,5 +446,6 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         if (r.job) r.job->cancel();
     }
     client_->tokens().set_output_callback({});
+    disconnectTokenOutput();   // also for token managers retired by Settings
     event->accept();
 }

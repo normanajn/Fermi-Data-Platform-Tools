@@ -97,9 +97,10 @@ def bash_complete(bindir, env, tmp_path):
         pytest.skip("bash not available")
     e = dict(env, PATH=bindir + os.pathsep + env["PATH"])
 
-    def _complete(*words):
+    def _complete(*words, extra_env=None):
         r = subprocess.run([bash, "--norc", "--noprofile", "-c", BASH_DRIVER, "fdp", BASH_SCRIPT, *words],
-                           env=e, cwd=str(tmp_path), capture_output=True, text=True, timeout=60)
+                           env=dict(e, **(extra_env or {})), cwd=str(tmp_path), capture_output=True, text=True,
+                           timeout=60)
         assert r.returncode == 0, r.stderr
         return [l for l in r.stdout.splitlines() if l]
     return _complete
@@ -202,3 +203,35 @@ def test_zsh_completion(bindir, env, tmp_path, mock):
         "fdp-put results.h5 ",
         "fdp-put results.h5 public/dune/",
     ]
+
+
+
+def test_bash_completion_no_glob_and_tilde(bash_complete, mock, tmp_path, env):
+    # Review: remote names with * ? [ were expanded against the local cwd,
+    # and --config ~/x.yaml reached fdp-ls with an unexpanded ~.
+    (mock.root / "amsc" / "public" / "dune" / "a*b").mkdir()
+    (tmp_path / "aXb").mkdir()            # matches the glob a*b in the cwd
+    assert bash_complete("fdp-ls", "/amsc/public/dune/a") == ["/amsc/public/dune/a*b/"]
+    home = tmp_path / "home"
+    home.mkdir()
+    with open(env["FDP_CONFIG"]) as f:
+        (home / "alt.yaml").write_text(f.read())
+    # FDP_CONFIG points nowhere: completion works only if ~/alt.yaml is read
+    bad = {"HOME": str(home), "FDP_CONFIG": str(tmp_path / "missing.yaml")}
+    assert bash_complete("fdp-ls", "--config", "~/alt.yaml", "/amsc/public/d", extra_env=bad) == ["/amsc/public/dune/"]
+    assert bash_complete("fdp-ls", "--config", "=", "~/alt.yaml", "/amsc/public/d", extra_env=bad) == ["/amsc/public/dune/"]
+
+
+@pytest.mark.skipif(not shutil.which("zsh") or sys.platform == "win32", reason="zsh not available")
+def test_zsh_completion_set_value_and_tilde(bindir, env, tmp_path, mock):
+    home = tmp_path / "home"
+    home.mkdir()
+    with open(env["FDP_CONFIG"]) as f:
+        (home / "alt.yaml").write_text(f.read())
+    e = dict(env, HOME=str(home), FDP_CONFIG=str(tmp_path / "missing.yaml"))
+    got = zsh_complete(bindir, e, str(tmp_path), [
+        "fdp-ls --set=storage.cwd=/amsc/pub\t",       # a value, not a key, after --set=key=
+        "fdp-ls --config ~/alt.yaml /amsc/public/d\t",
+    ])
+    assert got[0] != "fdp-ls --set=storage.cwd=/amsc/pubstorage." and "storage.cwd=storage" not in got[0], got
+    assert got[1] == "fdp-ls --config ~/alt.yaml /amsc/public/dune/", got

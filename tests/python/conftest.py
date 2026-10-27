@@ -45,7 +45,15 @@ def pytest_collection_modifyitems(config, items):
 
 
 def _find_bindir(opt):
-    candidates = [opt] if opt else []
+    exe = "fdp-ls" + (".exe" if os.name == "nt" else "")
+    if opt:
+        # An explicit --bindir (or $FDP_BINDIR) is the build under test: no
+        # fallback to another build tree with possibly stale binaries.
+        for c in (opt, os.path.join(opt, "RelWithDebInfo"), os.path.join(opt, "Release"), os.path.join(opt, "Debug")):
+            if os.path.exists(os.path.join(c, exe)):
+                return os.path.abspath(c)
+        raise pytest.UsageError("--bindir %s does not contain %s" % (opt, exe))
+    candidates = []
     for d in ("build", "build-dbg", "build-release"):
         candidates += [os.path.join(ROOT, d)] + [os.path.join(ROOT, d, c) for c in ("RelWithDebInfo", "Release", "Debug")]
     for c in candidates:

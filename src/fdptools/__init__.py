@@ -139,7 +139,14 @@ class FDP:
         for key, value in overrides.items():
             cfg.set(key.replace("__", "."), str(value))
         self.client = Client(cfg)
+        self._headless = headless
         self.client.tokens().set_login_mode(interactive, headless)
+        self.metacat = MetaCatAPI(self.client)
+
+    def reconfigure(self, config):
+        """Switch to a new Config.  Login mode and output callback are kept;
+        the MetaCat client is rebuilt so it uses the new endpoints and tokens."""
+        self.client.reconfigure(config)
         self.metacat = MetaCatAPI(self.client)
 
     @property
@@ -186,7 +193,7 @@ class FDP:
                                            loc.protocol == Protocol.WEBDAV)
 
     def token(self, role, interactive=True, force=False):
-        return self.client.tokens().get(role, interactive, force)
+        return self.client.tokens().get(role, interactive, force, self._headless)
 
     def cached_token(self, role):
         return self.client.tokens().cached(role)

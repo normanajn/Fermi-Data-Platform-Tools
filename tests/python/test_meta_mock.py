@@ -98,7 +98,8 @@ def test_declare_flow(run, dataset_dir, tmp_path, mock):
     assert "declared 2 file(s)" in r.stdout
     ds = mock.state.metacat.datasets["dune_fdp:run1"]
     assert ds["metadata"]["AmSC.common.type"] == "scientificWork"
-    assert ds["metadata"]["AmSC.common.location"].endswith("/amsc/dune/run1/a")
+    # common directory of run1/a/f1.h5 and run1/b/f2.h5 (was: the first file's directory)
+    assert ds["metadata"]["AmSC.common.location"].endswith("/amsc/dune/run1")
     # listing and lookup
     r = run("fdp-meta", "files", "dune_fdp:run1")
     assert "dune_fdp:f1.h5" in r.stdout and "dune_fdp:f2.h5" in r.stdout

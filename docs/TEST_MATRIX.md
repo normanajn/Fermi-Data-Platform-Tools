@@ -14,6 +14,20 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### Review step 2 (2026-10-27, Amazon Linux 2023, branch fix/review-step2)
+
+New regression tests (each fails on 0.13.1 unless noted): `test_get_continues_past_a_missing_source`,
+`test_put_recursive_reports_dangling_symlink`, `test_token_list_json_is_valid_with_quotes`,
+`test_remote_generate_skips_hidden_and_metadata_like_local`, `test_reconfigure_keeps_login_mode`,
+`test_bash_completion_no_glob_and_tilde`, `test_zsh_completion_set_value_and_tilde`,
+`FdpQtTest::settingsSaveWritesOnlyEdits` (new API).  Manual: stop-fdp-qt.sh leaves a stale-PID process alone and
+still stops fdp-qt; cwd `config/fdp.yaml` owned by `nobody` is refused (exit 3), `--config` still reads it;
+installed fdp-qt resolves libfdp and ~/Qt without LD_LIBRARY_PATH (RUNPATH `$ORIGIN/../lib64:~/Qt/.../lib`).
+`test_declare_flow` now expects the common directory as dataset location.  zsh 5.9 installed on the host, so the
+zsh completion tests run here.  Not tested: macOS bundle RPATH, bootstrap.ps1 (no PowerShell), XRootD adler32
+fallback (no server), fdp-qt exit-time race (M9, by inspection).
+Totals: ctest 4/4, pytest 70 passed + 7 skipped (live), CppUnit 33, QtTest 9.
+
 ### 0.13.1: code review fixes (2026-10-27, Amazon Linux 2023)
 
 | Finding | Regression test | Fails on 0.13.0 | Result |

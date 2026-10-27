@@ -77,6 +77,7 @@ private:
     std::string nsPath(const QString &address) const;   // address -> namespace path
     void loadChildren(QStandardItem *parent, const QString &path);
     QList<QStandardItem *> makeRow(const QJsonObject &e);
+    static QStandardItem *placeholder(const QString &text);
     void contextMenu(const QPoint &pos);
     void newFolder();
     void removeSelected();

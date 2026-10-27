@@ -550,3 +550,45 @@ def test_forced_refresh_keeps_token_until_htgettoken_succeeds(run, tmp_path):
     r = run("fdp-token", "get", "--role", "duneread", "--force", "--no-browser", token=False, extra_env=e)
     assert r.returncode == 0, r.stdout + r.stderr
     assert open(path).read().strip() == new and not os.path.exists(path + ".new")
+
+
+def test_get_continues_past_a_missing_source(run, tmp_path):
+    # Review: one missing source aborted the whole get with no items.
+    r = run("fdp-get", "--json", "/amsc/public/dune/nothere", "/amsc/public/dune/hello.txt", tmp_path / "out/",
+            token=False)
+    assert r.returncode == 12, r.stderr                       # partial
+    items = {i["source"]: i for i in json.loads(r.stdout)["items"]}
+    assert items["/amsc/public/dune/nothere"]["status"] == "failed"
+    assert items["/amsc/public/dune/hello.txt"]["status"] == "done"
+    assert (tmp_path / "out" / "hello.txt").read_text() == "hello world\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks")
+def test_put_recursive_reports_dangling_symlink(run, tmp_path, mock):
+    src = tmp_path / "dsrc"
+    src.mkdir()
+    (src / "ok.txt").write_text("ok")
+    os.symlink(str(tmp_path / "gone"), src / "dangling")
+    r = run("fdp-put", "--dry-run", "--json", "-R", src, "/amsc/dune/t2")
+    items = json.loads(r.stdout)["items"]
+    assert [i["destination"] for i in items if i["status"] == "planned"] == ["/amsc/dune/t2/ok.txt"]
+    assert any(i["status"] == "skipped" and "dangling" in i["error"] for i in items), items
+
+
+def test_token_list_json_is_valid_with_quotes(run):
+    r = run("fdp-token", "list", "--json", "--set", 'roles.odd.read=we"ird\\role', token=False)
+    assert r.returncode == 0, r.stderr
+    rows = json.loads(r.stdout)
+    assert any(x["role"] == 'we"ird\\role' and x["project"] == "odd" for x in rows)
+
+
+def test_remote_generate_skips_hidden_and_metadata_like_local(run, mock):
+    d = mock.root / "amsc" / "dune" / "gen"
+    (d / "metadata").mkdir(parents=True)
+    (d / "f.h5").write_bytes(b"f")
+    (d / ".hidden.h5").write_bytes(b"h")
+    (d / "metadata" / "m.h5").write_bytes(b"m")
+    r = run("fdp-meta", "generate", "--data-directory", "/amsc/dune/gen", "--namespace", "dune_x", "--dataset", "g",
+            "--no-sha256")
+    assert r.returncode == 0, r.stderr
+    assert [f["name"] for f in json.loads(r.stdout)] == ["f.h5"]

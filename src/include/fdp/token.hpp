@@ -177,6 +177,18 @@ public:
         output_ = std::move(cb);
     }
 
+    // Take over another manager's login mode and output callback
+    // (Client::reconfigure: a new configuration must not reset them).
+    void adopt_settings(TokenManager &from) {
+        set_login_mode(from.interactive_.load(), from.headless_.load(), from.allow_fetch_.load());
+        OutputCallback cb;
+        {
+            std::lock_guard<std::mutex> lock(from.output_mutex_);
+            cb = from.output_;
+        }
+        set_output_callback(std::move(cb));
+    }
+
     // Spec for a bare role name using the configured issuer.
     TokenSpec spec(const std::string &role) const { return {config_.issuer, role}; }
 

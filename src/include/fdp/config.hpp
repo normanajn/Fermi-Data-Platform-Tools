@@ -21,6 +21,8 @@ namespace fdp {
 struct RoleSet {
     std::string read;
     std::string write;
+    bool operator==(const RoleSet &o) const { return read == o.read && write == o.write; }
+    bool operator!=(const RoleSet &o) const { return !(*this == o); }
 };
 
 struct FDP_API Config {

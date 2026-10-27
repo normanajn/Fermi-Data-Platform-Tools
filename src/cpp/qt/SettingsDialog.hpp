@@ -15,6 +15,10 @@ public:
     SettingsDialog(const fdp::Config &config, QWidget *parent = nullptr);
     // Configuration with the edits applied (throws fdp::Error on bad values).
     fdp::Config result() const;
+    // What to write to the YAML file at path: that file's own settings with
+    // only the values edited in the dialog changed, so overrides from FDP_*,
+    // .env and --set are not made permanent.
+    fdp::Config fileResult(const std::string &path) const;
     QString savePath() const;
 
 private:

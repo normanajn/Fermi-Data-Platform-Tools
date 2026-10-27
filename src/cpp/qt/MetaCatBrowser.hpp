@@ -37,6 +37,7 @@ private:
     void showItem(QStandardItem *item);
 
     std::shared_ptr<fdp::Client> client_;
+    int reloadGen_ = 0;   // reload() number; older results are dropped
     QStandardItemModel *model_;
     QTreeView *tree_;
     JsonTree *details_;
