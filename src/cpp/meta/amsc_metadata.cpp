@@ -265,15 +265,22 @@ GenerateResult generate_remote_selection(Client &client, const std::vector<std::
         if (opts.recursive && covered(d)) continue;
         batches.push_back({where[d], client.list(where[d].url(), opts.recursive)});
     }
-    std::map<std::string, RemoteBatch> by_parent;   // selected files, grouped by directory
+    // Selected files are named from their full namespace path, so nsubdirs
+    // takes the directories above them (r1/x.root, r2/x.root) as it does for
+    // files found in a listed directory; with nsubdirs 0 the name is the file
+    // name.  Naming them relative to their own directory left nothing for
+    // nsubdirs to keep, and same-named files could not be told apart.
+    // One batch per endpoint: sha256 is read from the batch base's server.
+    std::map<std::string, RemoteBatch> singles;
     for (const auto &[f, fe] : files) {
         if (covered(f)) continue;
-        Location parent = where[f].parent();
-        auto &b = by_parent[parent.path];
-        b.base = parent;
+        Location root = where[f];
+        root.path = "/";
+        auto &b = singles[root.url()];
+        b.base = root;
         b.entries.push_back(fe);
     }
-    for (auto &[_, b] : by_parent) batches.push_back(std::move(b));
+    for (auto &[_, b] : singles) batches.push_back(std::move(b));
     return remote_records(client, batches, opts);
 }
 

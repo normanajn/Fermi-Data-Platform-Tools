@@ -121,8 +121,9 @@ FDP_API GenerateResult generate_remote(Client &client, const std::string &remote
 // opts.recursive is false); selected files are described on their own, so
 // unselected siblings are neither name-checked nor read for sha256.
 // Repeated paths, and files or subdirectories inside a selected directory,
-// are described once.  Names are relative to the listed directory, or the
-// file name for a selected file.
+// are described once.  Names are relative to the listed directory; for a
+// selected file they are its file name plus opts.nsubdirs directories above
+// it (r1/x.root), as for files found in a listed directory.
 FDP_API GenerateResult generate_remote_selection(Client &client, const std::vector<std::string> &paths,
                                                  const GenerateOptions &opts);
 

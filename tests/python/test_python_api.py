@@ -184,3 +184,25 @@ def test_generate_selection_touches_only_selected_files(fdp, mock):
         assert "bad name.h5" in r["bad"] and r["files"] == []
     finally:
         os.chmod(d / "locked.h5", 0o644)
+
+
+def test_generate_selection_nsubdirs_for_selected_files(fdp, mock):
+    # Review finding (0.13.0): selected files were named by file name only,
+    # so --nsubdirs could not separate same-named files in different directories.
+    for r in ("r1", "r2"):
+        d = mock.root / "amsc" / "dune" / "runs" / r
+        d.mkdir(parents=True)
+        (d / "x.root").write_bytes(r.encode())
+    sel = ["/amsc/dune/runs/r1/x.root", "/amsc/dune/runs/r2/x.root"]
+    with pytest.raises(fdptools.FDPError) as ei:
+        fdp.metacat.generate_selection(sel, "dune_x", "ds", sha256=False)
+    assert "duplicate MetaCat name 'x.root'" in str(ei.value)
+    r = fdp.metacat.generate_selection(sel, "dune_x", "ds", sha256=False, nsubdirs=1)
+    assert sorted(f["name"] for f in r["files"]) == ["r1/x.root", "r2/x.root"]
+    assert sorted(f["metadata"]["fn.path"] for f in r["files"]) == sel
+    # same names as when the files are found by listing their parent directory
+    r = fdp.metacat.generate_selection(["/amsc/dune/runs"], "dune_x", "ds", sha256=False, nsubdirs=1)
+    assert sorted(f["name"] for f in r["files"]) == ["r1/x.root", "r2/x.root"]
+    # default: the file name, sha256 still read from the right server
+    r = fdp.metacat.generate_selection(["/amsc/dune/runs/r1/x.root"], "dune_x", "ds")
+    assert [f["name"] for f in r["files"]] == ["x.root"] and r["files"][0]["checksums"]["sha256"]
