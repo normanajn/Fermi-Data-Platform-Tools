@@ -1,0 +1,21 @@
+# website.yaml - settings for scripts/build-website.py and scripts/deploy-website.py.
+# Override order: command line > FDP_WEB_* environment variables > this file > defaults.
+# Environment names: FDP_WEB_ + key upper-cased (site.base_url -> FDP_WEB_BASE_URL,
+# deploy.stack_name -> FDP_WEB_STACK_NAME).
+
+site:
+  site_name: FDP Tools
+  base_url: https://fdp.andrewnorman.org   # used in sitemap.xml, robots.txt and canonical links
+  source_dir: web/src                      # page fragments, layout, assets
+  output_dir: web/site                     # generated site (committed; what is deployed)
+  images_dir: docs/images                  # screenshots copied to images/
+  repository: https://github.com/normanajn/Fermi-Data-Platform-Tools
+
+deploy:
+  profile: fdp-deploy                      # AWS CLI profile ("" = default credential chain)
+  region: us-east-1                        # CloudFront certificates must live in us-east-1
+  stack_name: fdp-website                  # CloudFormation stack (infra/website.yaml)
+  domain_name: fdp.andrewnorman.org
+  hosted_zone_id: Z2OL4WKH228GKD           # Route 53 zone andrewnorman.org.
+  bucket_name: fdp-andrewnorman-org-website
+  price_class: PriceClass_100              # North America and Europe edge locations

@@ -1,0 +1,79 @@
+.\" Generated documentation for Fermi Data Platform Tools
+.TH DEPLOY\-WEBSITE 1 "2026-10-27" "fdp-tools 0.15.0" "Fermi Data Platform Tools"
+.SH NAME
+deploy\-website.py \- publish the FDP Tools website to S3 and CloudFront
+.SH SYNOPSIS
+.B scripts/deploy\-website.py
+[\fB\-\-profile\fP \fINAME\fP] [\fB\-\-stack\-name\fP \fINAME\fP] [\fB\-\-domain\-name\fP \fIHOST\fP]
+[\fB\-\-no\-build\fP] [\fB\-\-no\-infra\fP] [\fB\-\-no\-check\fP] [\fB\-n\fP]
+.SH DESCRIPTION
+Builds the site (\fBbuild\-website\fP(1)), deploys the CloudFormation stack in
+\fIinfra/website.yaml\fP, uploads \fIweb/site\fP to the stack's bucket with
+\fBaws s3 sync \-\-delete\fP, invalidates the CloudFront cache and checks that
+the site answers over HTTPS.
+.PP
+The stack (region \fBus\-east\-1\fP) contains a private, versioned, encrypted
+S3 bucket that only the distribution may read (origin access control), an ACM
+certificate validated through DNS in the hosted zone, a CloudFront
+distribution (HTTP/2 and 3, TLS 1.2+, security headers, \fI404.html\fP for
+missing pages) and A/AAAA alias records for the domain.  The first deployment
+takes several minutes (certificate validation, distribution roll-out).  The
+bucket is retained when the stack is deleted.
+.SH OPTIONS
+.TP
+.BI \-\-config " FILE"
+Settings file (default \fB$FDP_WEB_CONFIG\fP, else \fIweb/config/website.yaml\fP; section \fBdeploy\fP).
+.TP
+.BI \-\-profile " NAME"
+AWS CLI profile (default \fBfdp\-deploy\fP from the configuration; empty: default credential chain).
+.TP
+.BI \-\-region " REGION"
+Region of the stack; must be \fBus\-east\-1\fP.
+.TP
+.BI \-\-stack\-name " NAME"
+CloudFormation stack (default \fBfdp\-website\fP).
+.TP
+.BI \-\-domain\-name " HOST"
+Site host name (default \fBfdp.andrewnorman.org\fP).
+.TP
+.BI \-\-hosted\-zone\-id " ID"
+Route 53 zone of the domain (default \fBZ2OL4WKH228GKD\fP, andrewnorman.org.).
+.TP
+.BI \-\-bucket\-name " NAME"
+S3 bucket created by the stack (default \fBfdp\-andrewnorman\-org\-website\fP).
+.TP
+.BI \-\-price\-class " CLASS"
+CloudFront price class (default \fBPriceClass_100\fP).
+.TP
+.B \-\-no\-build
+Upload \fIweb/site\fP as it is.
+.TP
+.B \-\-no\-infra
+Skip the CloudFormation deployment (content update only).
+.TP
+.B \-\-no\-check
+Skip the final HTTPS request.
+.TP
+.BR \-n ", " \-\-dry\-run
+Print the AWS commands that would change something; run only read-only ones.
+.SH ENVIRONMENT
+\fBFDP_WEB_\fP\fIKEY\fP overrides the setting \fIkey\fP of the \fBdeploy\fP section
+(\fBFDP_WEB_PROFILE\fP, \fBFDP_WEB_STACK_NAME\fP, ...).  Precedence: command line >
+environment > configuration file > defaults.  The AWS CLI's own variables
+(\fBAWS_PROFILE\fP, credentials) apply as usual.
+.SH PERMISSIONS
+The credentials need CloudFormation, S3 (create and write the bucket), ACM in
+us\-east\-1, CloudFront (distribution, origin access control, response headers
+policy, invalidations) and Route 53 changes in the hosted zone.
+.SH EXAMPLES
+.nf
+venv/bin/python scripts/deploy\-website.py                    # build, stack, upload, invalidate, check
+venv/bin/python scripts/deploy\-website.py \-\-no\-infra         # content change only
+venv/bin/python scripts/deploy\-website.py \-n                 # show what would run
+.fi
+.SH EXIT STATUS
+0 when the site answers; 1 when it does not answer yet after about five
+minutes (DNS or CloudFront still propagating); non-zero from a failed AWS
+command.
+.SH SEE ALSO
+\fBbuild\-website\fP(1), \fBaws\fP(1)

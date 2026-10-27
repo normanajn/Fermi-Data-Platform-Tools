@@ -14,6 +14,16 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.15.0: website (2026-10-27, Amazon Linux 2023)
+
+| Check | Result |
+|---|---|
+| `scripts/build-website.py`: 9 pages, sitemap.xml, robots.txt, assets, screenshots | pass |
+| HTML nesting of every page; 176 internal links and anchors resolve | pass |
+| Examples checked against the code: `--help` of every tool, live `fdp-stat` output, Python binding signatures | pass |
+| `infra/website.yaml` cfn-lint | not finished (cfn-lint did not complete on the host) |
+| Deployment to fdp.andrewnorman.org | **not run**: no AWS credentials on the host |
+
 ### 0.14.0: code review step 2 (2026-10-27, Amazon Linux 2023)
 
 New regression tests (each fails on 0.13.1 unless noted): `test_get_continues_past_a_missing_source`,

@@ -353,8 +353,8 @@ python3 tests/python/mock_dcache.py --root /tmp/mock --port 8080
 
 **`[3010] Authentication required` over XRootD**
 : The FDP xrootd door rejects anonymous requests, even for `/amsc/public`.
-  libfdp therefore always sends a token over XRootD, as an `authz` CGI
-  element. It uses the project's read role, or `amscana` when the path names
+  libfdp therefore always sends a token over XRootD, through the `ztn`
+  security plugin (`$BEARER_TOKEN_FILE`). It uses the project's read role, or `amscana` when the path names
   no project. Get that token first, or use WebDAV, the default:
 
   ```sh

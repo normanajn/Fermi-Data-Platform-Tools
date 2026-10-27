@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The fdp-* tool suite · FDP Tools</title>
+  <meta name="description" content="The thirteen fdp-* command-line tools: listing, transfers, working directory, third-party copy, MetaCat, Globus, tokens and diagnostics.">
+  <link rel="canonical" href="https://fdp.andrewnorman.org/tools.html">
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">FDP</span> Tools</a>
+      <nav aria-label="Main">
+        <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="tools.html" aria-current="page">Tools</a></li>
+        <li><a href="tokens.html">Tokens</a></li>
+        <li><a href="gui.html">GUIs</a></li>
+        <li><a href="install.html">Install</a></li>
+        <li><a href="api.html">API</a></li>
+        <li><a href="about.html">About</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="content">
+<h1>The <code>fdp-*</code> tool suite</h1>
+<p class="lead">Thirteen command-line tools share one library, one configuration and one set of options.
+Every tool has a man page (<code>man fdp-get</code>) and <code>--help</code>.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Tool</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#paths"><code>fdp-cd</code>, <code>fdp-pwd</code></a></td><td>remote working directory for relative paths</td></tr>
+    <tr><td><a href="#list"><code>fdp-ls</code></a></td><td>list directories (<code>-l</code>, <code>-R</code>, <code>-H</code>, <code>-d</code>, <code>--json</code>)</td></tr>
+    <tr><td><a href="#list"><code>fdp-stat</code></a></td><td>size, time, checksums and URLs of a file</td></tr>
+    <tr><td><a href="#get"><code>fdp-get</code></a></td><td>download files or directories, adler32-verified</td></tr>
+    <tr><td><a href="#put"><code>fdp-put</code></a></td><td>upload files or directories, checksum sent with the upload</td></tr>
+    <tr><td><a href="#dirs"><code>fdp-mkdir</code>, <code>fdp-rm</code></a></td><td>create and remove directories and files</td></tr>
+    <tr><td><a href="#tpc"><code>fdp-tpc</code></a></td><td>WebDAV third-party copy between another dCache and FDP</td></tr>
+    <tr><td><a href="#meta"><code>fdp-meta</code></a></td><td>MetaCat: query, generate, validate, declare, update</td></tr>
+    <tr><td><a href="#globus"><code>fdp-globus</code></a></td><td>Globus transfers through the AmSC data movement API</td></tr>
+    <tr><td><a href="tokens.html"><code>fdp-token</code></a></td><td>obtain, inspect, renew and remove bearer tokens</td></tr>
+    <tr><td><a href="#diag"><code>fdp-diag</code></a></td><td>endpoints, clock, htgettoken, token coverage, configuration</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="paths">Paths and the working directory</h2>
+<p>A remote path is an absolute namespace path (<code>/amsc/dune/scratch/x</code>), a path relative to the
+remote working directory (<code>x</code>, <code>../y</code>), or a URL (<code>https://</code>,
+<code>davs://</code>, <code>root://</code>, <code>roots://</code>).  The working directory is
+<code>/amsc</code> until changed:</p>
+<pre><code>fdp-cd /amsc/dune/scratch/$USER    # checked on the server: must be a directory
+fdp-pwd                            # /amsc/dune/scratch/anorman
+fdp-ls -l                          # lists it
+fdp-put results.h5                 # -> /amsc/dune/scratch/anorman/results.h5
+fdp-cd run42 &amp;&amp; fdp-get f.h5        # -> ./f.h5
+fdp-cd -                           # previous directory;  fdp-cd  alone: back to /amsc
+export FDP_SESSION=$$              # one working directory per shell instead of one per user</code></pre>
+<p>Precedence: <code>--cwd DIR</code> &gt; <code>$FDP_STORAGE_CWD</code> &gt; the <code>fdp-cd</code> state file
+(<code>~/.config/fdp/cwd</code>) &gt; <code>storage.cwd</code> in the configuration &gt; <code>/amsc</code>.</p>
+
+<h2 id="list">Listing and inspecting</h2>
+<pre><code>fdp-ls                                         # the working directory
+fdp-ls -lH /amsc/public/treasure/aoj/data      # long format, human sizes
+fdp-ls -R --json /amsc/dune/scratch/$USER      # recursive, JSON
+fdp-stat /amsc/public/treasure/aoj/data/RunG_batch0.h5</code></pre>
+<pre><code>path:     /amsc/public/treasure/aoj/data/RunG_batch0.h5
+type:     file
+size:     2379411451 (2.2G)
+modified: 2025-11-06T21:41:14Z
+adler32:  be111976
+url:      https://amsc.fnal.gov:2880/amsc/public/treasure/aoj/data/RunG_batch0.h5
+xrootd:   root://amsc.fnal.gov//amsc/public/treasure/aoj/data/RunG_batch0.h5</code></pre>
+
+<h2 id="get">Downloading</h2>
+<pre><code>fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5        # into the current directory
+fdp-get -R -j 8 /amsc/public/treasure/aoj/data ./aoj-data    # recursive, 8 files in parallel
+fdp-get -Rn /amsc/public/treasure/aoj ./aoj                  # dry run: the plan only
+fdp-get --skip-existing -R /amsc/dune/scratch/run42 ./       # only missing files
+fdp-get --resume /amsc/dune/big/file.root .                  # continue a partial download</code></pre>
+<p>Each file is written to <code>DEST.fdp-part</code>; its adler32 is compared with dCache's, and only a verified
+file is renamed into place.  A failed flush to disk or a size mismatch fails the file and leaves an existing
+destination untouched.  Existing local files are kept unless <code>-f</code>.  A missing source fails on its own;
+the others still transfer (exit 12).</p>
+
+<h2 id="put">Uploading</h2>
+<pre><code>fdp-put results.h5 /amsc/dune/scratch/$USER/                 # dunewrite
+fdp-put -R -j 8 ./run42 /amsc/dune/scratch/$USER/            # tree -> .../run42
+fdp-put -R --skip-existing ./run42 /amsc/dune/scratch/$USER/
+fdp-put --replace results.h5 /amsc/dune/scratch/$USER/results.h5</code></pre>
+<p>dCache never overwrites a file: an existing destination is an error (exit 6) unless <code>--replace</code>
+(delete, then upload) or <code>--skip-existing</code>.  The local adler32 travels with the upload so dCache
+rejects a corrupted transfer, and size and checksum are compared again afterwards.  In recursive uploads a
+symbolic link to a file is uploaded under the link's name; links to directories and dangling links are
+skipped and reported; nothing is ever written outside the destination.</p>
+
+<h2 id="dirs">Directories and removal</h2>
+<pre><code>fdp-mkdir -p /amsc/dune/scratch/$USER/run43/raw
+fdp-rm /amsc/dune/scratch/$USER/results.h5      # asks for confirmation
+fdp-rm -Rn /amsc/dune/scratch/$USER/run42       # what would go
+fdp-rm -Rf /amsc/dune/scratch/$USER/run42       # no prompt</code></pre>
+<p>Without <code>-f</code> the answer is read from stdin; no answer at all (a script, <code>&lt;/dev/null</code>)
+removes nothing and exits 10.</p>
+
+<h2 id="tpc">Third-party copy</h2>
+<pre><code>fdp-tpc https://fndcadoor.fnal.gov:2880/pnfs/fnal.gov/usr/dune/x.root /amsc/dune/scratch/$USER/x.root
+fdp-tpc -m push SOURCE DEST          # the source server sends instead of FDP pulling</code></pre>
+<p>The data goes directly between the servers.  The FDP side uses the roles map; the other side's token comes
+from <code>--other-issuer</code> / <code>--other-role</code> or <code>--other-token-file</code>.</p>
+
+<h2 id="meta">MetaCat and AmSC metadata</h2>
+<pre><code>fdp-meta login                                   # session from your amsc token
+fdp-meta find /amsc/public/treasure/aoj/data/RunG_batch0.h5
+fdp-meta query "files from treasure:collide-1m limit 3"
+fdp-meta generate --data-directory /amsc/dune/scratch/$USER/run42 \
+    --namespace dune_fdp --dataset run42 --extension .h5 -o run42.json
+fdp-meta validate --namespace dune_fdp --metadatafile run42.json
+fdp-meta declare  --namespace dune_fdp --dataset run42 --metadatafile run42.json</code></pre>
+<p><code>generate</code> reads a local directory (size, sha256, adler32) or lists a remote one (adler32 from dCache,
+sha256 by streaming unless <code>--no-sha256</code>), skipping hidden files and <code>metadata/</code>
+directories.  Names must be unique in a namespace (<code>--nsubdirs N</code> adds directory levels) and use
+only <code>a-z A-Z 0-9 - . _ /</code>; <code>--ignore-bad-files</code> or <code>--fix-bad-files</code> decide what
+happens to others.  <code>declare</code> creates the namespace and dataset when missing and declares in chunks
+of 500.</p>
+
+<h2 id="globus">Globus</h2>
+<pre><code>fdp-globus login -C fdp_public -C nersc --domain nersc.gov
+fdp-globus submit fdp_public:/amsc/public/treasure/aoj nersc:/path/on/nersc/aoj   # NAME:/path, UUID:/path or globus:// URL
+fdp-globus status TASK_ID
+fdp-globus cancel TASK_ID</code></pre>
+
+<h2 id="diag">Diagnostics and configuration</h2>
+<pre><code>fdp-diag                          # endpoints, clock skew, htgettoken, cached tokens
+fdp-diag /amsc/dune/scratch       # + which token would read and write there, and whether it covers the path
+fdp-diag --show-config            # the effective configuration as YAML</code></pre>
+<p>Configuration is YAML: <code>--config FILE</code>, else <code>$FDP_CONFIG</code>, <code>./config/fdp.yaml</code>,
+<code>~/.config/fdp/fdp.yaml</code>.  Precedence: command line (<code>--set key=value</code> and dedicated
+options) &gt; <code>FDP_*</code> environment (<code>transfer.parallel</code> → <code>FDP_TRANSFER_PARALLEL</code>)
+&gt; <code>.env</code> &gt; YAML &gt; built-in defaults.</p>
+<pre><code>endpoints: {webdav: https://amsc.fnal.gov:2880, xrootd: root://amsc.fnal.gov}
+storage:   {base_path: /amsc, public_path: /amsc/public, default_protocol: webdav}
+token:     {vault: htvaultprod.fnal.gov, issuer: amsc, htgettoken: htgettoken, min_lifetime: 300}
+transfer:  {parallel: 4, retries: 3, timeout: 600, stall_timeout: 120, verify_checksum: true}</code></pre>
+
+<h2 id="common">Options every tool accepts</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>--config FILE</code>, <code>--env-file FILE</code></td><td>configuration and <code>.env</code> file</td></tr>
+    <tr><td><code>--set KEY=VALUE</code></td><td>override one configuration key (repeatable)</td></tr>
+    <tr><td><code>--role ROLE</code>, <code>-i NAME</code>, <code>--token-file FILE</code></td><td>force a vault role, the issuer, or one token file</td></tr>
+    <tr><td><code>--protocol webdav|xrootd</code>, <code>--server URL</code></td><td>protocol for bare paths; WebDAV door</td></tr>
+    <tr><td><code>--cwd DIR</code></td><td>remote working directory for this command</td></tr>
+    <tr><td><code>--no-browser</code></td><td>never start a browser login</td></tr>
+    <tr><td><code>--json</code>, <code>-v</code>, <code>-q</code></td><td>machine-readable output, verbose, quiet</td></tr>
+    <tr><td><code>-j N</code>, <code>--no-verify</code></td><td>(transfers) parallel files; skip checksum verification</td></tr>
+    <tr><td><code>-R</code></td><td>recursive (<code>fdp-ls</code>, <code>-get</code>, <code>-put</code>, <code>-rm</code>); <code>-r</code> is rejected everywhere</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="exit">Exit status</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Code</th><th>Meaning</th><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>success</td><td>7</td><td>network or transport failure</td></tr>
+    <tr><td>1</td><td>generic error</td><td>8</td><td>unexpected server response</td></tr>
+    <tr><td>2</td><td>usage error</td><td>9</td><td>checksum mismatch</td></tr>
+    <tr><td>3</td><td>configuration error</td><td>10</td><td>cancelled</td></tr>
+    <tr><td>4</td><td>authentication (no token, 401/403)</td><td>11</td><td>unsupported (e.g. XRootD not built)</td></tr>
+    <tr><td>5</td><td>not found</td><td>12</td><td>partial: some items failed</td></tr>
+    <tr><td>6</td><td>destination exists</td><td></td><td></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="completion">TAB completion</h2>
+<p>zsh and bash complete options, subcommands, local files and remote FDP paths (listed from the server, never
+logging in, cached for 30 s):</p>
+<pre><code>fdp-cd /amsc/public/tr&lt;TAB&gt;      # -> /amsc/public/treasure/
+fdp-get ao&lt;TAB&gt;                  # aoj/  aoj_tokenized_Feb2026/
+fdp-token get --role dune&lt;TAB&gt;   # duneread  dunewrite</code></pre>
+<p>Setup per shell and install location is on the <a href="install.html#completion">install page</a>.</p>
+
+  </main>
+  <footer class="site-footer">
+    <p>Fermi Data Platform Tools 0.15.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-10-27</p>
+  </footer>
+</body>
+</html>

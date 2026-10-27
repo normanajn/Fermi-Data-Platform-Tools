@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fermi Data Platform Tools · FDP Tools</title>
+  <meta name="description" content="Command-line tools, libraries and GUIs for moving and describing files on the Fermi Data Platform dCache.">
+  <link rel="canonical" href="https://fdp.andrewnorman.org/index.html">
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">FDP</span> Tools</a>
+      <nav aria-label="Main">
+        <ul>
+        <li><a href="index.html" aria-current="page">Overview</a></li>
+        <li><a href="tools.html">Tools</a></li>
+        <li><a href="tokens.html">Tokens</a></li>
+        <li><a href="gui.html">GUIs</a></li>
+        <li><a href="install.html">Install</a></li>
+        <li><a href="api.html">API</a></li>
+        <li><a href="about.html">About</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="content">
+<h1>Fermi Data Platform Tools</h1>
+<p class="lead">Command-line tools, a C++ library with C and Python interfaces, and two desktop GUIs for
+listing, downloading, uploading and cataloguing files on the
+<a href="https://fnal-scd.github.io/fdpdocs/">Fermi Data Platform</a> (FDP): the dCache instance
+<code>amsc.fnal.gov</code>, its MetaCat catalog and the AmSC data movement service.</p>
+
+<div class="cards">
+  <div class="card">
+    <h3>Command-line tools</h3>
+    <p>Thirteen <code>fdp-*</code> tools: <code>ls</code>, <code>get</code>, <code>put</code>, <code>rm</code>,
+       <code>mkdir</code>, <code>stat</code>, <code>cd</code>/<code>pwd</code>, third-party copy, MetaCat,
+       Globus, tokens and diagnostics, with TAB completion of remote paths.</p>
+    <a class="more" href="tools.html">The tool suite →</a>
+  </div>
+  <div class="card">
+    <h3>Tokens</h3>
+    <p>Bearer tokens from <code>htgettoken</code> and the Fermilab vault, one per vault role, picked from the
+       path you access and fetched only when needed.</p>
+    <a class="more" href="tokens.html">Token acquisition →</a>
+  </div>
+  <div class="card">
+    <h3>Graphical interfaces</h3>
+    <p><b>fdp-qt</b> (Qt 6, Linux/macOS/Windows) and <b>FDP Browser</b> (native macOS): browse, drag and drop,
+       transfers, MetaCat and token state.</p>
+    <a class="more" href="gui.html">The GUIs →</a>
+  </div>
+  <div class="card">
+    <h3>Build and install</h3>
+    <p>One CMake build for macOS, Linux and Windows 11; per-user installs, a signed and notarized macOS
+       installer, and the Python wheel.</p>
+    <a class="more" href="install.html">Install →</a>
+  </div>
+</div>
+
+<h2>What it does</h2>
+<ul>
+  <li><b>Storage</b> over WebDAV (<code>https://amsc.fnal.gov:2880</code>) and XRootD
+      (<code>root://amsc.fnal.gov</code>): listing, parallel recursive transfers, directory and file removal.
+      Downloads are verified against dCache's adler32 before they replace anything; uploads send their checksum
+      so dCache rejects a corrupted transfer.</li>
+  <li><b>Paths</b>: absolute namespace paths (<code>/amsc/dune/scratch/x</code>), paths relative to a remote
+      working directory kept by <code>fdp-cd</code>, or URLs.</li>
+  <li><b>Catalog</b>: generate, validate and declare AmSC metadata in MetaCat, and look up the record of any
+      stored file.</li>
+  <li><b>Server-to-server</b>: WebDAV third-party copy from another dCache, and Globus transfers through the
+      AmSC data movement API.</li>
+  <li><b>Tokens</b>: obtained with <code>htgettoken</code> on demand, cached per role, discovered when another
+      tool already fetched them, and sent only to the configured FDP endpoints.</li>
+</ul>
+
+<h2>Quick start</h2>
+<pre><code>git clone git@github.com:normanajn/Fermi-Data-Platform-Tools.git
+cd Fermi-Data-Platform-Tools
+./bootstrap.sh --install-deps                  # system packages, venv/, build/, tests
+source venv/bin/activate                       # htgettoken on PATH
+build/fdp-diag                                 # endpoints, htgettoken, cached tokens
+build/fdp-ls -l /amsc/public/treasure/aoj/data # public: no token needed
+build/fdp-cd /amsc/dune/scratch/$USER          # needs a duneread token (browser login the first time)
+build/fdp-put -R ./results                     # -> /amsc/dune/scratch/$USER/results (dunewrite)</code></pre>
+<p>Platform-specific steps, per-user installation and packages are on the <a href="install.html">install page</a>.</p>
+
+<h2>Components</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Component</th><th>What</th><th>Platforms</th></tr></thead>
+  <tbody>
+    <tr><td><code>fdp-*</code></td><td>command-line tools (C++17, Boost.Program_options)</td><td>Linux, macOS, Windows 11</td></tr>
+    <tr><td><code>libfdp</code></td><td>C++17 library: configuration, tokens, WebDAV/XRootD, MetaCat, Globus</td><td>all</td></tr>
+    <tr><td><code>fdp_c.h</code></td><td>JSON-based C ABI (used by the macOS app)</td><td>all</td></tr>
+    <tr><td><code>fdptools</code></td><td>Python 3.9+ bindings (pybind11) and facade</td><td>all</td></tr>
+    <tr><td><b>fdp-qt</b></td><td>Qt 6 Widgets GUI</td><td>Linux, macOS, Windows 11</td></tr>
+    <tr><td><b>FDP Browser</b></td><td>SwiftUI app with the CLIs and htgettoken bundled</td><td>macOS 14+ (packages: per build host)</td></tr>
+  </tbody>
+</table></div>
+
+<figure>
+  <img src="images/fdp-qt-metadata.png" alt="fdp-qt main window: local files on the left, an FDP directory on the right, the metadata panel below" width="1400" height="900">
+  <figcaption>fdp-qt: local files, an FDP directory and the storage and MetaCat details of the selected file.</figcaption>
+</figure>
+
+<h2>Status</h2>
+<p>Version 0.15.0.  Tested on macOS 26 (arm64), AlmaLinux 8.10 and 9.8, and Amazon Linux 2023; Windows 11
+builds are defined but not yet exercised.  The <a href="about.html">about page</a> lists the dependencies and
+where the test records are kept.</p>
+
+  </main>
+  <footer class="site-footer">
+    <p>Fermi Data Platform Tools 0.15.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-10-27</p>
+  </footer>
+</body>
+</html>

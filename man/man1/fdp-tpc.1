@@ -119,7 +119,9 @@ nova \(-> novaread/novawrite, amsc \(-> amscana/amscana. Projects not in the map
 The FDP xrootd door rejects anonymous requests (\fB[3010] Authentication
 required\fP), so XRootD access always sends a token, also for public data;
 the project's read role is used, or the amsc read role (\fBamscana\fP) when the path names
-no project. Over XRootD the token is passed as an \fBauthz\fP CGI element.
+no project. Over XRootD the token reaches the server through XrdCl's \fBztn\fP
+security plugin, which reads \fB$BEARER_TOKEN_FILE\fP; the tools point it at the
+chosen token and use one connection per role (\fIroot://<role>@host\fP).
 .PP
 Tokens are obtained by running \fBhtgettoken \-a\fP \fItoken.vault\fP
 \fB\-i\fP \fIissuer\fP \fB\-r\fP \fIrole\fP \fB\-o\fP \fIfile\fP when the

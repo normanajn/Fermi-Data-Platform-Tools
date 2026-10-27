@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graphical interfaces · FDP Tools</title>
+  <meta name="description" content="fdp-qt (Qt 6, Linux, macOS, Windows) and FDP Browser (SwiftUI, macOS): browsing, transfers, MetaCat and tokens.">
+  <link rel="canonical" href="https://fdp.andrewnorman.org/gui.html">
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">FDP</span> Tools</a>
+      <nav aria-label="Main">
+        <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="tools.html">Tools</a></li>
+        <li><a href="tokens.html">Tokens</a></li>
+        <li><a href="gui.html" aria-current="page">GUIs</a></li>
+        <li><a href="install.html">Install</a></li>
+        <li><a href="api.html">API</a></li>
+        <li><a href="about.html">About</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="content">
+<h1>Graphical interfaces</h1>
+<p class="lead">Two desktop applications sit on the same library as the command-line tools, so they resolve
+roles, fetch tokens, verify checksums and talk to MetaCat exactly as <code>fdp-get</code> and
+<code>fdp-meta</code> do.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>fdp-qt</th><th>FDP Browser</th></tr></thead>
+  <tbody>
+    <tr><td>Toolkit</td><td>Qt 6 Widgets (C++)</td><td>SwiftUI over the libfdp C ABI</td></tr>
+    <tr><td>Platforms</td><td>Linux (X11/Wayland), macOS, Windows 11</td><td>macOS 14+ (a package needs the build host's macOS or newer)</td></tr>
+    <tr><td>Start</td><td><code>./start-fdp-qt.sh</code></td><td><code>./start-fdp-browser.sh</code>, or the installed app</td></tr>
+    <tr><td>Stop</td><td><code>./stop-fdp-qt.sh</code></td><td><code>./stop-fdp-browser.sh</code> or ⌘Q</td></tr>
+    <tr><td>Distribution</td><td>built from source</td><td>signed and notarized <code>.pkg</code>, <code>.dmg</code>, <code>.zip</code>, with the CLIs and htgettoken inside</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="fdp-qt">fdp-qt</h2>
+<pre><code>./bootstrap.sh --with-qt --aqt-qt 6.11.3              # once: a private Qt 6 in ~/Qt, then the build
+./start-fdp-qt.sh --remote /amsc/public/treasure/aoj/data --local ~/data
+./stop-fdp-qt.sh --clean ~/data                        # also removes leftover *.fdp-part files</code></pre>
+<figure>
+  <img src="images/fdp-qt-metadata.png" alt="fdp-qt with the local pane, the FDP pane and the metadata tab" width="1400" height="900" loading="lazy">
+  <figcaption>Local files on the left, an FDP directory on the right, storage and MetaCat details of the selection below.</figcaption>
+</figure>
+<ul>
+  <li><b>Remote pane.</b> The path field accepts <code>/amsc/...</code>, paths relative to <code>/amsc</code>, and
+      URLs; a URL on another server keeps that server for every later operation.  Hovering a path shows the
+      token reads and writes there would use.</li>
+  <li><b>Upload.</b> Drop local files on the FDP pane, or select them and press <i>Upload</i>; you choose
+      between skipping and replacing existing remote files (dCache never overwrites).</li>
+  <li><b>Download.</b> Drag FDP entries to the local pane, double-click a file, or press <i>Download</i>.
+      Existing local files are skipped; every file is checksum-verified before it is renamed into place.</li>
+  <li><b>Transfers tab.</b> Progress and rate per item; right-click to cancel, retry or clear.</li>
+  <li><b>Metadata tab.</b> Size, modification time, adler32, URLs and the MetaCat record of the selected file
+      (matched by <code>fn.path</code>).</li>
+  <li><b>MetaCat tab.</b> Namespaces, datasets and files, MQL queries, and <i>Log in</i> for declaring.</li>
+  <li><b>Declare…</b> Generate, validate and declare AmSC records for the selection; only the selected files
+      are checked and hashed.</li>
+  <li><b>Tokens toolbar.</b> Lifetime of each role's token, <i>Get token</i> and <i>Renew</i>.  When
+      htgettoken needs a browser login the URL and code appear in a dialog.</li>
+  <li><b>File → Settings.</b> Endpoints, roles and transfer options, saved as YAML to the configuration file in
+      use (only the values you changed).  <b>Help → Diagnostics</b> runs the <code>fdp-diag</code> checks.</li>
+</ul>
+<figure>
+  <img src="images/fdp-qt-metacat.png" alt="fdp-qt MetaCat tab with namespaces, datasets and a file record" width="1400" height="900" loading="lazy">
+  <figcaption>The MetaCat tab: namespaces and datasets, an MQL query, and the JSON record of a file.</figcaption>
+</figure>
+
+<h2 id="fdp-browser">FDP Browser (macOS)</h2>
+<pre><code>./start-fdp-browser.sh --path /amsc/public/treasure/aoj/data   # builds libfdp and the app, then opens it
+open "/Applications/FDP Browser.app"                             # after installing the package</code></pre>
+<figure>
+  <img src="images/fdp-browser.png" alt="FDP Browser window with sidebar, file table and inspector" width="1500" height="900" loading="lazy">
+  <figcaption>FDP Browser: locations and token state in the sidebar, the listing, and the inspector.</figcaption>
+</figure>
+<ul>
+  <li><b>Sidebar.</b> Locations, projects from the roles map, the token state of each role (right-click →
+      get or renew token) and the MetaCat session.</li>
+  <li><b>Table.</b> Sortable listing; double-click a folder to enter it; drop Finder files to upload.</li>
+  <li><b>Toolbar.</b> Download (choose a folder), Upload (optionally replace), New Folder, Delete (with
+      confirmation), Declare, MetaCat window, Tokens menu, Inspector.</li>
+  <li><b>Inspector.</b> Storage details and the MetaCat record of the selection.</li>
+  <li><b>Bottom panel.</b> Transfers (with cancel) and the log, including htgettoken's output.</li>
+  <li><b>Settings (⌘,).</b> Saved to <code>~/.config/fdp/fdp.yaml</code>.</li>
+</ul>
+<p>The installed app carries its own copies of the command-line tools and of <code>htgettoken</code>
+(<code>FDP Browser.app/Contents/Helpers</code>); the installer's optional command-line component links them into
+<code>/usr/local/bin</code>.</p>
+
+<h2>Common behaviour</h2>
+<ul>
+  <li>Both run network work off the user-interface thread (Qt <code>QRunnable</code> jobs, Swift tasks) and only
+      update the window from it.</li>
+  <li>Both start <code>htgettoken</code> in headless mode and show the login URL, so a login works without a
+      terminal.</li>
+  <li>Both read the same configuration as the CLIs (<code>~/.config/fdp/fdp.yaml</code>, <code>FDP_*</code>
+      variables); the <code>fdp-cd</code> working directory applies to the command line only.</li>
+</ul>
+
+  </main>
+  <footer class="site-footer">
+    <p>Fermi Data Platform Tools 0.15.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-10-27</p>
+  </footer>
+</body>
+</html>

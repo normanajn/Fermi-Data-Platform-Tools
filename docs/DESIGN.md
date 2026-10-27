@@ -104,7 +104,9 @@ without sharing.
 * Uses XrdCl `FileSystem` for stat, dirlist, mkdir and rm.
 * `CopyProcess` does the transfers, with a progress and cancel handler.
 * Checksums come from `Query(Checksum)`.
-* The token is sent as `?authz=Bearer%20<token>`.
+* The token goes through XrdCl's `ztn` security plugin, which reads
+  `$BEARER_TOKEN_FILE`; each role gets its own channel `root://<role>@host`
+  (D8: the FDP door ignores an `authz` CGI token).
 
 ### Data flow: download (WebDAV)
 
@@ -247,8 +249,8 @@ htgettoken.
   scopes.
 * curl does not forward the `Authorization` header across a redirect to
   another host. dCache pool URLs carry their own capability.
-* XRootD uses the `authz` CGI element. Prefer `roots://` (TLS) where the
-  door supports it, because the token is part of the request.
+* XRootD authenticates with the token through `ztn` (TLS is required by
+  the plugin); the token is not part of the URL.
 * JWT signatures are not checked locally; the decoded claims are advisory
   (expiry, scope hints). The storage and MetaCat servers enforce access.
 * Passwords never pass through libfdp; authentication is delegated to

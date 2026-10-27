@@ -1,0 +1,145 @@
+<!--
+title: Build, deploy and install
+nav: Install
+order: 5
+description: Building the FDP tools with CMake on macOS, Linux and Windows 11, installing them per user or system-wide, packaging, the Python wheel and shell completion.
+-->
+<h1>Build, deploy and install</h1>
+<p class="lead">One CMake project builds the library, the command-line tools, the Python extension and fdp-qt
+on every platform; <code>bootstrap.sh</code> (macOS, Linux) and <code>bootstrap.ps1</code> (Windows) install the
+dependencies, create <code>venv/</code> with <code>htgettoken</code>, build into <code>build/</code> and run the
+tests.</p>
+
+<div class="toc"><ul>
+  <li><a href="#macos">macOS</a> · <a href="#linux">Linux</a> · <a href="#windows">Windows 11</a></li>
+  <li><a href="#user">Per-user installation</a> · <a href="#completion">Shell completion</a> · <a href="#python">Python package</a></li>
+  <li><a href="#package">macOS installer packages</a> · <a href="#options">CMake options</a> · <a href="#verify">Check the installation</a></li>
+</ul></div>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Need</th><th>Version</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>C++ compiler</td><td>C++17</td><td>AppleClang 17, GCC 11+, MSVC 2022</td></tr>
+    <tr><td>CMake</td><td>3.20+</td><td></td></tr>
+    <tr><td>Boost</td><td>1.75+</td><td>JSON, program_options, property_tree</td></tr>
+    <tr><td>libcurl, OpenSSL, yaml-cpp</td><td></td><td>libcurl from the macOS SDK on macOS</td></tr>
+    <tr><td>Python</td><td>3.9+</td><td>bindings, tests, <code>htgettoken</code></td></tr>
+    <tr><td>XRootD client (XrdCl)</td><td>5.8+ / 6.x</td><td>optional: <code>root://</code> support; off on Windows</td></tr>
+    <tr><td>Qt</td><td>6.2+</td><td>optional: fdp-qt</td></tr>
+    <tr><td>Xcode, XcodeGen</td><td>Xcode 26</td><td>FDP Browser (macOS)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="macos">macOS</h2>
+<pre><code>brew install cmake boost yaml-cpp openssl@3 cppunit pkg-config libomp pybind11 xrootd xcodegen
+git clone git@github.com:normanajn/Fermi-Data-Platform-Tools.git &amp;&amp; cd Fermi-Data-Platform-Tools
+./bootstrap.sh                                   # or --install-deps to run brew for you
+./bootstrap.sh --with-qt --aqt-qt 6.11.3         # also fdp-qt, with a private Qt 6 in ~/Qt
+./start-fdp-browser.sh                           # builds and opens FDP Browser</code></pre>
+<p>Homebrew's <code>qtbase</code> cannot be installed while <code>qt@5</code> is linked; <code>--aqt-qt</code> downloads
+Qt 6 into <code>~/Qt</code> without touching system packages (<code>--qt-prefix ~/Qt/6.11.3/macos</code> reuses it).
+The deployment target is macOS 14; the linker's <em>built for newer version</em> warnings about Homebrew
+libraries are expected and harmless on the build machine.</p>
+
+<h2 id="linux">Linux</h2>
+<pre><code>./bootstrap.sh --install-deps          # sudo dnf / sudo apt-get, then venv/, build/, tests
+./bootstrap.sh --aqt-qt 6.11.3         # fdp-qt with a private Qt 6 (no system Qt needed)
+PYTHON=/usr/bin/python3.9 ./bootstrap.sh --fresh   # EL9 system Python</code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>Distribution</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>AlmaLinux / RHEL 9</td><td>all packages from AppStream, CRB and EPEL; <code>xrootd-client-devel</code> from EPEL or OSG.  Tested on 9.8 with GCC 11.5.</td></tr>
+    <tr><td>AlmaLinux 8 without root</td><td>conda-forge toolchain (micromamba): GCC, CMake, Boost, XRootD, Qt into one environment.  Tested on 8.10.</td></tr>
+    <tr><td>Amazon Linux 2023</td><td>everything except XRootD and Qt is packaged: build with <code>--install-deps --no-xrootd --aqt-qt 6.11.3</code>; fdp-qt also needs
+<code>mesa-libGL-devel libglvnd-devel libxkbcommon-devel fontconfig-devel</code>.  Boost has no CMake package files there; the build falls back to CMake's FindBoost.  Tested.</td></tr>
+    <tr><td>Debian / Ubuntu</td><td><code>apt</code> packages incl. <code>libxrootd-client-dev</code>, <code>qt6-base-dev</code>.  Not yet tested.</td></tr>
+  </tbody>
+</table></div>
+<p>Without root on a shared account, keep everything under one directory: a conda-forge environment for the
+toolchain, the repository, and a per-user install prefix.</p>
+
+<h2 id="windows">Windows 11</h2>
+<p>Dependencies come from vcpkg; XRootD is off.  From a <em>Developer PowerShell for VS 2022</em>:</p>
+<pre><code>powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps          # clones C:\vcpkg if needed
+powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps -WithQt  # adds qtbase and fdp-qt
+build\RelWithDebInfo\fdp-ls.exe -l /amsc/public
+cmake --install build --config RelWithDebInfo --prefix $env:USERPROFILE\.local</code></pre>
+<p>Add <code>%USERPROFILE%\.local\bin</code> to the user <code>PATH</code>; <code>fdp.dll</code> is installed next
+to the executables, and the vcpkg DLLs must be on <code>PATH</code> or copied there.</p>
+<div class="note"><p><b>Status:</b> the Windows build is defined but has not been exercised yet, and
+<code>htgettoken</code> is untested on Windows.  If it does not work, obtain a token elsewhere and use it
+directly: <code>$env:BEARER_TOKEN_FILE = "C:\Users\me\bt_amsc_dunewrite"</code>.</p></div>
+
+<h2 id="user">Per-user installation</h2>
+<p>No root needed; the executables find <code>libfdp</code> through a relative RPATH
+(<code>$ORIGIN/../lib</code>, <code>@loader_path/../lib</code>), and an installed fdp-qt also finds a private Qt.</p>
+<pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFDP_BUILD_TESTS=OFF
+cmake --build build -j 8
+cmake --install build --prefix $HOME/.local
+export PATH=$HOME/.local/bin:$PATH          # ~/.zshrc or ~/.bashrc
+export MANPATH=$HOME/.local/share/man:$MANPATH</code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>Installed to</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>bin/</code></td><td>the thirteen <code>fdp-*</code> tools (and <code>fdp-qt</code> when built)</td></tr>
+    <tr><td><code>lib/</code> (<code>lib64/</code>)</td><td><code>libfdp</code> and its CMake package: <code>find_package(fdp)</code> → <code>FDP::fdp</code></td></tr>
+    <tr><td><code>include/fdp/</code></td><td>C++ headers and <code>fdp_c.h</code></td></tr>
+    <tr><td><code>share/man/</code></td><td>man pages for every tool and API (sections 1, 3, 7)</td></tr>
+    <tr><td><code>share/fdp/fdp.yaml</code></td><td>reference configuration (copy to <code>~/.config/fdp/fdp.yaml</code> to change it)</td></tr>
+    <tr><td><code>share/zsh/…</code>, <code>share/bash-completion/…</code></td><td>completion scripts</td></tr>
+  </tbody>
+</table></div>
+<p><code>htgettoken</code> must be on <code>PATH</code>: activate the repository's <code>venv/</code>, run
+<code>python3 -m pip install --user htgettoken</code>, or set
+<code>token: {htgettoken: /path/to/venv/bin/htgettoken}</code> in <code>~/.config/fdp/fdp.yaml</code>.
+Uninstall with <code>xargs rm &lt; build/install_manifest.txt</code>.</p>
+
+<h2 id="completion">Shell completion</h2>
+<pre><code># zsh, before compinit in ~/.zshrc (not needed for /usr/local or the macOS package)
+fpath=(~/.local/share/zsh/site-functions $fpath)
+autoload -Uz compinit &amp;&amp; compinit
+# bash: automatic with bash-completion 2.x; otherwise in ~/.bashrc
+source ~/.local/share/bash-completion/completions/fdp-ls</code></pre>
+<p>Check with <code>print ${_comps[fdp-ls]}</code> (zsh) or <code>complete -p fdp-ls</code> (bash).  If zsh does
+not pick up new tools after an upgrade: <code>rm -f ~/.zcompdump*; exec zsh</code>.</p>
+
+<h2 id="python">Python package</h2>
+<pre><code>python3 -m pip install .                         # wheel: libfdp ships next to the extension
+python3 -c 'import fdptools; print(fdptools.__version__)'
+PYTHONPATH=build/python python3 -c 'import fdptools; print(fdptools.FDP().ls("/amsc/public"))'   # from a CMake build</code></pre>
+
+<h2 id="package">macOS installer packages</h2>
+<p><code>scripts/package-macos.sh</code> builds a self-contained <code>FDP Browser.app</code> (libfdp, OpenSSL, Boost,
+yaml-cpp, XrdCl and its security plugins, libomp, the thirteen CLIs and a one-file <code>htgettoken</code>) and packs it
+as <code>.pkg</code>, <code>.dmg</code> and <code>.zip</code>:</p>
+<pre><code>scripts/package-macos.sh --build                 # ad-hoc signed, for this Mac
+FDP_SIGN_IDENTITY="Developer ID Application: Andrew Norman (H7PRZ8RA2Z)" \
+FDP_INSTALLER_IDENTITY="Developer ID Installer: Andrew Norman (H7PRZ8RA2Z)" \
+FDP_NOTARY_PROFILE=fdp-notary scripts/package-macos.sh --build   # signed, notarized, stapled
+sudo installer -pkg dist/FDP-Browser-&lt;version&gt;-macos-arm64.pkg -target /
+sudo fdp-uninstall                                 # removes app, links, man pages, receipts</code></pre>
+<p>The installer has two parts: the application in <code>/Applications</code>, and the command-line tools
+(<code>/usr/local/bin/fdp-*</code> links into the app, man pages, completion, an example configuration).  A
+package needs at least the macOS version it was built on, and runs on the build machine's architecture.</p>
+
+<h2 id="options">CMake options</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>FDP_SHARED</code></td><td>ON</td><td>libfdp as a shared library</td></tr>
+    <tr><td><code>FDP_BUILD_CLI</code></td><td>ON</td><td>the <code>fdp-*</code> tools</td></tr>
+    <tr><td><code>FDP_BUILD_PYTHON</code></td><td>OFF (ON in bootstrap)</td><td><code>fdptools</code> extension in <code>build/python</code></td></tr>
+    <tr><td><code>FDP_BUILD_QT</code></td><td>OFF</td><td>fdp-qt</td></tr>
+    <tr><td><code>FDP_BUILD_TESTS</code></td><td>ON</td><td>CppUnit, C ABI, pytest and Qt tests (<code>ctest</code>)</td></tr>
+    <tr><td><code>FDP_WITH_XROOTD</code></td><td>ON (OFF on Windows)</td><td><code>root://</code> backend; skipped with a warning when XrdCl is missing</td></tr>
+    <tr><td><code>FDP_WITH_OPENMP</code></td><td>ON</td><td>parallel transfers</td></tr>
+    <tr><td><code>CMAKE_OSX_DEPLOYMENT_TARGET</code></td><td>14.0</td><td>minimum macOS</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="verify">Check the installation</h2>
+<pre><code>fdp-diag                                   # endpoints ok, htgettoken found, clock skew
+fdp-ls -l /amsc/public                     # anonymous read
+fdp-token get --role duneread              # first token: browser login
+fdp-diag /amsc/dune/scratch                # read/write token coverage for a protected area
+ctest --test-dir build --output-on-failure # from the source tree: CppUnit, C ABI, pytest (mock dCache), Qt</code></pre>

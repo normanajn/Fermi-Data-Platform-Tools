@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · {{site_name}}</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{canonical}}">
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="bar">
+      <a class="brand" href="index.html"><span class="mark" aria-hidden="true">FDP</span> Tools</a>
+      <nav aria-label="Main">
+        <ul>
+        {{nav}}
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="content">
+{{content}}
+  </main>
+  <footer class="site-footer">
+    <p>Fermi Data Platform Tools {{version}} · <a href="{{repository}}">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built {{built}}</p>
+  </footer>
+</body>
+</html>

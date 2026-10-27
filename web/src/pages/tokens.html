@@ -1,0 +1,126 @@
+<!--
+title: Token acquisition
+nav: Tokens
+order: 3
+description: How the FDP tools obtain, cache, choose and protect bearer tokens with htgettoken and the Fermilab vault.
+-->
+<h1>Token acquisition</h1>
+<p class="lead">FDP storage accepts WLCG bearer tokens (JWTs).  The tools obtain them with
+<code>htgettoken</code> from the Fermilab vault, keep one per vault role, pick the role from the path you
+access, and fetch a token only when there is no valid one.</p>
+
+<div class="toc"><ul>
+  <li><a href="#first">First login</a></li>
+  <li><a href="#roles">Which role a path needs</a></li>
+  <li><a href="#choice">How a token is chosen</a></li>
+  <li><a href="#cache">Where tokens are kept</a></li>
+  <li><a href="#manage">Inspect, renew and remove</a></li>
+  <li><a href="#env">Tokens from the environment</a></li>
+  <li><a href="#security">Where tokens are sent</a></li>
+  <li><a href="#other">MetaCat and Globus logins</a></li>
+</ul></div>
+
+<h2 id="first">First login</h2>
+<p><code>htgettoken</code> (installed into <code>venv/</code> by <code>bootstrap.sh</code>; bundled in the macOS
+app) talks to the vault <code>htvaultprod.fnal.gov</code> with issuer <code>amsc</code>.  The first token for a
+role needs a CILogon / Fermilab SSO login in a browser; after that the vault token it stores lets
+<code>htgettoken</code> renew bearer tokens without a browser for as long as the vault token is valid, and
+Kerberos credentials are used when present.</p>
+<pre><code>source venv/bin/activate                         # htgettoken on PATH
+fdp-token get --role duneread                    # opens the browser the first time
+fdp-token get --role dunewrite --headless        # over ssh: prints a URL and code to open elsewhere
+fdp-token get --for /amsc/dune/scratch -w        # role from the path (dunewrite)</code></pre>
+<p>You rarely need to do this by hand: any tool that needs a token runs <code>htgettoken</code> itself.
+<code>--no-browser</code> makes a tool fail instead of starting a browser login (Kerberos or a valid vault
+token still work), which is what scripts and cron jobs want.</p>
+
+<h2 id="roles">Which role a path needs</h2>
+<p>The project is the first component below <code>/amsc</code> (<code>/amsc/public/&lt;project&gt;</code> for
+public paths).  Reads use the project's read role, writes its write role, from the <code>roles</code> map in
+the configuration:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Project</th><th>Read role</th><th>Write role</th></tr></thead>
+  <tbody>
+    <tr><td><code>dune</code></td><td><code>duneread</code></td><td><code>dunewrite</code></td></tr>
+    <tr><td><code>mu2e</code></td><td><code>mu2eread</code></td><td><code>mu2ewrite</code></td></tr>
+    <tr><td><code>nova</code></td><td><code>novaread</code></td><td><code>novawrite</code></td></tr>
+    <tr><td><code>amsc</code></td><td><code>amscana</code></td><td><code>amscana</code></td></tr>
+    <tr><td>any other <code>X</code></td><td><code>Xread</code></td><td><code>Xwrite</code></td></tr>
+  </tbody>
+</table></div>
+<pre><code># config/fdp.yaml or ~/.config/fdp/fdp.yaml
+roles:
+  dune:   {read: duneread, write: dunewrite}
+  icarus: {read: icarusana, write: icaruspro}</code></pre>
+<p><code>fdp-ls --set roles.icarus.read=icarusana /amsc/icarus</code> overrides one entry for one command;
+<code>--role ROLE</code> forces a role for every operation of a command.</p>
+
+<h2 id="choice">How a token is chosen</h2>
+<ol>
+  <li><code>--token-file FILE</code> (<code>token.file</code>) is used as is.</li>
+  <li>Reads below <code>/amsc/public</code> over WebDAV are anonymous: no token is sent even if one is cached,
+      because a token whose scopes do not cover the public area can make dCache refuse an otherwise public
+      read.</li>
+  <li><code>$BEARER_TOKEN</code> / <code>$BEARER_TOKEN_FILE</code>, if set and <code>token.honor_env</code> is
+      true, unless a role was forced with <code>--role</code>.</li>
+  <li>The cached token of the mapped role, if its storage scopes cover the path.</li>
+  <li>Otherwise any token on disk <em>of the configured issuer</em> whose storage scopes cover the path
+      (for example a <code>novaendwrite</code> token also grants <code>storage.read:/amsc/novaend</code>, where
+      the map guesses <code>novaendread</code>).</li>
+  <li>Otherwise <code>htgettoken</code> runs for the mapped role when the cached token has less than
+      <code>token.min_lifetime</code> (300 s) left.</li>
+</ol>
+<p><code>fdp-token which PATH</code> shows that decision, and why, without running <code>htgettoken</code>; the
+GUIs show the same as a tooltip on every path.</p>
+<pre><code>$ fdp-token which /amsc/novaend/run1
+novaendwrite, 2h41m left, /tmp/bt_u503 (storage scope covers the path; map wants novaendread)</code></pre>
+<p>Over XRootD the FDP door rejects anonymous requests, so a token is always sent, also for public data (the
+project's read role, or <code>amscana</code> for paths without a project).  XrdCl's <code>ztn</code> plugin
+reads it from <code>$BEARER_TOKEN_FILE</code>, which the tools point at the chosen token, on a connection per
+role.</p>
+
+<h2 id="cache">Where tokens are kept</h2>
+<p>Each (issuer, role) has its own file, so read and write tokens never overwrite each other:</p>
+<pre><code>$XDG_RUNTIME_DIR/fdp_bt_u&lt;uid&gt;_amsc_&lt;role&gt;     # else the system temporary directory; token.dir overrides</code></pre>
+<p>Tokens written by a plain <code>htgettoken</code> run (<code>bt_u&lt;uid&gt;</code>, <code>bt_u&lt;uid&gt;-*</code>)
+are discovered too, with role and issuer taken from the token's <code>wlcg.groups</code> claim
+(<code>/amsc/novaendwrite</code> → issuer <code>amsc</code>, role <code>novaendwrite</code>).  Only regular
+files owned by you are considered (not symlinks), and a token of another issuer is listed but never used.</p>
+
+<h2 id="manage">Inspect, renew and remove</h2>
+<pre><code>fdp-token list                         # roles map and the state of each role's token
+fdp-token scan -v                      # every token found on disk, with scopes
+fdp-token show --role duneread         # subject, expiry, scopes, groups (--raw: the JWT)
+fdp-token refresh                      # renew every discovered role; keeps the old token if renewal fails
+fdp-token get --role dunewrite --force # fetch a new one now
+fdp-token destroy --role dunewrite     # delete the cached file
+eval $(fdp-token env --role duneread)  # BEARER_TOKEN_FILE for curl, gfal, xrdcp ...
+fdp-diag /amsc/dune/scratch            # endpoints, clock skew, which tokens cover read and write</code></pre>
+
+<h2 id="env">Tokens from the environment</h2>
+<p><code>$BEARER_TOKEN</code> or <code>$BEARER_TOKEN_FILE</code> (for example in a grid job) is used instead of
+the role tokens unless <code>--role</code> is given.  <code>--set token.honor_env=false</code> ignores them
+completely; they are then neither used nor offered by discovery.</p>
+
+<h2 id="security">Where tokens are sent</h2>
+<ul>
+  <li>Only to the configured endpoints, <code>endpoints.webdav</code> and <code>endpoints.xrootd</code>, with the
+      same scheme, host and port.  A URL naming another server, or <code>http://</code> instead of
+      <code>https://</code>, is accessed without a token.  To use FDP tokens with another door make it the
+      configured endpoint: <code>--server https://other-door:2880</code>.</li>
+  <li>MetaCat session tokens, the MetaCat login bearer, Globus tokens and third-party-copy credentials are
+      dropped as soon as a redirect leaves the original scheme, host and port.</li>
+  <li><code>--set transfer.verbose=true</code> prints the HTTP exchange with credential headers shown as
+      <code>&lt;redacted&gt;</code>.</li>
+  <li><code>./config/fdp.yaml</code> and <code>./.env</code> found in the current directory are read only if
+      they belong to you (they can name the <code>htgettoken</code> executable and the endpoints).</li>
+</ul>
+
+<h2 id="other">MetaCat and Globus logins</h2>
+<p>Declaring files needs a MetaCat session, obtained with a bearer token and kept in
+<code>~/.config/fdp/metacat_token</code> (mode 600).  Globus transfers need a Globus login with consent for the
+collections involved.</p>
+<pre><code>fdp-meta login                                                # MetaCat session from your amsc token
+fdp-meta whoami
+fdp-globus login -C fdp_public -C nersc --domain nersc.gov    # PKCE login in the browser
+fdp-globus whoami</code></pre>

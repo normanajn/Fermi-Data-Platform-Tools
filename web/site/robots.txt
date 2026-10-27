@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://fdp.andrewnorman.org/sitemap.xml

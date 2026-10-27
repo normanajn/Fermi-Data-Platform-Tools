@@ -48,6 +48,8 @@ macOS installer (self-contained app + CLIs): `scripts/package-macos.sh --build`,
 then `sudo installer -pkg dist/FDP-Browser-*.pkg -target /`
 (see [INSTALL §7](docs/INSTALL.md#macos-packages-installer-disk-image-zip)).
 
+Website: <https://fdp.andrewnorman.org> (sources in [web/](web/)).
+
 Documentation: [INSTALL](docs/INSTALL.md) · [USAGE](docs/USAGE.md) · [TAB completion](docs/COMPLETION.md) ·
 [DESIGN](docs/DESIGN.md) · [DECISIONS](docs/DECISIONS.md) ·
 [STATUS](docs/STATUS.md) · [TEST MATRIX](docs/TEST_MATRIX.md) · man pages in

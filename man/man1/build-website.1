@@ -1,0 +1,50 @@
+.\" Generated documentation for Fermi Data Platform Tools
+.TH BUILD\-WEBSITE 1 "2026-10-27" "fdp-tools 0.15.0" "Fermi Data Platform Tools"
+.SH NAME
+build\-website.py \- assemble the static FDP Tools website
+.SH SYNOPSIS
+.B scripts/build\-website.py
+[\fB\-\-config\fP \fIFILE\fP] [\fB\-\-source\-dir\fP \fIDIR\fP] [\fB\-\-output\-dir\fP \fIDIR\fP]
+[\fB\-\-base\-url\fP \fIURL\fP] [\fB\-\-images\-dir\fP \fIDIR\fP] [\fB\-q\fP]
+.SH DESCRIPTION
+Wraps every page fragment in \fIweb/src/pages/*.html\fP in \fIweb/src/layout.html\fP
+(navigation, header, footer, version from \fIVERSION\fP), copies
+\fIweb/src/assets/\fP and the screenshots in \fIdocs/images/\fP, and writes the
+deployable site to \fIweb/site/\fP with \fIsitemap.html\fP, \fIsitemap.xml\fP and
+\fIrobots.txt\fP.  The output directory is recreated on every run; edit the
+sources, never \fIweb/site\fP.
+.PP
+A page fragment starts with an HTML comment holding \fBtitle:\fP, \fBnav:\fP
+(navigation label; omit to leave the page out of the navigation),
+\fBorder:\fP and \fBdescription:\fP lines.  The text \fB{{version}}\fP in a page
+is replaced by the release.
+.SH OPTIONS
+.TP
+.BI \-\-config " FILE"
+Settings file (default \fB$FDP_WEB_CONFIG\fP, else \fIweb/config/website.yaml\fP; section \fBsite\fP).
+.TP
+.BI \-\-source\-dir " DIR"
+Sources (default \fIweb/src\fP).
+.TP
+.BI \-\-output\-dir " DIR"
+Generated site (default \fIweb/site\fP).
+.TP
+.BI \-\-base\-url " URL"
+Public URL for \fIsitemap.xml\fP and canonical links (default \fBhttps://fdp.andrewnorman.org\fP).
+.TP
+.BI \-\-images\-dir " DIR"
+Screenshots copied to \fIimages/\fP (default \fIdocs/images\fP).
+.TP
+.BR \-q ", " \-\-quiet
+Print errors only.
+.SH ENVIRONMENT
+\fBFDP_WEB_\fP\fIKEY\fP overrides the setting \fIkey\fP of the \fBsite\fP section
+(\fBFDP_WEB_BASE_URL\fP, \fBFDP_WEB_OUTPUT_DIR\fP, ...).  Precedence: command line >
+environment > configuration file > defaults.
+.SH EXAMPLES
+.nf
+venv/bin/python scripts/build\-website.py
+python3 \-m http.server \-d web/site 8000      # preview at http://localhost:8000
+.fi
+.SH SEE ALSO
+\fBdeploy\-website\fP(1)

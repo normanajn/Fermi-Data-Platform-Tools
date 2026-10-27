@@ -1,0 +1,63 @@
+<!--
+title: About
+nav: About
+order: 7
+description: What the FDP Tools project is, its dependencies, how it is tested, and how this website is built and hosted.
+-->
+<h1>About</h1>
+<p class="lead">Fermi Data Platform Tools is a client suite for the Fermi Data Platform (FDP): storage on
+the dCache instance <code>amsc.fnal.gov</code>, the MetaCat / AmSC catalog, and the AmSC data movement service.
+It is written by Andrew Norman (Fermilab) and kept in a private GitHub repository,
+<code>normanajn/Fermi-Data-Platform-Tools</code>.  FDP itself is documented at
+<a href="https://fnal-scd.github.io/fdpdocs/">fnal-scd.github.io/fdpdocs</a>.</p>
+
+<h2>Design in brief</h2>
+<ul>
+  <li>One C++17 library (<code>libfdp</code>) used by every front end: command-line tools, Python, Qt, Swift.</li>
+  <li>Configuration in YAML with command line &gt; environment &gt; <code>.env</code> &gt; file &gt; defaults.</li>
+  <li>Transfers are verified with dCache's adler32; files are only renamed into place when verified.</li>
+  <li>Tokens per vault role from <code>htgettoken</code>; sent only to the configured endpoints.</li>
+  <li>Design decisions are recorded with alternatives and reasons in <code>docs/DECISIONS.md</code>
+      (D1–D46); status and test results in <code>docs/STATUS.md</code> and <code>docs/TEST_MATRIX.md</code>.</li>
+</ul>
+
+<h2>Dependencies</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Dependency</th><th>Used for</th><th>Needed by</th></tr></thead>
+  <tbody>
+    <tr><td>libcurl</td><td>HTTP/WebDAV, MetaCat, Globus</td><td>libfdp</td></tr>
+    <tr><td>OpenSSL (libcrypto)</td><td>SHA-256, PKCE, CA handling</td><td>libfdp</td></tr>
+    <tr><td>Boost 1.75+ (JSON, PropertyTree, Program_options)</td><td>JSON, WebDAV XML, option parsing</td><td>libfdp, CLIs</td></tr>
+    <tr><td>yaml-cpp</td><td>configuration files</td><td>libfdp</td></tr>
+    <tr><td>XRootD client (XrdCl)</td><td><code>root://</code> access (optional)</td><td>libfdp</td></tr>
+    <tr><td>OpenMP</td><td>parallel transfers (optional)</td><td>libfdp</td></tr>
+    <tr><td>htgettoken</td><td>bearer tokens from the Fermilab vault</td><td>runtime</td></tr>
+    <tr><td>pybind11, scikit-build-core</td><td>Python extension and wheel</td><td>fdptools</td></tr>
+    <tr><td>Qt 6 (Widgets)</td><td>fdp-qt</td><td>fdp-qt</td></tr>
+    <tr><td>SwiftUI, Xcode, XcodeGen</td><td>FDP Browser</td><td>macOS app</td></tr>
+    <tr><td>CppUnit, pytest, QtTest, XCTest</td><td>tests</td><td>development</td></tr>
+    <tr><td>PyYAML</td><td>website build and deploy scripts</td><td>development</td></tr>
+  </tbody>
+</table></div>
+
+<h2>Tested platforms</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Platform</th><th>Toolchain</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>macOS 26 arm64</td><td>AppleClang 17, Homebrew, Qt 6.11</td><td>all suites; live checks; notarized packages</td></tr>
+    <tr><td>AlmaLinux 9.8</td><td>GCC 11.5, distro/EPEL/OSG packages, XRootD 5.9</td><td>all suites; interactive checklist</td></tr>
+    <tr><td>AlmaLinux 8.10 (no root)</td><td>conda-forge GCC 15, XRootD 5.8, Qt 6.9</td><td>all suites; interactive checklist</td></tr>
+    <tr><td>Amazon Linux 2023</td><td>GCC 11.5, Qt 6.11 (aqt), no XRootD runtime</td><td>all suites</td></tr>
+    <tr><td>Windows 11</td><td>MSVC 2022, vcpkg</td><td>defined, not yet run</td></tr>
+  </tbody>
+</table></div>
+
+<h2>This website</h2>
+<ul>
+  <li>Sources in the repository's <code>web/</code> directory: page fragments in <code>web/src/pages</code>, one
+      layout, one hand-written stylesheet; <code>scripts/build-website.py</code> assembles <code>web/site</code>.</li>
+  <li>No JavaScript, no third-party resources at runtime, no cookies, no analytics.</li>
+  <li>Hosted in a private S3 bucket behind CloudFront (TLS certificate from ACM, origin access control),
+      at <code>fdp.andrewnorman.org</code> in Route 53; defined in <code>infra/website.yaml</code> and deployed
+      with <code>scripts/deploy-website.py</code>.</li>
+</ul>

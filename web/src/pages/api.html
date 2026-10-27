@@ -1,0 +1,88 @@
+<!--
+title: Programming interfaces
+nav: API
+order: 6
+description: The libfdp C++ API, the JSON-based C ABI, the fdptools Python package, and the pages (routes) of this website.
+-->
+<h1>Programming interfaces</h1>
+<p class="lead">Everything the tools and GUIs do is available from C++, C and Python.  Reference man pages:
+<code>libfdp(3)</code>, <code>fdp_c(3)</code>, <code>fdptools(3)</code>.</p>
+
+<h2 id="cpp">C++: libfdp</h2>
+<pre><code>#include &lt;fdp/fdp.hpp&gt;          // CMake: find_package(fdp) ; target_link_libraries(app FDP::fdp)
+
+fdp::Client client(fdp::Config::load());                  // config file &lt; .env &lt; FDP_* environment
+for (const auto &amp;e : client.list("/amsc/public/treasure/aoj/data"))
+    std::cout &lt;&lt; e.name &lt;&lt; " " &lt;&lt; e.size &lt;&lt; "\n";
+
+fdp::TransferOptions opt;
+opt.recursive = true;
+opt.parallel = 8;
+fdp::TransferResult r = client.get({"/amsc/dune/scratch/me/run42"}, "./run42", opt);
+std::cout &lt;&lt; r.done() &lt;&lt; " done, " &lt;&lt; r.failed() &lt;&lt; " failed\n";</code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>Header</th><th>Main types and functions</th></tr></thead>
+  <tbody>
+    <tr><td><code>fdp/config.hpp</code></td><td><code>Config</code>: <code>load()</code>, <code>set(key, value)</code>, <code>get(key)</code>, <code>to_yaml()</code>, <code>roles_for(project)</code></td></tr>
+    <tr><td><code>fdp/client.hpp</code></td><td><code>Client</code>: <code>list</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>remove</code>, <code>mkdir</code>, <code>read</code>, <code>location</code>, <code>reconfigure</code>, <code>tokens()</code></td></tr>
+    <tr><td><code>fdp/storage.hpp</code></td><td><code>Location</code> (URL/path parsing), <code>Entry</code>, <code>TransferOptions</code>, <code>TransferResult</code>, <code>Progress</code></td></tr>
+    <tr><td><code>fdp/token.hpp</code></td><td><code>TokenManager</code>: <code>get</code>, <code>cached</code>, <code>for_path</code>, <code>choose</code>, <code>discover</code>, <code>role_for</code>; <code>TokenInfo</code>, <code>decode_token</code></td></tr>
+    <tr><td><code>fdp/metacat.hpp</code></td><td><code>MetaCat</code> REST client; <code>amsc::generate_local</code>, <code>generate_remote</code>, <code>generate_remote_selection</code>, <code>validate</code>, <code>dataset_metadata</code></td></tr>
+    <tr><td><code>fdp/tpc.hpp</code>, <code>fdp/globus.hpp</code></td><td><code>third_party_copy</code>; Globus PKCE login and the AmSC data API</td></tr>
+    <tr><td><code>fdp/diag.hpp</code>, <code>fdp/error.hpp</code></td><td><code>run_diagnostics</code>; <code>fdp::Error</code> with <code>ErrorCode</code> (the CLI exit codes)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="c">C: <code>fdp_c.h</code></h2>
+<p>A small, stable ABI for other languages (the Swift app uses it): opaque client handle, strings in and JSON
+text out, every result freed with <code>fdp_free</code>.  Functions return 0 or an <code>ErrorCode</code> and
+set <code>*error</code>.</p>
+<pre><code>char *json = NULL, *err = NULL;
+fdp_client *c = fdp_client_new("", "", &amp;err);
+if (fdp_list(c, "/amsc/public", 0, &amp;json, &amp;err) == 0) puts(json);
+fdp_free(json); fdp_free(err); fdp_client_free(c);</code></pre>
+<p>Groups: client and configuration (<code>fdp_client_new</code>, <code>fdp_config_get/set/yaml/save</code>,
+<code>fdp_set_login_mode</code>, <code>fdp_set_output_callback</code>); storage (<code>fdp_list</code>,
+<code>fdp_stat</code>, <code>fdp_mkdir</code>, <code>fdp_remove</code>, <code>fdp_get</code>, <code>fdp_put</code> with
+progress and cancel callbacks); tokens (<code>fdp_role_for</code>, <code>fdp_token_for</code>,
+<code>fdp_token_status</code>, <code>fdp_token_get</code>, <code>fdp_token_destroy</code>, <code>fdp_roles</code>,
+<code>fdp_tokens</code>); <code>fdp_diagnostics</code>; and <code>fdp_metacat</code> / <code>fdp_globus</code>, which take
+an operation name and JSON arguments.</p>
+
+<h2 id="python">Python: fdptools</h2>
+<pre><code>import fdptools
+fdp = fdptools.FDP(interactive=False)              # no browser logins from scripts
+for e in fdp.ls("/amsc/public/treasure/aoj/data"):
+    print(e.name, e.size)
+r = fdp.get("/amsc/public/treasure/aoj/data/RunG_batch0.h5", "/tmp/", parallel=4)
+print(r.done, r.failed)                          # properties in Python
+print(fdp.token_for("/amsc/dune/x", write=True).summary())
+rec = fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")</code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>Object</th><th>Methods</th></tr></thead>
+  <tbody>
+    <tr><td><code>FDP</code></td><td><code>ls</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>rm</code>, <code>mkdir</code>, <code>read_bytes</code>, <code>role_for</code>, <code>token_for</code>, <code>token</code>, <code>cached_token</code>, <code>tokens</code>, <code>diagnostics</code>, <code>third_party_copy</code>, <code>reconfigure</code></td></tr>
+    <tr><td><code>FDP.metacat</code></td><td><code>login</code>, <code>logout</code>, <code>session</code>, <code>namespaces</code>, <code>datasets</code>, <code>dataset</code>, <code>dataset_files</code>, <code>file</code>, <code>query</code>, <code>find_by_path</code>, <code>create_namespace</code>, <code>create_dataset</code>, <code>declare_files</code>, <code>update_file_meta</code>, <code>generate</code>, <code>generate_selection</code>, <code>validate</code></td></tr>
+    <tr><td><code>Config</code>, <code>Client</code>, <code>TokenManager</code></td><td>the C++ classes, for fine control</td></tr>
+  </tbody>
+</table></div>
+<p>Network calls release the GIL; progress callbacks can cancel a transfer by returning <code>False</code>.  Errors
+raise <code>fdptools.FDPError</code>; <code>fdptools.error_code(e)</code> gives the numeric code.</p>
+
+<h2 id="routes">Routes of this website</h2>
+<p>The site is static: there is no server-side API.  Each route is one file in a private S3 bucket, served over
+HTTPS by CloudFront; unknown paths return <code>404.html</code> with status 404.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Route</th><th>Content</th></tr></thead>
+  <tbody>
+    <tr><td><code>/</code>, <code>/index.html</code></td><td>overview</td></tr>
+    <tr><td><code>/tools.html</code></td><td>the <code>fdp-*</code> tools</td></tr>
+    <tr><td><code>/tokens.html</code></td><td>token acquisition</td></tr>
+    <tr><td><code>/gui.html</code></td><td>fdp-qt and FDP Browser</td></tr>
+    <tr><td><code>/install.html</code></td><td>build, deploy and install</td></tr>
+    <tr><td><code>/api.html</code></td><td>this page</td></tr>
+    <tr><td><code>/about.html</code></td><td>project and dependencies</td></tr>
+    <tr><td><code>/sitemap.html</code>, <code>/sitemap.xml</code>, <code>/robots.txt</code></td><td>site structure</td></tr>
+    <tr><td><code>/assets/*</code>, <code>/images/*</code></td><td>stylesheet, icon, screenshots</td></tr>
+  </tbody>
+</table></div>

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.14.0).  Phases follow the approved plan;
+Last updated: 2026-10-27 (version 0.15.0, website not yet deployed).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,15 @@ Last updated: 2026-10-27 (version 0.14.0).  Phases follow the approved plan;
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.15.0: documentation website (D46) in `web/` (overview, tools, tokens, GUIs,
+install for macOS/Linux/Windows, API, about, sitemap), built by
+`scripts/build-website.py`, hosted at https://fdp.andrewnorman.org from a
+private S3 bucket behind CloudFront (`infra/website.yaml`,
+`scripts/deploy-website.py`).  **Not yet deployed**: the cloud host's role has
+no AWS permissions for it; waiting for the `fdp-deploy` profile.  Also: XRootD
+token mechanism corrected in the man pages and docs (ztn via
+`BEARER_TOKEN_FILE`, not an `authz` CGI).
 
 0.14.0: code review step 2 (D45): fdp-qt crash
 at exit with a pending login, Settings save no longer persists overrides or

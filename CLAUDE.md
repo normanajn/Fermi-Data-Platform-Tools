@@ -55,7 +55,8 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
 - Client::get/put plan the file list, then transfer files in parallel with
   OpenMP; each backend call fetches the role token it needs (TokenManager is
   thread-safe; htgettoken runs serialised).  Public WebDAV reads go without a
-  token; XRootD always sends one (`authz` CGI).
+  token; XRootD always sends one (ztn plugin via `BEARER_TOKEN_FILE`,
+  one channel per role).
 - Downloads go to `*.fdp-part`, are adler32-verified, then renamed.  Uploads send
   `Digest: adler32=` and compare with PROPFIND `Checksums`.  dCache never
   overwrites: `--replace` deletes first.
