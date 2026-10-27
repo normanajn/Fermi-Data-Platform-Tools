@@ -108,6 +108,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _drain(self):
+        # Once per request: do_PROPFIND drains before _deny() drains again,
+        # and a second read of Content-Length bytes would block forever.
+        if getattr(self, "_drained", None) is self.headers:
+            return
+        self._drained = self.headers
         n = int(self.headers.get("Content-Length") or 0)
         if n:
             self.rfile.read(n)

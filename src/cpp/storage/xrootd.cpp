@@ -159,9 +159,16 @@ public:
         std::string remote = checksum(dst);
         if (remote.empty()) return "";
         std::string local = file_checksum(local_path, "adler32");
-        if (local != remote)
+        if (local != remote) {
+            // Remove the bad copy, as WebDAV does: left in place it would be
+            // taken for a good one by a later --skip-existing.
+            XrdCl::FileSystem fs{XrdCl::URL(channel(dst, Access::Write))};
+            auto rm = fs.Rm(dst.path, timeout());
             throw Error(ErrorCode::Checksum, dst.path + ": adler32 mismatch after upload (local " + local +
-                                                 ", remote " + remote + ")");
+                                                 ", remote " + remote + "); " +
+                                                 (rm.IsOK() ? "the remote copy was removed"
+                                                            : "removing the remote copy failed: " + rm.ToString()));
+        }
         return "adler32:" + local;
     }
 
@@ -176,7 +183,9 @@ private:
     // Limitation: the environment is process-wide; a channel that must
     // re-authenticate while another role's token is selected uses that file.
     std::string channel(const Location &loc, Access access) {
-        auto tok = tokens_.for_path(loc.path, access, false);
+        // As for WebDAV: tokens only for the configured XRootD endpoint.
+        std::optional<TokenInfo> tok;
+        if (http::same_origin(loc.server + "/", config_.xrootd_url)) tok = tokens_.for_path(loc.path, access, false);
         std::string user = "anon";
         if (tok) {
             std::lock_guard<std::mutex> lock(env_mutex());

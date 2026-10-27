@@ -33,7 +33,8 @@ int main(int argc, char **argv) {
         if (!parse(argc, argv, "fdp-rm", "[options] PATH...",
                    "Remove files (and with -R, directories) on the Fermi Data Platform.\n"
                    "Relative paths are taken under the fdp-cd directory (fdp-pwd).\n"
-                   "Asks for confirmation unless -f is given or stdin is not a terminal.",
+                   "Asks for confirmation unless -f is given.  The answer is read from stdin;\n"
+                   "no answer (end of input, e.g. from a script) cancels with exit status 10.",
                    opts_desc, pos, hidden, vm))
             return 0;
         if (paths.empty()) throw po::error("no PATH given");
@@ -46,7 +47,13 @@ int main(int argc, char **argv) {
                 std::cerr << "Remove " << plan.items.size() << " item(s) under " << client->location(p).path
                           << "? [y/N] ";
                 std::string answer;
-                if (!std::getline(std::cin, answer) || (answer != "y" && answer != "Y" && answer != "yes")) {
+                if (!std::getline(std::cin, answer)) {
+                    // No answer is not "no": a script would otherwise see
+                    // success although nothing was removed.
+                    std::cerr << "\n";
+                    throw Error(ErrorCode::Cancelled, "no answer on stdin; nothing removed (use -f to remove without asking)");
+                }
+                if (answer != "y" && answer != "Y" && answer != "yes") {
                     std::cerr << "skipped " << p << "\n";
                     continue;
                 }

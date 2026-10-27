@@ -4,6 +4,8 @@
 #include <fdp/storage.hpp>
 #include <fdp/tpc.hpp>
 
+#include "core/http.hpp"
+
 #include <cppunit/extensions/HelperMacros.h>
 
 using namespace fdp;
@@ -12,6 +14,7 @@ class LocationTest : public CppUnit::TestFixture {
     CPPUNIT_TEST_SUITE(LocationTest);
     CPPUNIT_TEST(bare_paths);
     CPPUNIT_TEST(working_directory);
+    CPPUNIT_TEST(origins);
     CPPUNIT_TEST(urls);
     CPPUNIT_TEST(encoding);
     CPPUNIT_TEST(navigation);
@@ -49,6 +52,22 @@ public:
         CPPUNIT_ASSERT_EQUAL(std::string("/amsc"), Location::parse(".", c).path);
         c.set("storage.cwd", "/amsc/nova");
         CPPUNIT_ASSERT_EQUAL(std::string("/amsc/nova"), c.get("storage.cwd"));
+    }
+
+    // Tokens are sent only to the configured endpoints (review H1): the origin
+    // comparison must handle default ports, case and XRootD URLs.
+    void origins() {
+        using fdp::http::same_origin;
+        CPPUNIT_ASSERT(same_origin("https://amsc.fnal.gov:2880/amsc/dune/x", "https://AMSC.fnal.gov:2880"));
+        CPPUNIT_ASSERT(same_origin("https://h/x", "https://h:443"));
+        CPPUNIT_ASSERT(!same_origin("http://amsc.fnal.gov:2880/x", "https://amsc.fnal.gov:2880"));   // cleartext
+        CPPUNIT_ASSERT(!same_origin("https://other.host:2880/amsc", "https://amsc.fnal.gov:2880"));
+        CPPUNIT_ASSERT(!same_origin("https://amsc.fnal.gov:2881/amsc", "https://amsc.fnal.gov:2880"));
+        CPPUNIT_ASSERT(same_origin("root://amsc.fnal.gov/", "root://amsc.fnal.gov"));
+        CPPUNIT_ASSERT(same_origin("root://amsc.fnal.gov:1094/", "root://amsc.fnal.gov"));
+        CPPUNIT_ASSERT(!same_origin("root://other.host/", "root://amsc.fnal.gov"));
+        CPPUNIT_ASSERT(!same_origin("roots://amsc.fnal.gov/", "root://amsc.fnal.gov"));
+        CPPUNIT_ASSERT(!same_origin("not a url", "not a url"));
     }
 
     void urls() {

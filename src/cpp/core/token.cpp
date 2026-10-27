@@ -208,8 +208,8 @@ bool own_regular_file(const std::string &path) {
 #if defined(_WIN32)
     return util::is_file(path);
 #else
-    struct stat st;
-    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
+    struct stat st;   // lstat: a symlink is not the user's file, whatever it points to
+    if (lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
     return st.st_uid == getuid() && st.st_size > 0 && st.st_size < 65536;
 #endif
 }
@@ -297,7 +297,9 @@ std::vector<TokenInfo> TokenManager::discover() const {
 std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
     std::optional<TokenInfo> own;
     std::string f = token_file(spec);
-    if (util::is_file(f)) {
+    // As in discover(): a regular file owned by the user, not a symlink or a
+    // file planted by someone else (the cache may live in /tmp).
+    if (own_regular_file(f)) {
         try {
             TokenInfo info = decode_token(read_token_text(f));
             info.source = f;
@@ -388,7 +390,14 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
                                          "'); install it or set FDP_TOKEN_HTGETTOKEN");
     std::string out = token_file(spec);
     util::make_dirs(std::filesystem::path(out).parent_path().string());
-    if (force) std::remove(out.c_str());
+    // force: write to a new file and replace the cached token only when
+    // htgettoken succeeded, so a failed renewal leaves the old one usable.
+    // A new -o file also makes htgettoken fetch instead of reusing it.
+    std::string target = out;
+    if (force) {
+        out += ".new";
+        std::remove(out.c_str());
+    }
 
     std::vector<std::string> argv = {exe, "-a", config_.vault, "-i", spec.issuer};
     if (!spec.role.empty()) {
@@ -423,7 +432,18 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
                           (spec.role.empty() ? "" : " role " + spec.role) + " (exit " + std::to_string(rc) + ")";
         if (!tail.empty()) msg += ": " + tail.back();
         if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.role + ")";
+        if (force) std::remove(out.c_str());
         throw Error(ErrorCode::Auth, msg);
+    }
+    if (force) {
+        std::error_code ec;
+        std::filesystem::rename(out, target, ec);
+        if (ec) {   // Windows: rename does not replace an existing file
+            std::filesystem::remove(target, ec);
+            std::filesystem::rename(out, target, ec);
+        }
+        if (ec) throw Error(ErrorCode::Generic, "cannot replace " + target + ": " + ec.message());
+        out = target;
     }
     auto c = cached(spec);
     if (!c) throw Error(ErrorCode::Auth, "htgettoken succeeded but no token was written to " + out);

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.13.0).  Phases follow the approved plan;
+Last updated: 2026-10-27 (version 0.13.1).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,17 @@ Last updated: 2026-10-27 (version 0.13.0).  Phases follow the approved plan;
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.13.1: fixes from a full code review (D44): FDP tokens only go to the
+configured WebDAV/XRootD endpoints (not to other servers or over http://);
+symlinked or foreign role cache files are not trusted; `fdp-token refresh` /
+`get --force` keep the old token when htgettoken fails; `fdp-rm` with no answer
+on stdin exits 10 instead of 0; failed XRootD upload verification removes the
+remote copy (compiled only: no XRootD runtime on the AL2023 host); TPC
+credentials are origin-bound; `transfer.verbose` redacts credentials;
+`generate_remote_selection` honours nsubdirs for selected files.  Open review
+items (Swift endpoint handling, macOS uninstaller, Qt/scripts/build, low
+findings) are listed in the test record.
 
 0.13.0 (PR #9): GitHub issues #1-#8 fixed, one commit
 each with a regression test (D39-D43): download flush failures (#1), symlinks in

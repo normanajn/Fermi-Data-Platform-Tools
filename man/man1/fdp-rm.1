@@ -8,8 +8,10 @@ fdp\-rm \- remove files and directories on the Fermi Data Platform
 .SH DESCRIPTION
 \fBfdp\-rm\fP deletes remote files, and with \fB\-R\fP directories with their
 contents (children first). It first plans the removal and asks for
-confirmation, showing the number of items, unless \fB\-f\fP is given; a
-declined prompt or an end of input skips that path. The project's write
+confirmation, showing the number of items, unless \fB\-f\fP is given.  The
+answer is read from stdin: a declined prompt skips that path; no answer at
+all (end of input, as from a script or \fI</dev/null\fP) removes nothing and
+exits with status 10, so a script never mistakes it for success. The project's write
 role is used.
 .SH OPTIONS
 .TP
@@ -76,6 +78,14 @@ relative to the remote working directory (\fIdune/x\fP, \fI../x\fP), or
 \fBhttps://\fP, \fBdavs://\fP, \fBroot://\fP or \fBroots://\fP URLs. The
 working directory is set with \fBfdp\-cd\fP(1) and printed by
 \fBfdp\-pwd\fP(1); it is \fI/amsc\fP (\fBstorage.base_path\fP) until changed.
+.PP
+Tokens are only sent to the configured endpoints (\fBendpoints.webdav\fP and
+\fBendpoints.xrootd\fP, same scheme, host and port): a URL naming another
+server, or \fBhttp://\fP instead of \fBhttps://\fP, is accessed without a
+token.  To use FDP tokens with another door, make it the configured endpoint
+(\fB\-\-server\fP \fIURL\fP or \fB\-\-set endpoints.webdav=\fP\fIURL\fP).  With
+\fB\-\-set transfer.verbose=true\fP the HTTP trace shows credential headers as
+\fI<redacted>\fP.
 .PP
 The role used for an operation is chosen as follows:
 .IP 1. 3

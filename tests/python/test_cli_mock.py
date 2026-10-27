@@ -479,3 +479,74 @@ def test_honor_env_false_ignores_bearer_token_file(run, tmp_path):
         # honoured by default: the environment token overrides
         choice = json.loads(run("fdp-token", "which", "--json", "/amsc/dune/file", token=False, extra_env=e).stdout)
         assert choice["reason"] == "override" and choice["token"]["source"] == str(f)
+
+
+def test_tokens_only_sent_to_configured_endpoint(run, mock):
+    # Review H1: a URL naming another server (here: same mock, other host
+    # name, so another origin) is accessed anonymously; --server makes it the
+    # configured endpoint again.
+    other = mock.url.replace("127.0.0.1", "localhost")
+    mock.state.requests.clear()
+    r = run("fdp-ls", other + "/amsc/dune")
+    assert r.returncode == 4, r.stdout + r.stderr          # private area, no token sent
+    assert mock.state.requests and not any(auth for _, _, auth in mock.state.requests), mock.state.requests
+    mock.state.requests.clear()
+    r = run("fdp-ls", "--server", other, other + "/amsc/dune")
+    assert r.returncode == 0, r.stderr
+    assert any(auth for _, _, auth in mock.state.requests)
+    # the configured endpoint itself still gets the token
+    assert run("fdp-ls", mock.url + "/amsc/dune").returncode == 0
+
+
+def test_verbose_trace_redacts_credentials(run):
+    from conftest import make_jwt
+    tok = make_jwt()
+    r = run("fdp-ls", "--set", "transfer.verbose=true", "/amsc/dune", token=False, extra_env={"BEARER_TOKEN": tok})
+    assert r.returncode == 0, r.stderr
+    assert "> Authorization: <redacted>" in r.stderr and tok not in r.stderr and tok.split(".")[1] not in r.stderr
+
+
+def test_rm_without_answer_removes_nothing_and_fails(run, mock):
+    # Review M3: end of input is not "no"; a script must not see success.
+    r = run("fdp-rm", "/amsc/dune/private.dat", input="")
+    assert r.returncode == 10 and "no answer" in r.stderr, (r.returncode, r.stderr)
+    assert (mock.root / "amsc" / "dune" / "private.dat").exists()
+
+
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX")
+def test_symlinked_role_cache_is_not_trusted(run, tmp_path):
+    # Review M1: the role's own cache file must be a regular file owned by
+    # the user, not a symlink (it can live in /tmp).
+    tokens = tmp_path / "tokens"
+    tokens.mkdir(exist_ok=True)
+    planted = tmp_path / "planted"
+    planted.write_text(_group_jwt("storage.read:/dune storage.modify:/dune", ["/amsc/dunewrite"]) + "\n")
+    os.symlink(str(planted), tokens / ("fdp_bt_u%d_amsc_dunewrite" % os.getuid()))
+    choice = json.loads(run("fdp-token", "which", "-w", "--json", "/amsc/dune/x", token=False).stdout)
+    assert choice["token"] is None and choice["reason"] in ("missing", "fetch"), choice
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell script stand-in for htgettoken")
+def test_forced_refresh_keeps_token_until_htgettoken_succeeds(run, tmp_path):
+    # Review M2: --force used to delete the cached token before htgettoken
+    # ran; a failed renewal left no token at all.
+    fake = tmp_path / "htgettoken"
+    fake.write_text('#!/bin/sh\n'
+                    'out=""; while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done\n'
+                    '[ -n "$FAKE_FAIL" ] && { echo "vault token expired" >&2; exit 1; }\n'
+                    'printf "%s\\n" "$FAKE_TOKEN" > "$out"\n')
+    fake.chmod(0o755)
+    old = _group_jwt("storage.read:/dune", ["/amsc/duneread"])
+    new = _group_jwt("storage.read:/dune storage.create:/dune", ["/amsc/duneread"])
+    path = run("fdp-token", "path", "--role", "duneread", token=False).stdout.strip()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(old + "\n")
+    e = {"FDP_TOKEN_HTGETTOKEN": str(fake), "FAKE_FAIL": "1"}
+    r = run("fdp-token", "get", "--role", "duneread", "--force", "--no-browser", token=False, extra_env=e)
+    assert r.returncode == 4, r.stdout + r.stderr
+    assert open(path).read().strip() == old and not os.path.exists(path + ".new")
+    e = {"FDP_TOKEN_HTGETTOKEN": str(fake), "FAKE_TOKEN": new}
+    r = run("fdp-token", "get", "--role", "duneread", "--force", "--no-browser", token=False, extra_env=e)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert open(path).read().strip() == new and not os.path.exists(path + ".new")

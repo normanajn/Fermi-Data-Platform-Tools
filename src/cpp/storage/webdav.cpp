@@ -335,7 +335,11 @@ private:
     http::Request request(const std::string &method, const Location &loc, Access access, bool transfer = false) {
         auto req = transfer ? http::make_transfer_request(config_, method, loc.url())
                             : http::make_request(config_, method, loc.url());
-        if (auto tok = tokens_.for_path(loc.path, access)) req.headers.push_back(http::bearer(tok->raw));
+        // FDP tokens go only to the configured WebDAV endpoint (scheme, host,
+        // port): a URL naming another server, or http:// instead of https://,
+        // is accessed anonymously.  Use --server for another FDP door.
+        if (http::same_origin(loc.url(), config_.webdav_url))
+            if (auto tok = tokens_.for_path(loc.path, access)) req.headers.push_back(http::bearer(tok->raw));
         return req;
     }
 

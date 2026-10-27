@@ -11,6 +11,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -85,6 +86,33 @@ int seek_cb(void *ud, curl_off_t offset, int origin) {
 #endif
 }
 
+// transfer.verbose trace in curl -v style, with credential header values
+// replaced: CURLOPT_VERBOSE alone prints bearer and session tokens.
+int debug_cb(CURL *, curl_infotype type, char *data, size_t size, void *) {
+    static const char *secret[] = {"authorization:", "proxy-authorization:", "x-authentication-token:",
+                                   "transferheaderauthorization:", "cookie:", "set-cookie:"};
+    const char *mark = type == CURLINFO_TEXT ? "* " : type == CURLINFO_HEADER_IN ? "< " : type == CURLINFO_HEADER_OUT ? "> " : nullptr;
+    if (!mark) return 0;   // no bodies
+    std::string text(data, size), out;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        std::string line = text.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+        pos = eol == std::string::npos ? text.size() : eol + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() && type != CURLINFO_TEXT) continue;
+        std::string low = util::lower(line);
+        for (const char *s : secret)
+            if (util::starts_with(low, s)) {
+                line = line.substr(0, std::strlen(s)) + " <redacted>";
+                break;
+            }
+        out += mark + line + "\n";
+    }
+    std::fputs(out.c_str(), stderr);
+    return 0;
+}
+
 int xferinfo_cb(void *ud, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow) {
     auto *ctx = static_cast<Ctx *>(ud);
     if (!ctx->req->progress) return 0;
@@ -139,12 +167,17 @@ bool same_origin(const std::string &a, const std::string &b) {
         CURLU *u = curl_url();
         if (!u) return "";
         std::string out;
-        if (curl_url_set(u, CURLUPART_URL, url.c_str(), 0) == CURLUE_OK) {
+        // root:// and roots:// are not libcurl schemes: allow them and fill
+        // in the XRootD default port.
+        if (curl_url_set(u, CURLUPART_URL, url.c_str(), CURLU_NON_SUPPORT_SCHEME) == CURLUE_OK) {
             char *scheme = nullptr, *host = nullptr, *port = nullptr;
             curl_url_get(u, CURLUPART_SCHEME, &scheme, 0);
             curl_url_get(u, CURLUPART_HOST, &host, 0);
             curl_url_get(u, CURLUPART_PORT, &port, CURLU_DEFAULT_PORT);
-            if (scheme && host && port) out = util::lower(scheme) + "://" + util::lower(host) + ":" + port;
+            std::string p = port ? port : "";
+            std::string sch = scheme ? util::lower(scheme) : "";
+            if (p.empty() && (sch == "root" || sch == "roots")) p = "1094";
+            if (scheme && host && !p.empty()) out = sch + "://" + util::lower(host) + ":" + p;
             curl_free(scheme);
             curl_free(host);
             curl_free(port);
@@ -220,7 +253,10 @@ Response perform_once(const Request &req) {
     if (req.connect_timeout > 0) curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, req.connect_timeout);
     if (!req.ca_path.empty()) curl_easy_setopt(c, CURLOPT_CAPATH, req.ca_path.c_str());
     if (!req.ca_file.empty()) curl_easy_setopt(c, CURLOPT_CAINFO, req.ca_file.c_str());
-    if (req.verbose) curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
+    if (req.verbose) {
+        curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, debug_cb);
+        curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
+    }
 
     FILE *upload = nullptr;
     if (req.head) {

@@ -62,7 +62,7 @@ Response perform(const Request &req);
 
 // True when both URLs have the same scheme, host and port (default ports
 // filled in, host compared case-insensitively).
-bool same_origin(const std::string &a, const std::string &b);
+FDP_API bool same_origin(const std::string &a, const std::string &b);   // exported for the unit tests
 
 // Retry transient failures (transport errors, 5xx, 429) with exponential
 // backoff.  Only use for idempotent requests.

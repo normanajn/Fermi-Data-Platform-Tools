@@ -14,6 +14,22 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.13.1: code review fixes (2026-10-27, Amazon Linux 2023)
+
+| Finding | Regression test | Fails on 0.13.0 | Result |
+|---|---|---|---|
+| selected files ignore nsubdirs | `test_generate_selection_nsubdirs_for_selected_files` | yes | pass |
+| H1 tokens sent to any server / http | `test_tokens_only_sent_to_configured_endpoint`, `LocationTest::origins` | yes | pass (WebDAV); XRootD path compiled only |
+| M1 symlinked role cache trusted | `test_symlinked_role_cache_is_not_trusted` | yes | pass |
+| M2 `--force` deletes token before htgettoken | `test_forced_refresh_keeps_token_until_htgettoken_succeeds` (fake htgettoken) | yes | pass |
+| M3 `fdp-rm` no answer exits 0 | `test_rm_without_answer_removes_nothing_and_fails` | yes | pass |
+| verbose trace prints tokens | `test_verbose_trace_redacts_credentials` | yes | pass |
+| M5 XRootD bad upload left in place | none (no XRootD server) | n/a | compiled against XRootD 6.2.0 (conda-forge); not run |
+| M8 TPC credentials follow redirects | covered by the origin_headers tests (D40) | n/a | pass |
+
+Also fixed in the mock: `_deny()` after `do_PROPFIND` read the request body twice and hung.
+Totals on AL2023: ctest 4/4 (fdp-qt-tests 8, C ABI, pytest 62 passed + 8 skipped, CppUnit 33).
+
 ### 0.13.0: GitHub issues #1-#8 (2026-10-27, Amazon Linux 2023, PR #9)
 
 Host: claude.andrewnorman.org (EC2, AL2023, kernel 6.18), GCC 11.5, CMake 3.22, Python 3.9.25,

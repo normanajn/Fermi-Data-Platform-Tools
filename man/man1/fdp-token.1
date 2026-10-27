@@ -23,6 +23,8 @@ With \fB\-\-for\fP: the write role instead of the read role.
 .TP
 .B \-\-force
 get: fetch a new token even if the cached one is valid.
+The cached token is replaced only when htgettoken succeeds (it writes to a
+new file first), so a failed renewal keeps the old token usable.
 .TP
 .B \-\-headless
 get: print the login URL instead of opening a browser.
@@ -146,6 +148,14 @@ relative to the remote working directory (\fIdune/x\fP, \fI../x\fP), or
 \fBhttps://\fP, \fBdavs://\fP, \fBroot://\fP or \fBroots://\fP URLs. The
 working directory is set with \fBfdp\-cd\fP(1) and printed by
 \fBfdp\-pwd\fP(1); it is \fI/amsc\fP (\fBstorage.base_path\fP) until changed.
+.PP
+Tokens are only sent to the configured endpoints (\fBendpoints.webdav\fP and
+\fBendpoints.xrootd\fP, same scheme, host and port): a URL naming another
+server, or \fBhttp://\fP instead of \fBhttps://\fP, is accessed without a
+token.  To use FDP tokens with another door, make it the configured endpoint
+(\fB\-\-server\fP \fIURL\fP or \fB\-\-set endpoints.webdav=\fP\fIURL\fP).  With
+\fB\-\-set transfer.verbose=true\fP the HTTP trace shows credential headers as
+\fI<redacted>\fP.
 .PP
 The role used for an operation is chosen as follows:
 .IP 1. 3

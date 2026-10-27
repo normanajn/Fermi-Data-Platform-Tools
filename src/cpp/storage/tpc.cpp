@@ -61,12 +61,12 @@ TransferItem third_party_copy(Client &client, const std::string &source, const s
     req.headers = {"Secure-Redirection: 1", "X-No-Delegate: 1", "Credential: none"};
     if (pull) {
         req.headers.push_back("Source: " + src.url());
-        if (!dst_tok.empty()) req.headers.push_back(http::bearer(dst_tok));
-        if (!src_tok.empty()) req.headers.push_back("TransferHeaderAuthorization: Bearer " + src_tok);
+        if (!dst_tok.empty()) req.origin_headers.push_back(http::bearer(dst_tok));
+        if (!src_tok.empty()) req.origin_headers.push_back("TransferHeaderAuthorization: Bearer " + src_tok);
     } else {
         req.headers.push_back("Destination: " + dst.url());
-        if (!src_tok.empty()) req.headers.push_back(http::bearer(src_tok));
-        if (!dst_tok.empty()) req.headers.push_back("TransferHeaderAuthorization: Bearer " + dst_tok);
+        if (!src_tok.empty()) req.origin_headers.push_back(http::bearer(src_tok));
+        if (!dst_tok.empty()) req.origin_headers.push_back("TransferHeaderAuthorization: Bearer " + dst_tok);
     }
     req.timeout = 0;   // long transfers: the marker stream keeps the connection alive
 
