@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.15.0, website not yet deployed).  Phases follow the approved plan;
+Last updated: 2026-10-27 (version 0.15.0, website deployed).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -20,8 +20,10 @@ Last updated: 2026-10-27 (version 0.15.0, website not yet deployed).  Phases fol
 install for macOS/Linux/Windows, API, about, sitemap), built by
 `scripts/build-website.py`, hosted at https://fdp.andrewnorman.org from a
 private S3 bucket behind CloudFront (`infra/website.yaml`,
-`scripts/deploy-website.py`).  **Not yet deployed**: the cloud host's role has
-no AWS permissions for it; waiting for the `fdp-deploy` profile.  Also: XRootD
+`scripts/deploy-website.py`).  Deployed 2026-10-27 (stack `fdp-website` in
+us-east-1, CloudFront `E2FN3BH4BBBRBZ`) from macOS with the default credential
+chain; a dedicated `fdp-deploy` profile is still the configured default for
+`deploy-website.py` (pass `--profile ""` without it).  Also: XRootD
 token mechanism corrected in the man pages and docs (ztn via
 `BEARER_TOKEN_FILE`, not an `authz` CGI).
 

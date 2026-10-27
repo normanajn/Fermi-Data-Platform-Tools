@@ -14,15 +14,22 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
-### 0.15.0: website (2026-10-27, Amazon Linux 2023)
+### 0.15.0: website (2026-10-27; built on Amazon Linux 2023, deployed from macOS)
 
 | Check | Result |
 |---|---|
 | `scripts/build-website.py`: 9 pages, sitemap.xml, robots.txt, assets, screenshots | pass |
 | HTML nesting of every page; 176 internal links and anchors resolve | pass |
 | Examples checked against the code: `--help` of every tool, live `fdp-stat` output, Python binding signatures | pass |
-| `infra/website.yaml` cfn-lint | not finished (cfn-lint did not complete on the host) |
-| Deployment to fdp.andrewnorman.org | **not run**: no AWS credentials on the host |
+| `infra/website.yaml` cfn-lint 1.58.0 (`--regions us-east-1`, macOS) | pass, no findings (the host run had hung) |
+| CloudFormation pre-deployment validation (change set `fdp-website-initial`, 8 resources added) | pass, no findings |
+| Stack `fdp-website` (us-east-1), deployed 2026-10-27 from macOS with the default credential chain (IAM user `andrew`) | CREATE_COMPLETE |
+| ACM certificate for fdp.andrewnorman.org (DNS-validated) | ISSUED, valid to 2027-05-12 |
+| Upload (16 objects to `fdp-andrewnorman-org-website`), invalidation of `/*` | pass |
+| `https://fdp.andrewnorman.org/` through CloudFront `E2FN3BH4BBBRBZ`: 200 `text/html`, valid certificate; unknown page 404; `http://` 301 to `https://` | pass |
+| Security headers: HSTS 2 y, CSP `default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`, referrer policy | pass |
+| Direct S3 access to the bucket | 403 (private, OAC only) |
+| Route 53 answer for fdp.andrewnorman.org (`test-dns-answer`, A and AAAA) | NOERROR, CloudFront addresses |
 
 ### 0.14.0: code review step 2 (2026-10-27, Amazon Linux 2023)
 
