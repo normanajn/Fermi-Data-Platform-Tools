@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import zlib
+from pathlib import Path
 
 import pytest
 
@@ -326,9 +327,11 @@ def test_cd_pwd_and_relative_paths(run, tmp_path, mock):
     assert pwd() == {"cwd": "/amsc", "url": mock.url + "/amsc", "source": "default (storage.base_path)"}
     r = run("fdp-cd", "public/dune", token=False)
     assert r.returncode == 0 and r.stdout == "", r.stderr
-    state = tmp_path / "xdg" / "fdp" / "cwd"
+    # user_config_dir(): $XDG_CONFIG_HOME/fdp, %APPDATA%\fdp on Windows (both set by the env fixture)
+    config_dir = tmp_path / ("appdata" if os.name == "nt" else "xdg") / "fdp"
+    state = config_dir / "cwd"
     assert "cwd: /amsc/public/dune" in state.read_text()
-    assert pwd()["cwd"] == "/amsc/public/dune" and pwd()["source"] == str(state)
+    assert pwd()["cwd"] == "/amsc/public/dune" and Path(pwd()["source"]) == state
     assert run("fdp-pwd", token=False).stdout == "/amsc/public/dune\n"
     # fdp-ls defaults to the working directory; fdp-get takes relative
     # sources from it and defaults DEST to the local directory.
@@ -364,7 +367,7 @@ def test_cd_pwd_and_relative_paths(run, tmp_path, mock):
     assert pwd(extra_env={"FDP_SESSION": "1234"})["cwd"] == "/amsc"
     assert run("fdp-cd", "--no-check", "/amsc/dune/later", extra_env={"FDP_SESSION": "1234"}).returncode == 0
     assert pwd(extra_env={"FDP_SESSION": "1234"})["cwd"] == "/amsc/dune/later"
-    assert (tmp_path / "xdg" / "fdp" / "cwd.1234").is_file()
+    assert (config_dir / "cwd.1234").is_file()
     assert pwd()["cwd"] == "/amsc/dune"
     # A URL is accepted only on the configured endpoint; no argument resets.
     assert run("fdp-cd", mock.url + "/amsc/public", token=False).returncode == 0

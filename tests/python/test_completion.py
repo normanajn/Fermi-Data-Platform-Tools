@@ -60,6 +60,7 @@ def test_complete_remote(run, mock):
     assert r.returncode == 0 and r.stdout == "" and time.time() - t < 10
 
 
+@pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX: per-uid 0700 cache directory")
 def test_complete_cache(run, mock, tmp_path):
     assert lines(run("fdp-ls", "--complete=/amsc/public/dune/", token=False)) == ["/amsc/public/dune/hello.txt"]
     cache = tmp_path / "run" / ("fdp-complete-u%d" % os.getuid())
@@ -93,8 +94,8 @@ printf '%s\n' "${COMPREPLY[@]}"
 @pytest.fixture
 def bash_complete(bindir, env, tmp_path):
     bash = shutil.which("bash")
-    if not bash:
-        pytest.skip("bash not available")
+    if not bash or sys.platform == "win32":
+        pytest.skip("bash not available (on Windows only Git Bash, which the script does not target)")
     e = dict(env, PATH=bindir + os.pathsep + env["PATH"])
 
     def _complete(*words, extra_env=None):
