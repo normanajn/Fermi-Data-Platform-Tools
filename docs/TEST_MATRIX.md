@@ -14,7 +14,7 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
-### Review step 2 (2026-10-27, Amazon Linux 2023, branch fix/review-step2)
+### 0.14.0: code review step 2 (2026-10-27, Amazon Linux 2023)
 
 New regression tests (each fails on 0.13.1 unless noted): `test_get_continues_past_a_missing_source`,
 `test_put_recursive_reports_dangling_symlink`, `test_token_list_json_is_valid_with_quotes`,

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.13.1).  Phases follow the approved plan;
+Last updated: 2026-10-27 (version 0.14.0).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -16,7 +16,7 @@ Last updated: 2026-10-27 (version 0.13.1).  Phases follow the approved plan;
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
 
-Unreleased (branch `fix/review-step2`): code review step 2 (D45): fdp-qt crash
+0.14.0: code review step 2 (D45): fdp-qt crash
 at exit with a pending login, Settings save no longer persists overrides or
 writes `.env`, stale-PID kill in stop-fdp-qt.sh, installed fdp-qt RPATH, test
 harness no longer skips a broken extension or falls back to another build,
