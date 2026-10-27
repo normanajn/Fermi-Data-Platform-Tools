@@ -14,7 +14,7 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
-### GitHub issues #1-#8 (2026-10-27, Amazon Linux 2023, branch fix/github-issues)
+### 0.13.0: GitHub issues #1-#8 (2026-10-27, Amazon Linux 2023, PR #9)
 
 Host: claude.andrewnorman.org (EC2, AL2023, kernel 6.18), GCC 11.5, CMake 3.22, Python 3.9.25,
 Boost 1.75 / yaml-cpp 0.6.3 / CppUnit 1.15 / libcurl 8.21 / OpenSSL 3.5 from AL2023 packages,
@@ -30,7 +30,7 @@ Build dir `build-al2023/`, venv `venv-al2023/` (the macOS `build/` and `venv/` a
 | #5 other issuer's token reused | `test_discovered_token_must_match_issuer`, `TokenTest::role_inference` | yes: exit 0 with `_other_duneread` | pass |
 | #6 honor_env=false ignored | `test_honor_env_false_ignores_bearer_token_file` | yes: reason "mapped" | pass |
 | #7 siblings validated/hashed | `test_generate_selection_touches_only_selected_files` | n/a (new API) | pass; Qt dialog compiled, Swift not compiled |
-| #8 stale Swift listing failure | `NavigationTests` (XCTest, 3 tests) | not run | **not compiled or run here: needs xcodebuild on macOS** |
+| #8 stale Swift listing failure | `NavigationTests` (XCTest, 3 tests) | not run | **not compiled or run: merged untested, run xcodebuild test on macOS** |
 
 Totals on AL2023: ctest 4/4 (fdp-qt-tests 8, C ABI, CLI/Python pytest 56 passed + 8 skipped [7 live, 1 zsh], CppUnit 32).
 

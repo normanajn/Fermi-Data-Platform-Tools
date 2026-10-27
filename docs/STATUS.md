@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-26 (version 0.12.0).  Phases follow the approved plan;
+Last updated: 2026-10-27 (version 0.13.0).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -16,13 +16,15 @@ Last updated: 2026-10-26 (version 0.12.0).  Phases follow the approved plan;
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
 
-Unreleased (branch `fix/github-issues`): GitHub issues #1-#8 fixed, one commit
+0.13.0 (PR #9): GitHub issues #1-#8 fixed, one commit
 each with a regression test (D39-D43): download flush failures (#1), symlinks in
 recursive uploads (#2), MetaCat/Globus credentials across redirects (#3), Qt
 explicit-URL endpoint (#4), discovered-token issuer and honor_env (#5, #6),
 metadata generation for selected files only (#7), stale Swift listing results
 (#8).  Amazon Linux 2023 builds (FindBoost fallback).  The Swift changes (#7, #8)
-are not yet compiled: run `xcodebuild test` on macOS before merging.
+were merged without being compiled (no Swift toolchain on the AL2023 host):
+run `xcodebuild test` on macOS before building the next FDP Browser package.
+Library ABI change: `TokenInfo` gains `issuer_alias`.
 
 0.12.0: shell completion (D38) for zsh and bash: options and values,
 subcommands, local files and remote FDP paths (listed from the server without
