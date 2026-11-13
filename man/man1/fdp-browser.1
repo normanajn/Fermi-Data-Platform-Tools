@@ -20,8 +20,11 @@ and reads the same configuration.
 .B Sidebar
 Locations (Public, FDP root); projects (the roles map plus every project
 named by a token's storage scopes, e.g. \fInovaend\fP from
-\fIstorage.read:/amsc/novaend\fP); tokens: one row per role of the roles map
-and per role with a token on disk, including tokens obtained in a terminal
+\fIstorage.read:/amsc/novaend\fP); tokens: one row per issuer and role
+(\fIISSUER\fP\fB:\fP\fIROLE\fP) of the roles map and per token on disk, the role
+name followed by an issuer badge (\fBnovaread\fP [amsc] and \fBnovaread\fP [nova]
+are separate rows and separate tokens; \fB?\fP when a token's issuer cannot be
+told), including tokens obtained in a terminal
 with a plain \fBhtgettoken \-i amsc \-r\fP \fIROLE\fP (written to
 \fI/tmp/bt_u<uid>\fP; the role comes from \fBwlcg.groups\fP), see
 \fBfdp\-token scan\fP(1).  Green, orange below 10 minutes, red when expired,
@@ -73,7 +76,8 @@ The
 checks for the current directory.
 .TP
 .B Settings
-Edits endpoints, token, transfer, role and Globus keys and saves them to
+Edits endpoints, token, transfer, role (including \fBroles.\fP\fIproject\fP\fB.issuer\fP)
+and Globus keys and saves them to
 \fB~/.config/fdp/fdp.yaml\fP.
 .PP
 When htgettoken needs a browser login, an alert shows the URL with an

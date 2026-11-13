@@ -119,7 +119,7 @@ MetaCatSession MetaCat::login(const std::string &username, const std::string &ro
     if (auto o = tokens_.override_token(); o && role.empty() && config_.role.empty()) {
         bearer = *o;
     } else {
-        bearer = tokens_.get({config_.issuer, role.empty() ? config_.role : role});
+        bearer = tokens_.get(tokens_.spec(role.empty() ? config_.role : role));
     }
     auto req = http::make_request(config_, "GET",
                                   strip_slash(config_.metacat_auth_url) + "/auth?method=token&username=" +

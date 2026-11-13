@@ -29,6 +29,9 @@ final class LibFDPTests: XCTestCase {
         XCTAssertEqual(try c.roleFor("/amsc/public/x", write: false), "")
         let roles = try c.roles()
         XCTAssertTrue(roles.contains { $0.project == "amsc" && $0.read == "amscana" })
+        XCTAssertTrue(roles.contains { $0.project == "nova" && $0.issuer == "amsc" && $0.read_ref == "amsc:novaread" })
+        try c.setConfig("roles.nova.issuer", "nova")
+        XCTAssertEqual(try c.tokenFor("/amsc/nova/x", write: false).ref, "nova:novaread")
     }
 
     func testTokenFor() throws {

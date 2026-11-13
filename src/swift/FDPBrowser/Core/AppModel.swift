@@ -310,19 +310,39 @@ final class AppModel {
         }
     }
 
-    /// One row per role for the sidebar: every role with a token on disk
-    /// (best token first) plus the roles-map roles without one.
-    var tokenRows: [(role: String, token: FDPTokenInfo?, files: [String])] {
-        var rows: [String: (FDPTokenInfo?, [String])] = [:]
+    /// One row per token identity (ISSUER:ROLE) for the sidebar: every
+    /// (issuer, role) with a token on disk (best token first) plus the
+    /// roles-map entries without one.  amsc:novaread and nova:novaread are
+    /// separate rows - different issuers, different tokens.
+    struct TokenRow {
+        var ref: String          // "amsc:novaread"; fetch/renew key
+        var role: String         // "novaread" or "(default)"
+        var issuer: String       // "amsc"; "?" when a token's issuer is unknown
+        var token: FDPTokenInfo?
+        var files: [String]
+        var uses: [String]       // "nova read", ... from the roles map
+    }
+
+    var tokenRows: [TokenRow] {
+        var rows: [String: TokenRow] = [:]
         for t in tokens {
             let role = (t.role ?? "").isEmpty ? "(default)" : t.role!
-            var r = rows[role] ?? (nil, [])
-            if r.0 == nil { r.0 = t }
-            r.1.append(t.source)
-            rows[role] = r
+            let issuer = (t.issuer_alias ?? "").isEmpty ? "?" : t.issuer_alias!
+            let ref = (t.ref ?? "").isEmpty ? role : t.ref!
+            var r = rows[ref] ?? TokenRow(ref: ref, role: role, issuer: issuer, token: nil, files: [], uses: [])
+            if r.token == nil { r.token = t }
+            r.files.append(t.source)
+            rows[ref] = r
         }
-        for r in roles { for role in [r.read, r.write] where rows[role] == nil { rows[role] = (nil, []) } }
-        return rows.keys.sorted().map { (role: $0, token: rows[$0]!.0, files: rows[$0]!.1) }
+        for p in roles {
+            let issuer = p.issuer ?? ""
+            for (role, ref, what) in [(p.read, p.read_ref ?? p.read, "read"), (p.write, p.write_ref ?? p.write, "write")] {
+                var r = rows[ref] ?? TokenRow(ref: ref, role: role, issuer: issuer, token: nil, files: [], uses: [])
+                r.uses.append("\(p.project) \(what)")
+                rows[ref] = r
+            }
+        }
+        return rows.keys.sorted().map { rows[$0]! }
     }
 
     /// Projects of the roles map plus those named by token storage scopes
@@ -387,7 +407,8 @@ final class AppModel {
     /// Renew the token of every role that has one on disk.  htgettoken runs
     /// are serialised inside libfdp, so this runs them one after another.
     func renewAllTokens() {
-        let rolesOnDisk = Set(tokens.compactMap { ($0.role ?? "").isEmpty ? nil : $0.role })
+        // Renew under the issuer each token came from (ISSUER:ROLE).
+        let rolesOnDisk = Set(tokens.compactMap { ($0.role ?? "").isEmpty ? nil : ($0.ref ?? $0.role) })
         if rolesOnDisk.isEmpty { append("no tokens on disk to renew") }
         for r in rolesOnDisk.sorted() { fetchToken(r, force: true) }
     }

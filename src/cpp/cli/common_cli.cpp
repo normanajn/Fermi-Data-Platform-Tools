@@ -31,9 +31,11 @@ po::options_description common_options(Common &c, bool transfer) {
         ("env-file", po::value(&c.env_file)->value_name("FILE"), ".env file (default: $FDP_ENV_FILE, ./.env)")
         ("set", po::value(&c.sets)->composing()->value_name("KEY=VALUE"),
          "override a configuration key, e.g. --set endpoints.webdav=https://host:2880 (repeatable)")
-        ("role", po::value(&c.role)->value_name("ROLE"),
-         "vault role for every operation (default: from the roles map, e.g. duneread/dunewrite)")
-        ("issuer,i", po::value(&c.issuer)->value_name("NAME"), "token issuer (default: amsc)")
+        ("role", po::value(&c.role)->value_name("[ISSUER:]ROLE"),
+         "vault role for every operation (default: from the roles map, e.g. amsc:duneread); a bare ROLE "
+         "takes its issuer from the roles map")
+        ("issuer,i", po::value(&c.issuer)->value_name("NAME"),
+         "default token issuer, token.issuer (default: amsc); roles.<project>.issuer overrides it per project")
         ("token-file", po::value(&c.token_file)->value_name("FILE"), "use this bearer token file as is")
         ("protocol", po::value(&c.protocol)->value_name("webdav|xrootd"),
          "protocol for bare /amsc/... paths (default: webdav)")
@@ -107,6 +109,10 @@ Config make_config(const Common &c) {
     }
     if (!c.role.empty()) cfg.role = c.role;
     if (!c.issuer.empty()) cfg.issuer = c.issuer;
+    // "--role R -i I" names the token I:R; without this a bare R would take
+    // its issuer from the roles map.
+    if (!c.role.empty() && !c.issuer.empty() && c.role.find(':') == std::string::npos)
+        cfg.role = c.issuer + ":" + c.role;
     if (!c.token_file.empty()) cfg.token_file = c.token_file;
     if (!c.protocol.empty()) cfg.set("storage.default_protocol", c.protocol);
     if (!c.server.empty()) cfg.webdav_url = c.server;

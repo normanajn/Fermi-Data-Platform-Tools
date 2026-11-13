@@ -41,6 +41,7 @@ _fdp_remote() {
 _fdp_roles() {
   local -a roles
   roles=(${(f)"$(_call_program roles ${(q)_fdp_ls} ${(q)_fdp_ctx[@]} --complete-roles 2>/dev/null)"})
+  roles=(${roles//:/\\:})   # ISSUER:ROLE - ':' separates _describe's descriptions
   _describe -t roles 'vault role' roles
 }
 

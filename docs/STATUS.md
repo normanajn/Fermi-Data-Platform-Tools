@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.15.0, website deployed).  Phases follow the approved plan;
+Last updated: 2026-11-13 (version 0.16.0, per-project token issuers).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,18 @@ Last updated: 2026-10-27 (version 0.15.0, website deployed).  Phases follow the 
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.16.0: per-project token issuers (D47): `roles.<project>.issuer`
+(`FDP_ROLES_<P>_ISSUER`, default `token.issuer`), so the FDP roles
+`amsc:novaread/novawrite/mu2eread/mu2ewrite` stay distinct from the same role
+names of the experiments' own issuers.  Roles are written `ISSUER:ROLE` in
+`--role`, the C ABI, Python and both GUIs; fdp-qt's token selector lists
+`ISSUER:ROLE` with per-entry tooltips and its Settings roles table has an
+Issuer column; FDP Browser shows an issuer badge per sidebar token row and
+issuer keys in Settings; `fdp-token list/scan` gain an ISSUER column,
+`refresh` renews each token under its own issuer.  Library ABI change:
+`RoleSet` and `TokenChoice` gain `issuer`.  `config/fdp.yaml` sets
+`issuer: amsc` for mu2e and nova explicitly.
 
 0.15.0: documentation website (D46) in `web/` (overview, tools, tokens, GUIs,
 install for macOS/Linux/Windows, API, about, sitemap), built by

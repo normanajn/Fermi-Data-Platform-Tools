@@ -22,12 +22,18 @@ namespace fdp {
 
 enum class Access { Read, Write };
 
+// A token is identified by (issuer, role): the same role name can exist
+// under several issuers (amsc:novaread vs nova:novaread), and each pair has
+// its own cache file.  Text form: "ISSUER:ROLE" (TokenManager::spec parses it).
 struct TokenSpec {
     std::string issuer;   // htgettoken -i
     std::string role;     // htgettoken -r (empty: issuer default role)
     bool operator<(const TokenSpec &o) const {
         return issuer < o.issuer || (issuer == o.issuer && role < o.role);
     }
+    bool operator==(const TokenSpec &o) const { return issuer == o.issuer && role == o.role; }
+    // "amsc:novaread"; "amsc:" for the issuer's default role.
+    std::string str() const { return issuer + ":" + role; }
 };
 
 struct FDP_API TokenInfo {
@@ -50,6 +56,10 @@ struct FDP_API TokenInfo {
 
     std::int64_t seconds_left() const;
     bool expired() const { return seconds_left() <= 0; }
+
+    // "ISSUER:ROLE" when the issuer is known, else the bare role (resolved
+    // through the roles map when passed back to TokenManager::spec).
+    std::string ref() const { return issuer_alias.empty() ? role : issuer_alias + ":" + role; }
 
     // WLCG storage scope check.  path is absolute in the storage namespace
     // (/amsc/dune/x); base_path is the issuer's prefix (/amsc), which token
@@ -80,6 +90,7 @@ FDP_API std::string infer_issuer_alias(const TokenInfo &info, const std::string 
 // htgettoken (TokenManager::choose).
 struct FDP_API TokenChoice {
     std::string role;                // role asked for by -r / the roles map ("" = anonymous)
+    std::string issuer;              // issuer of that role (htgettoken -i); "" when anonymous
     std::optional<TokenInfo> token;  // token that would be sent now (none: anonymous or fetch)
     // anonymous: no token (public WebDAV read); override: token.file /
     // $BEARER_TOKEN / $BEARER_TOKEN_FILE; forced: the -r role's cached token;
@@ -90,8 +101,11 @@ struct FDP_API TokenChoice {
     std::string reason;
     bool covers = false;             // token's storage scopes allow the access (or it has none)
 
-    // One line for people: "novaendwrite, 1h05m left, /tmp/bt_u503 (storage
-    // scope covers the path; map wants novaendread)".
+    // "ISSUER:ROLE" asked for; "" when anonymous.
+    std::string ref() const { return role.empty() ? std::string() : issuer + ":" + role; }
+
+    // One line for people: "amsc:novaendwrite, 1h05m left, /tmp/bt_u503 (storage
+    // scope covers the path; map wants amsc:novaendread)".
     std::string summary() const;
     std::string to_json() const;
 };
@@ -108,6 +122,10 @@ public:
     // every request), in which case the project's read role is used, or the
     // "amsc" project's read role when the path names no project.
     std::string role_for(const std::string &path, Access access, bool anonymous_ok = true) const;
+    // The same decision with the issuer: roles.<project>.issuer, else
+    // token.issuer; a forced role (token.role) is parsed with spec().
+    // An empty role means anonymous.
+    TokenSpec spec_for(const std::string &path, Access access, bool anonymous_ok = true) const;
 
     // Project component of a storage path: /amsc/dune/x -> "dune",
     // /amsc/public/dune/x -> "dune".  Empty when it cannot be determined.
@@ -189,8 +207,15 @@ public:
         set_output_callback(std::move(cb));
     }
 
-    // Spec for a bare role name using the configured issuer.
-    TokenSpec spec(const std::string &role) const { return {config_.issuer, role}; }
+    // Spec from a role reference: "ISSUER:ROLE" names both (":ROLE" and
+    // "ISSUER:" use token.issuer / the default role).  A bare "ROLE" takes
+    // the issuer the roles map gives it when every project that lists the
+    // role agrees on one, else token.issuer; when projects with different
+    // issuers list it, Error(Usage) asks for ISSUER:ROLE.
+    TokenSpec spec(const std::string &ref) const;
+
+    // token.issuer plus every roles.<project>.issuer, sorted, no duplicates.
+    std::vector<std::string> issuers() const;
 
     const Config &config() const { return config_; }
 

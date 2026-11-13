@@ -10,8 +10,8 @@ working directory kept by `fdp-cd` / `fdp-pwd`) on the FDP dCache (`amsc.fnal.go
 (generate, validate, declare, query) and Globus transfers through the AmSC data
 movement API; plus two GUIs on the same core: **fdp-qt** (Qt6 Widgets, all
 platforms) and **FDP Browser** (SwiftUI, macOS 14+).  Bearer tokens come from
-`htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc`), one cached token per
-role.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
+`htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc` or per project
+`roles.<p>.issuer`), one cached token per (issuer, role), written `ISSUER:ROLE`.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
 
 ## 2. Setup and Running
 
@@ -79,7 +79,9 @@ storage: {base_path: /amsc, public_path: /amsc/public, default_protocol: webdav,
           cwd: ""}           # relative-path base; "" = base_path; fdp-cd state file outranks it
 token: {vault: htvaultprod.fnal.gov, issuer: amsc, htgettoken: htgettoken, min_lifetime: 300, honor_env: true}
 roles:                       # /amsc/<project> -> roles; unlisted: <project>read/<project>write
+                             # issuer: htgettoken -i of the roles ("" = token.issuer); amsc:novaread != nova:novaread
   dune: {read: duneread, write: dunewrite}
+  nova: {read: novaread, write: novawrite, issuer: amsc}
   amsc: {read: amscana, write: amscana}
 metacat: {username: "", token_file: ""}
 globus: {client_id: 57554043-6dd8-410b-8ece-cd54e9c003bb, resource_server: 08da012c-6998-46f9-9375-a6985ebe3f2b,

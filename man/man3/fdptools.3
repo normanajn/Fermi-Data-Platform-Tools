@@ -52,18 +52,24 @@ Remove, create directories.
 Role a read or write of the path needs ("" for public reads).
 .TP
 .BI token( role ", interactive=True, force=False)" ", cached_token(" role )
-Obtain (via htgettoken) or inspect a role's token (TokenInfo:
+Obtain (via htgettoken) or inspect a role's token; \fIrole\fP is
+\fIISSUER\fP\fB:\fP\fIROLE\fP or a bare role resolved through the roles map (TokenInfo:
 .BR subject ", " scopes ", " groups ", " expires ", " seconds_left ", " expired ", " raw ).
 .TP
 .B tokens()
 Every token found on disk (TokenInfo with
-.BR role " and " source ),
+.BR role ", " issuer_alias ", " ref " (ISSUER:ROLE) and " source ),
 including tokens written by a plain htgettoken run.
+.TP
+.B client.tokens().spec(ref), spec_for(path, access), issuers()
+TokenSpec (\fBissuer\fP, \fBrole\fP; \fBstr()\fP gives ISSUER:ROLE) from a role
+reference or for a path; the issuers known to the configuration.
+\fBRoleSet.issuer\fP is \fBroles.\fP\fIproject\fP\fB.issuer\fP.
 .TP
 .BI token_for( path ", write=False)"
 The token an operation on the path would use, without running htgettoken: a
 TokenChoice with
-.BR role " (asked for by the roles map), " reason ", " covers ", " token
+.BR role " and " issuer " (asked for by the roles map), " ref ", " reason ", " covers ", " token
 (TokenInfo or None) and
 .BR summary() ;
 see \fBfdp\-token which\fP(1).

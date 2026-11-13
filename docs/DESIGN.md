@@ -64,6 +64,11 @@ without sharing.
   `htgettoken -a <vault> -i <issuer> [-r <role>] -o <file> --minsecs=...`.
   It adds `--nooidc` when browser logins are not allowed, and `--headless`
   when the URL should be printed instead of opening a browser (GUIs).
+* **Token identity:** (issuer, role), text form `ISSUER:ROLE`.  The issuer
+  of a project's roles is `roles.<project>.issuer`, else `token.issuer`
+  (`TokenManager::spec_for`); `TokenManager::spec` parses role references
+  (bare roles resolve through the roles map).  Discovered tokens are reused,
+  and considered by the storage-scope fallback, only for their own issuer.
 * **Token files:** one per (issuer, role),
   `fdp_bt_u<uid>_<issuer>_<role>` in `token.dir`, `$XDG_RUNTIME_DIR` or the
   temporary directory. Read and write roles therefore coexist.

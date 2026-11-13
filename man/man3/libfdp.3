@@ -43,7 +43,7 @@ struct Config {
     std::string base_path, public_path, default_protocol;
     std::string vault, issuer, htgettoken, token_dir, role, token_file;
     long min_lifetime; bool honor_env_token;
-    std::map<std::string, RoleSet> roles;          // RoleSet { read, write }
+    std::map<std::string, RoleSet> roles;          // RoleSet { read, write, issuer }  ("" issuer = token.issuer)
     std::string metacat_username, metacat_token_file;
     std::string globus_client_id, globus_token_file;
     std::map<std::string, std::string> globus_collections;
@@ -59,7 +59,7 @@ struct Config {
     void apply_yaml_file(const std::string &); void apply_yaml_string(const std::string &);
     void apply_env_file(const std::string &); void apply_environment();
     std::string to_yaml() const;
-    RoleSet roles_for(const std::string &project) const;
+    RoleSet roles_for(const std::string &project) const;   // defaults filled in, issuer included
 };
 std::string home_dir(), user_config_dir(), user_name();
 .fi
@@ -78,18 +78,21 @@ Unknown keys or malformed values throw Error(Config).
 .SH TOKENS (fdp/token.hpp)
 .nf
 enum class Access { Read, Write };
-struct TokenSpec { std::string issuer, role; };
-struct TokenInfo { raw, source, subject, issuer, audience, scopes, groups, username,
-                   issued_at, not_before, expires;
+struct TokenSpec { std::string issuer, role; std::string str() const; /* "ISSUER:ROLE" */ };
+struct TokenInfo { raw, source, role, subject, issuer, issuer_alias, audience, scopes, groups,
+                   username, issued_at, not_before, expires;
+    std::string ref() const;   // "ISSUER:ROLE" (bare role when issuer_alias is unknown)
     int64_t seconds_left() const; bool expired() const;
     bool allows(Access, const std::string &path, const std::string &base_path) const;
     bool has_storage_scopes() const; std::string to_json() const; };
 TokenInfo decode_token(const std::string &jwt);
-struct TokenChoice { std::string role; std::optional<TokenInfo> token;
+struct TokenChoice { std::string role, issuer; std::optional<TokenInfo> token; std::string ref() const;
     std::string reason; bool covers; std::string summary() const; std::string to_json() const; };
 class TokenManager {
     explicit TokenManager(const Config &);
     std::string role_for(const std::string &path, Access, bool anonymous_ok = true) const;
+    TokenSpec spec_for(const std::string &path, Access, bool anonymous_ok = true) const;
+    std::vector<std::string> issuers() const;   // token.issuer + roles.*.issuer
     std::string project_of(const std::string &path) const;
     std::string token_file(const TokenSpec &) const;
     std::optional<TokenInfo> cached(const TokenSpec &) const;
@@ -102,9 +105,19 @@ class TokenManager {
     bool destroy(const TokenSpec &);
     std::string htgettoken_path() const;
     void set_output_callback(std::function<void(const std::string &)>);
-    TokenSpec spec(const std::string &role) const;
+    TokenSpec spec(const std::string &ref) const;   // "ISSUER:ROLE" or bare "ROLE" (see below)
 };
 .fi
+.PP
+A token is identified by \fBTokenSpec\fP (issuer, role): the same role name can
+exist under several issuers (\fBamsc:novaread\fP, \fBnova:novaread\fP), each with its
+own cache file \fIfdp_bt_u<uid>_<issuer>_<role>\fP.  \fBspec_for\fP takes the issuer
+from \fBroles.\fP\fIproject\fP\fB.issuer\fP, else \fBtoken.issuer\fP.  \fBspec\fP parses
+\fIISSUER\fP\fB:\fP\fIROLE\fP (empty halves: \fBtoken.issuer\fP / default role); a bare
+\fIROLE\fP takes the issuer the roles map lists it under, else \fBtoken.issuer\fP, and
+throws \fBError(Usage)\fP when projects with different issuers list it.  Cached-token
+reuse (\fBcached\fP) and the storage-scope fallback of \fBchoose\fP only consider
+tokens whose \fBissuer_alias\fP equals the wanted issuer.
 .PP
 .B decode_token
 decodes the JWT payload without verifying the signature (servers do that).

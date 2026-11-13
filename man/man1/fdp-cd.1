@@ -59,11 +59,15 @@ A \fI.env\fP file of \fBFDP_*\fP assignments. Default: \fB$FDP_ENV_FILE\fP, then
 .BI \-\-set " KEY=VALUE"
 Override one configuration key, e.g. \fB\-\-set endpoints.webdav=https://host:2880\fP. Repeatable. Wins over every other source.
 .TP
-.BI \-\-role " ROLE"
+.BI \-\-role " [ISSUER:]ROLE"
 Vault role for every operation, overriding the roles map (see \fBROLES AND TOKENS\fP).
+\fIISSUER\fP\fB:\fP\fIROLE\fP names the issuer as well (\fBamsc:novaread\fP); a bare
+\fIROLE\fP takes the issuer given with \fB\-i\fP, else the one the roles map lists it
+under (an error when the map lists it under several), else \fBtoken.issuer\fP.
 .TP
 .BR \-i ", " \-\-issuer " \fINAME\fP"
-Token issuer passed to \fBhtgettoken \-i\fP (default \fBamsc\fP).
+Default token issuer, \fBtoken.issuer\fP, passed to \fBhtgettoken \-i\fP (default
+\fBamsc\fP).  Projects with \fBroles.\fP\fIproject\fP\fB.issuer\fP use their own.
 .TP
 .BI \-\-token\-file " FILE"
 Use this bearer token file as is for every operation; no role lookup and no htgettoken run.
@@ -121,6 +125,13 @@ Otherwise the project is the first path component below \fI/amsc\fP
 map is dune \(-> duneread/dunewrite, mu2e \(-> mu2eread/mu2ewrite,
 nova \(-> novaread/novawrite, amsc \(-> amscana/amscana. Projects not in the map use
 \fI<project>read\fP and \fI<project>write\fP.
+.PP
+The roles of a project belong to the issuer \fBroles.\fP\fIproject\fP\fB.issuer\fP
+(default \fBtoken.issuer\fP, \fBamsc\fP).  A token is identified by issuer and
+role, written \fIISSUER\fP\fB:\fP\fIROLE\fP: \fBamsc:novaread\fP (the FDP role) and
+\fBnova:novaread\fP (a role of the same name from another issuer) are different
+tokens with different cache files, and a token of one issuer is never used for a
+role of another, even when its storage scopes would cover the path.
 .PP
 The FDP xrootd door rejects anonymous requests (\fB[3010] Authentication
 required\fP), so XRootD access always sends a token, also for public data;

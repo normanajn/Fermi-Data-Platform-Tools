@@ -12,6 +12,7 @@
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTreeView>
 #include <QtTest>
@@ -122,6 +123,33 @@ private slots:
         QCOMPARE(out.parallel, 8);                                         // edited
         QCOMPARE(out.webdav_url, fdp::Config::defaults().webdav_url);      // override not saved
         QCOMPARE(dlg.result().webdav_url, std::string("https://override.example:2880"));   // still used this session
+    }
+
+    // The roles table has an Issuer column: shown as configured (empty =
+    // token.issuer), edited, and saved as roles.<project>.issuer.
+    void settingsRolesIssuerColumn() {
+        fdp::Config cfg = fdp::Config::defaults();
+        cfg.set("roles.nova.issuer", "amsc");
+        SettingsDialog dlg(cfg);
+        auto *table = dlg.findChild<QTableWidget *>();
+        QVERIFY(table);
+        QCOMPARE(table->columnCount(), 4);
+        QCOMPARE(table->horizontalHeaderItem(1)->text(), QString("Issuer"));
+        int nova = -1, dune = -1;
+        for (int r = 0; r < table->rowCount(); ++r) {
+            if (table->item(r, 0)->text() == "nova") nova = r;
+            if (table->item(r, 0)->text() == "dune") dune = r;
+        }
+        QVERIFY(nova >= 0 && dune >= 0);
+        QCOMPARE(table->item(nova, 1)->text(), QString("amsc"));
+        QCOMPARE(table->item(dune, 1)->text(), QString(""));
+        table->item(dune, 1)->setText("dune");
+        fdp::Config out = dlg.result();
+        QCOMPARE(out.roles_for("dune").issuer, std::string("dune"));
+        QCOMPARE(out.roles_for("nova").issuer, std::string("amsc"));
+        QCOMPARE(out.roles_for("nova").read, std::string("novaread"));
+        table->item(dune, 1)->setText("bad:name");
+        QVERIFY_THROWS_EXCEPTION(fdp::Error, dlg.result());
     }
 
     // Issue #4: an explicit URL keeps its server and protocol for the listing
