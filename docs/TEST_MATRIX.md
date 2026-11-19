@@ -14,6 +14,14 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.18.0: FDP Browser context menus (2026-11-19, macOS 26.7.2, worktree feature/browser-context-menus)
+
+| Check | Result |
+|---|---|
+| XCTest 13/13, new: `testDestroyToken` (own cache file removed, `tokenStatus` then nil, second clear not an error), `testDeleteNeedsConfirmation` (request, cancel) | pass |
+| No new compiler warnings (only the existing `CGWindowListCreateImage` deprecation) | pass |
+| Menus used by hand: file Delete... with confirmation, Clear token, Renew all tokens | not run |
+
 ### 0.17.2: full-lifetime Renew (2026-11-19, macOS 26.7.2, worktree feature/fresh-renew)
 
 | Check | Result |

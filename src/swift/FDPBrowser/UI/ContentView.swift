@@ -14,7 +14,6 @@ struct ContentView: View {
     @State private var pathText = ""
     @State private var newFolder = false
     @State private var folderName = ""
-    @State private var confirmDelete = false
     @State private var declaring = false
     @State private var uploadReplace = false
 
@@ -57,7 +56,7 @@ struct ContentView: View {
                     .disabled(model.selection.isEmpty)
                 Button { chooseUploadFiles() } label: { Label("Upload", systemImage: "arrow.up.circle") }
                 Button { newFolder = true } label: { Label("New Folder", systemImage: "folder.badge.plus") }
-                Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive) { model.requestDelete(model.selectedEntries.map(\.path)) } label: { Label("Delete", systemImage: "trash") }
                     .disabled(model.selection.isEmpty)
                 Button { declaring = true } label: { Label("Declare", systemImage: "tag") }
                     .disabled(model.selection.isEmpty)
@@ -98,9 +97,14 @@ struct ContentView: View {
             Button("Create") { model.makeFolder(named: folderName); folderName = "" }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Permanently delete \(model.selection.count) item(s) from FDP, including directory contents?",
-                            isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { model.deleteSelection() }
+        .confirmationDialog("Permanently delete \(model.pendingDelete.count) item(s) from FDP, including directory contents?",
+                            isPresented: Binding(get: { !model.pendingDelete.isEmpty },
+                                                 set: { if !$0 { model.pendingDelete = [] } })) {
+            Button("Delete", role: .destructive) { model.deletePending() }
+            Button("Cancel", role: .cancel) { model.pendingDelete = [] }
+        } message: {
+            let names = model.pendingDelete.map { ($0 as NSString).lastPathComponent }
+            Text(names.prefix(8).joined(separator: "\n") + (names.count > 8 ? "\n... and \(names.count - 8) more" : ""))
         }
         .sheet(isPresented: $declaring) {
             DeclareView(paths: model.selectedEntries.map(\.path)).environment(model)
@@ -232,8 +236,12 @@ struct SidebarView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(t.source, forType: .string)
                 }
+                if fetchable {
+                    Button("Clear token for \(role)") { model.clearToken(role) }
+                }
             }
             Divider()
+            Button("Renew all tokens") { model.renewAllTokens() }
             Button("Rescan tokens") { model.refreshRoles() }
         }
         .help(t.map { tok in
@@ -305,6 +313,12 @@ struct FileListView: View {
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(ids.joined(separator: "\n"), forType: .string)
+            }
+            if !ids.isEmpty {
+                Divider()
+                Button(ids.count == 1 ? "Delete..." : "Delete \(ids.count) Items...", role: .destructive) {
+                    model.requestDelete(ids.sorted())
+                }
             }
         } primaryAction: { ids in
             if ids.count == 1, let e = model.entries.first(where: { $0.id == ids.first }), e.isDirectory {

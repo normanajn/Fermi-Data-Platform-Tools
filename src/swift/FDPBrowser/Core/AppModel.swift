@@ -94,6 +94,9 @@ final class AppModel {
     }
 
     var selectedEntries: [FDPEntry] { entries.filter { selection.contains($0.id) } }
+    /// Paths waiting for the delete confirmation (toolbar Delete or the file
+    /// context menu); empty when no confirmation is shown.
+    var pendingDelete: [String] = []
     var singleSelection: FDPEntry? { selectedEntries.count == 1 ? selectedEntries.first : nil }
 
     func append(_ line: String) {
@@ -273,9 +276,20 @@ final class AppModel {
         }
     }
 
-    func deleteSelection() {
-        guard let client else { return }
-        let paths = selectedEntries.map(\.path)
+    /// Ask for confirmation before deleting paths (directories recursively).
+    func requestDelete(_ paths: [String]) {
+        pendingDelete = paths
+    }
+
+    /// Delete what requestDelete() asked for, after the user confirmed.
+    func deletePending() {
+        let paths = pendingDelete
+        pendingDelete = []
+        delete(paths)
+    }
+
+    func delete(_ paths: [String]) {
+        guard let client, !paths.isEmpty else { return }
         Task.detached {
             for p in paths {
                 do {
@@ -380,6 +394,27 @@ final class AppModel {
                     self.renewing.remove(role)
                     self.refreshRoles()
                 }
+            }
+        }
+    }
+
+    /// Remove libfdp's cached token for role.  Token files of other tools
+    /// for the same role are left alone and named in the log, since they
+    /// keep the role's row in the sidebar alive.
+    func clearToken(_ role: String) {
+        guard let client, !renewing.contains(role) else { return }
+        Task.detached {
+            do {
+                try client.destroyToken(role)
+                let left = ((try? client.tokens()) ?? []).filter { $0.role == role }.map(\.source)
+                await MainActor.run {
+                    self.append(left.isEmpty ? "cleared token for \(role)"
+                                             : "cleared libfdp's token for \(role); not managed by libfdp, still present: "
+                                               + left.joined(separator: ", "))
+                    self.refreshRoles()
+                }
+            } catch {
+                await MainActor.run { self.append("clear token for \(role): \(error.localizedDescription)") }
             }
         }
     }

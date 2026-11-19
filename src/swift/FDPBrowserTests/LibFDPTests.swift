@@ -57,6 +57,32 @@ final class LibFDPTests: XCTestCase {
         XCTAssertTrue(probs?.contains { ($0["message"] as? String ?? "").contains("characters outside") } ?? false)
     }
 
+    /// Clear token (sidebar context menu): removes libfdp's own cache file
+    /// for the role, and nothing else.
+    func testDestroyToken() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fdp-destroy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let c = try client()
+        try c.setConfig("token.dir", dir.path)
+        func b64(_ o: [String: Any]) throws -> String {
+            try JSONSerialization.data(withJSONObject: o).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        let jwt = try b64(["alg": "RS256"]) + "." +
+            b64(["sub": "t", "iss": "https://cilogon.org/fermilab", "wlcg.groups": ["/amsc/duneread"],
+                 "iat": now, "exp": now + 3600]) + ".c2ln"
+        let own = dir.appendingPathComponent("fdp_bt_u\(getuid())_amsc_duneread")
+        try (jwt + "\n").write(to: own, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try c.tokenStatus("duneread")?.source, own.path)
+        try c.destroyToken("duneread")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: own.path))
+        XCTAssertNil(try c.tokenStatus("duneread"))
+        XCTAssertNoThrow(try c.destroyToken("duneread"))   // nothing left: not an error
+    }
+
     func testEntryDecoding() throws {
         let json = #"{"path":"/amsc/x/f.h5","name":"f.h5","type":"file","size":12,"mtime":1700000000,"mtime_utc":"","checksums":{"adler32":"0a0b0c0d"}}"#
         let e = try JSONDecoder().decode(FDPEntry.self, from: Data(json.utf8))
@@ -108,6 +134,17 @@ final class NavigationTests: XCTestCase {
         m.finishNavigation(r3, path: "/amsc/B", entries: [], error: nil)
         m.finishNavigation(r2, path: "/amsc/B", entries: [f], error: nil)
         XCTAssertEqual(m.entries, [])
+    }
+
+    /// Delete from the file context menu: confirmation first, nothing removed
+    /// until deletePending(); cancelling clears the request.
+    func testDeleteNeedsConfirmation() {
+        let m = AppModel()
+        XCTAssertTrue(m.pendingDelete.isEmpty)
+        m.requestDelete(["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
+        XCTAssertEqual(m.pendingDelete, ["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
+        m.pendingDelete = []   // Cancel in the dialog
+        XCTAssertTrue(m.pendingDelete.isEmpty)
     }
 
     func testCurrentFailureIsShown() {
