@@ -313,8 +313,11 @@ int fdp_roles(fdp_client *c, char **json, char **error) {
             o["project"] = project;
             o["read"] = rs.read;
             o["write"] = rs.write;
-            o["read_token"] = fdp::json::parse(token_json(tm.cached(tm.spec(rs.read))), "token");
-            o["write_token"] = fdp::json::parse(token_json(tm.cached(tm.spec(rs.write))), "token");
+            o["issuer"] = rs.issuer;
+            o["read_ref"] = fdp::TokenSpec{rs.issuer, rs.read}.str();
+            o["write_ref"] = fdp::TokenSpec{rs.issuer, rs.write}.str();
+            o["read_token"] = fdp::json::parse(token_json(tm.cached({rs.issuer, rs.read})), "token");
+            o["write_token"] = fdp::json::parse(token_json(tm.cached({rs.issuer, rs.write})), "token");
             arr.push_back(std::move(o));
         }
         set_out(json, fdp::json::serialize(arr));

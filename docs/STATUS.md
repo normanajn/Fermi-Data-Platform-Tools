@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-19 (version 0.18.0 on branch feature/browser-context-menus: FDP Browser Delete / Clear token / Renew all context menus; 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0 tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
+Last updated: 2026-11-19 (version 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -20,7 +20,8 @@ Last updated: 2026-11-19 (version 0.18.0 on branch feature/browser-context-menus
 (confirmed, as the toolbar Delete), **Clear token** and **Renew all tokens**
 for token rows (D52).  Each window and tab keeps its own directory,
 selection and history (D53, branch feature/browser-window-state).  The
-app's About version comes from `VERSION` (it showed 0.15.0; D54).
+app's About version comes from `VERSION` (it showed 0.15.0; D54).  Also
+merged: the per-project token issuers developed as 0.16.0 (D47, below).
 
 0.17.2: *Renew* in fdp-qt and FDP Browser, `fdp-token get --force`,
 `fdp-token refresh` and `FDP.token(force=True)` now get a newly issued token
@@ -44,6 +45,18 @@ website updated; mock and live read tests pass on macOS.  New roles verified
 scopes as expected, read access to /amsc/nova and /amsc/mu2e over WebDAV and
 XRootD.  Pending: live `fdp-cp`/write test with novawrite/mu2ewrite; Linux
 and Windows runs of 0.17.0.
+
+0.16.0: per-project token issuers (D47): `roles.<project>.issuer`
+(`FDP_ROLES_<P>_ISSUER`, default `token.issuer`), so the FDP roles
+`amsc:novaread/novawrite/mu2eread/mu2ewrite` stay distinct from the same role
+names of the experiments' own issuers.  Roles are written `ISSUER:ROLE` in
+`--role`, the C ABI, Python and both GUIs; fdp-qt's token selector lists
+`ISSUER:ROLE` with per-entry tooltips and its Settings roles table has an
+Issuer column; FDP Browser shows an issuer badge per sidebar token row and
+issuer keys in Settings; `fdp-token list/scan` gain an ISSUER column,
+`refresh` renews each token under its own issuer.  Library ABI change:
+`RoleSet` and `TokenChoice` gain `issuer`.  `config/fdp.yaml` sets
+`issuer: amsc` for mu2e and nova explicitly.
 
 0.15.0: documentation website (D46) in `web/` (overview, tools, tokens, GUIs,
 install for macOS/Linux/Windows, API, about, sitemap), built by

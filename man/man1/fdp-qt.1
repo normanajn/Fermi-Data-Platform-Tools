@@ -58,10 +58,14 @@ invalid-name policy, optional sha256), validates them, and declares them. It
 creates the namespace (with an optional owner role) and the dataset if they do
 not exist. A dry run lets MetaCat validate without storing.
 .TP
-.B Role selector, Get token, Renew, Rescan
-The toolbar lists the roles of the roles map and every role with a token on
-disk (also tokens from a plain \fBhtgettoken \-r\fP \fIROLE\fP run, see
-\fBfdp\-token scan\fP(1)), with the token's remaining lifetime; the list is
+.B Token selector, Get token, Renew, Rescan
+The toolbar lists the tokens of the roles map and every token on disk (also
+tokens from a plain \fBhtgettoken \-r\fP \fIROLE\fP run, see
+\fBfdp\-token scan\fP(1)) as \fIISSUER\fP\fB:\fP\fIROLE\fP, e.g.
+\fBamsc:novaread\fP, so a role name that exists under two issuers appears
+twice; each entry's tooltip gives the issuer, the htgettoken command and the
+roles-map projects that use it.  Next to it the selected token's remaining
+lifetime; the list is
 rescanned every 15 s and by \fBRescan\fP.  Browsing a directory selects the
 role whose token would be used for it.  The tooltip of a name in the FDP
 tree, and of the FDP path field, shows which token reads and writes of that
@@ -75,7 +79,8 @@ button, and the operation continues once you have logged in. Tokens needed by
 transfers are fetched the same way.
 .TP
 .B Settings
-Edits the main configuration keys and the roles map, then writes them as YAML
+Edits the main configuration keys and the roles map (project, issuer, read
+role, write role; an empty issuer means \fBtoken.issuer\fP), then writes them as YAML
 (mode 600) to the configuration file in use, or to
 \fB~/.config/fdp/fdp.yaml\fP. Environment variables and \fB.env\fP still take
 precedence.

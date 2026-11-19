@@ -299,10 +299,10 @@ def test_token_scan_uses_plain_htgettoken_output(run, mock, tmp_path):
     assert r.returncode == 0, r.stderr
     assert "a.dat" in r.stdout
     r = run("fdp-diag", "/amsc/novaend", token=False)
-    assert "covered by the novaendwrite token" in r.stdout
+    assert "covered by the amsc:novaendwrite token" in r.stdout
     r = run("fdp-token", "which", "/amsc/novaend/a.dat", token=False)
     assert r.returncode == 0, r.stderr
-    assert "novaendwrite" in r.stdout and "map wants novaendread" in r.stdout
+    assert "novaendwrite" in r.stdout and "map wants amsc:novaendread" in r.stdout
     choice = _json.loads(run("fdp-token", "which", "-w", "--json", "/amsc/novaend", token=False).stdout)
     assert choice["reason"] == "mapped" and choice["token"]["role"] == "novaendwrite" and choice["covers"]
 
@@ -779,3 +779,60 @@ def test_force_gets_a_newly_issued_full_lifetime_token(run, tmp_path):
     r = run("fdp-token", "refresh", "--role", "duneread", token=False, extra_env=e)
     assert r.returncode == 0, r.stderr
     assert [c.split()[0] for c in calls()[4:]] == ["10740"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shell script stand-in for htgettoken")
+def test_role_issuers_reach_htgettoken(run, tmp_path):
+    # Per-project issuers: amsc:novaread (FDP role) and nova:novaread (an
+    # experiment issuer's role of the same name) are separate tokens; the
+    # issuer that reaches htgettoken -i comes from roles.<project>.issuer,
+    # ISSUER:ROLE, or "--role R -i I".
+    log = tmp_path / "htg.args"
+    fake = tmp_path / "htgettoken"
+    fake.write_text('#!/bin/sh\necho "$@" >> %s\n'
+                    'out=""; while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done\n'
+                    'printf "%%s\\n" "$FAKE_TOKEN" > "$out"\n' % log)
+    fake.chmod(0o755)
+    e = {"FDP_TOKEN_HTGETTOKEN": str(fake), "FAKE_TOKEN": _group_jwt("storage.read:/amsc/nova", ["/amsc/novaread"])}
+
+    def last_args():
+        return log.read_text().splitlines()[-1].split()
+
+    def issuer_role(args):
+        return args[args.index("-i") + 1], args[args.index("-r") + 1]
+
+    assert run("fdp-token", "get", "--role", "novaread", "--no-browser", token=False, extra_env=e).returncode == 0
+    assert issuer_role(last_args()) == ("amsc", "novaread")
+    assert last_args()[last_args().index("-o") + 1].endswith("_amsc_novaread")
+    assert run("fdp-token", "get", "--role", "nova:novaread", "--no-browser", token=False, extra_env=e).returncode == 0
+    assert issuer_role(last_args()) == ("nova", "novaread")
+    assert last_args()[last_args().index("-o") + 1].endswith("_nova_novaread")
+    assert run("fdp-token", "get", "--role", "mu2eread", "-i", "mu2e", "--no-browser", token=False,
+               extra_env=e).returncode == 0
+    assert issuer_role(last_args()) == ("mu2e", "mu2eread")
+    e2 = dict(e, FDP_ROLES_NOVA_ISSUER="nova")
+    assert run("fdp-token", "get", "--for", "/amsc/nova/x", "-w", "--no-browser", token=False,
+               extra_env=e2).returncode == 0
+    assert issuer_role(last_args()) == ("nova", "novawrite")
+
+
+def test_role_issuers_in_listings(run):
+    r = run("fdp-token", "list", "--set", "roles.nova.issuer=amsc", "--set", "roles.novaexp.read=novaread",
+            "--set", "roles.novaexp.issuer=nova", token=False)
+    assert r.returncode == 0, r.stderr
+    assert "ISSUER" in r.stdout.splitlines()[0]
+    rows = {(l.split()[0], l.split()[1]): l.split()[2:4] for l in r.stdout.splitlines()[1:] if l.strip()}
+    assert rows[("nova", "read")] == ["amsc", "novaread"]
+    assert rows[("novaexp", "read")] == ["nova", "novaread"]
+    js = json.loads(run("fdp-token", "list", "--json", "--set", "roles.novaexp.issuer=nova", token=False).stdout)
+    assert any(x["project"] == "novaexp" and x["ref"] == "nova:novaexpread" for x in js)
+    # A bare role configured under two issuers is ambiguous.
+    r = run("fdp-token", "path", "--role", "novaread", "--set", "roles.novaexp.read=novaread",
+            "--set", "roles.novaexp.issuer=nova", token=False)
+    assert r.returncode != 0 and "amsc:novaread" in r.stderr and "nova:novaread" in r.stderr, r.stderr
+    w = json.loads(run("fdp-token", "which", "--json", "/amsc/nova/f", "--set", "roles.nova.issuer=nova",
+                       token=False).stdout)
+    assert w["issuer"] == "nova" and w["ref"] == "nova:novaread", w
+    roles = run("fdp-ls", "--complete-roles", token=False).stdout.split()
+    assert "amsc:novaread" in roles and "novaread" in roles
+    assert run("fdp-ls", "--complete-keys", token=False).returncode == 0

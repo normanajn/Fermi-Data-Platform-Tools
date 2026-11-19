@@ -22,7 +22,7 @@ storage:
 
 token:
   vault: htvaultprod.fnal.gov
-  issuer: amsc                      # htgettoken -i
+  issuer: amsc                      # htgettoken -i; default for roles without roles.<project>.issuer
   htgettoken: htgettoken            # executable name or absolute path
   dir: ""                           # token cache dir; "" = $XDG_RUNTIME_DIR or temp dir
   min_lifetime: 300                 # seconds; refresh tokens with less time left
@@ -32,11 +32,18 @@ token:
 
 # Project -> vault roles.  /amsc/<project>/... uses <project>'s read role for
 # reads and write role for writes.  Projects not listed default to
-# <project>read / <project>write.  Override per command with --role ROLE.
+# <project>read / <project>write.  Override per command with
+# --role [ISSUER:]ROLE.
+#
+# issuer: htgettoken -i of the project's roles; omitted = token.issuer.  A
+# token is identified by (issuer, role): the mu2e/nova roles below are the
+# FDP ones issued by amsc (amsc:novaread), not the experiments' own issuers'
+# roles of the same name (e.g. nova:novaread), which are separate tokens.
+# Environment: FDP_ROLES_NOVA_ISSUER=amsc.
 roles:
   dune:    {read: duneread,    write: dunewrite}
-  mu2e:    {read: mu2eread,    write: mu2ewrite}
-  nova:    {read: novaread,    write: novawrite}
+  mu2e:    {read: mu2eread,    write: mu2ewrite,    issuer: amsc}
+  nova:    {read: novaread,    write: novawrite,    issuer: amsc}
   novaend: {read: novaendread, write: novaendwrite}
   amsc:    {read: amscana,     write: amscana}
 

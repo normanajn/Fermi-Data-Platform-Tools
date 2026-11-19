@@ -73,6 +73,7 @@ std::string TokenInfo::to_json() const {
     o["sub"] = subject;
     o["iss"] = issuer;
     if (!issuer_alias.empty()) o["issuer_alias"] = issuer_alias;
+    o["ref"] = ref();
     if (!username.empty()) o["username"] = username;
     json::bj::array aud, sc, gr;
     for (const auto &a : audience) aud.emplace_back(a);
@@ -149,19 +150,56 @@ std::string TokenManager::project_of(const std::string &path) const {
     return parts[0];
 }
 
-std::string TokenManager::role_for(const std::string &path, Access access, bool anonymous_ok) const {
+TokenSpec TokenManager::spec(const std::string &ref) const {
+    auto colon = ref.find(':');
+    if (colon != std::string::npos) {
+        TokenSpec s{ref.substr(0, colon), ref.substr(colon + 1)};
+        if (s.issuer.empty()) s.issuer = config_.issuer;
+        return s;
+    }
+    if (ref.empty()) return {config_.issuer, ""};
+    std::set<std::string> found;
+    for (const auto &[project, rs0] : config_.roles) {
+        RoleSet rs = config_.roles_for(project);
+        if (rs.read == ref || rs.write == ref) found.insert(rs.issuer);
+    }
+    if (found.size() > 1) {
+        std::string list;
+        for (const auto &i : found) list += (list.empty() ? "" : ", ") + i + ":" + ref;
+        throw Error(ErrorCode::Usage, "role " + ref + " is configured under several issuers (" + list +
+                                          "); name one as ISSUER:ROLE");
+    }
+    return {found.empty() ? config_.issuer : *found.begin(), ref};
+}
+
+std::vector<std::string> TokenManager::issuers() const {
+    std::set<std::string> s{config_.issuer};
+    for (const auto &[project, rs] : config_.roles)
+        if (!rs.issuer.empty()) s.insert(rs.issuer);
+    return {s.begin(), s.end()};
+}
+
+TokenSpec TokenManager::spec_for(const std::string &path, Access access, bool anonymous_ok) const {
     const std::string &pub = config_.public_path;
     bool is_public = !pub.empty() && (path == pub || util::starts_with(path, pub + "/"));
-    if (access == Access::Read && is_public && anonymous_ok) return "";
-    if (!config_.role.empty()) return config_.role;
+    if (access == Access::Read && is_public && anonymous_ok) return {"", ""};
+    if (!config_.role.empty()) return spec(config_.role);
     std::string project = project_of(path);
     if (project.empty()) {
         // Listing the namespace root (/amsc) is allowed anonymously over WebDAV.
-        if (access == Access::Read) return anonymous_ok ? "" : config_.roles_for("amsc").read;
+        if (access == Access::Read) {
+            if (anonymous_ok) return {"", ""};
+            RoleSet rs = config_.roles_for("amsc");
+            return {rs.issuer, rs.read};
+        }
         throw Error(ErrorCode::Usage, "cannot determine the project for " + path + "; specify a role with --role ROLE");
     }
     RoleSet rs = config_.roles_for(project);
-    return access == Access::Read ? rs.read : rs.write;
+    return {rs.issuer, access == Access::Read ? rs.read : rs.write};
+}
+
+std::string TokenManager::role_for(const std::string &path, Access access, bool anonymous_ok) const {
+    return spec_for(path, access, anonymous_ok).role;
 }
 
 std::string TokenManager::token_file(const TokenSpec &spec) const {
@@ -238,6 +276,8 @@ std::vector<TokenInfo> TokenManager::discover() const {
     };
     std::vector<Found> files;
     const std::string infer = "\x01";
+    std::vector<std::string> known = issuers();
+    std::sort(known.begin(), known.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
     std::set<std::string> seen_dirs, seen_files;
     auto add_file = [&](const std::string &path, const std::string &role, const std::string &alias) {
         std::error_code ec;
@@ -256,12 +296,18 @@ std::vector<TokenInfo> TokenManager::discover() const {
             if (util::starts_with(name, fdp_prefix)) {
                 std::string rest = name.substr(fdp_prefix.size());   // <issuer>_<role>
                 std::string role, alias;
-                if (util::starts_with(rest, config_.issuer + "_")) {
-                    alias = config_.issuer;
-                    role = rest.substr(config_.issuer.size() + 1);
-                } else if (auto p = rest.find('_'); p != std::string::npos) {
-                    alias = rest.substr(0, p);
-                    role = rest.substr(p + 1);
+                // Known issuers first, longest first: an issuer name may contain '_'.
+                for (const auto &iss : known)
+                    if (util::starts_with(rest, iss + "_")) {
+                        alias = iss;
+                        role = rest.substr(iss.size() + 1);
+                        break;
+                    }
+                if (alias.empty()) {
+                    if (auto p = rest.find('_'); p != std::string::npos) {
+                        alias = rest.substr(0, p);
+                        role = rest.substr(p + 1);
+                    }
                 }
                 if (role == "default") role.clear();
                 add_file(it->path().string(), role, alias);
@@ -290,12 +336,15 @@ std::vector<TokenInfo> TokenManager::discover() const {
     }
     std::sort(out.begin(), out.end(), [](const TokenInfo &a, const TokenInfo &b) {
         if (a.role != b.role) return a.role < b.role;
+        if (a.issuer_alias != b.issuer_alias) return a.issuer_alias < b.issuer_alias;
         return a.expires > b.expires;
     });
     return out;
 }
 
-std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
+std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec_in) const {
+    TokenSpec spec = spec_in;
+    if (spec.issuer.empty()) spec.issuer = config_.issuer;
     std::optional<TokenInfo> own;
     std::string f = token_file(spec);
     // As in discover(): a regular file owned by the user, not a symlink or a
@@ -305,18 +354,18 @@ std::optional<TokenInfo> TokenManager::cached(const TokenSpec &spec) const {
             TokenInfo info = decode_token(read_token_text(f));
             info.source = f;
             info.role = spec.role;
-            info.issuer_alias = spec.issuer.empty() ? config_.issuer : spec.issuer;
+            info.issuer_alias = spec.issuer;
             own = info;
         } catch (const Error &) {
         }
     }
     if (own && own->seconds_left() > config_.min_lifetime) return own;
-    if (spec.role.empty() || (!spec.issuer.empty() && spec.issuer != config_.issuer)) return own;
+    if (spec.role.empty()) return own;
     // A token for the same (issuer, role) written elsewhere (plain
     // htgettoken -i ISSUER -r ROLE).  The role alone is not enough: other
-    // issuers' caches use the same role names.
+    // issuers use the same role names (amsc:novaread vs nova:novaread).
     for (auto &t : discover()) {
-        if (t.role == spec.role && t.issuer_alias == config_.issuer && t.source != f &&
+        if (t.role == spec.role && t.issuer_alias == spec.issuer && t.source != f &&
             (!own || t.expires > own->expires))
             return t;
     }
@@ -431,7 +480,7 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
             std::string msg = "htgettoken failed for issuer " + spec.issuer +
                               (spec.role.empty() ? "" : " role " + spec.role) + " (exit " + std::to_string(rc) + ")";
             if (!tail.empty()) msg += ": " + tail.back();
-            if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.role + ")";
+            if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.str() + ")";
             if (force) std::remove(out.c_str());
             throw Error(ErrorCode::Auth, msg);
         }
@@ -473,14 +522,15 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
 
 std::string TokenChoice::summary() const {
     if (reason == "anonymous") return "no token (public read)";
-    if (reason == "fetch") return "role " + role + ": no valid token, htgettoken would run";
-    if (reason == "missing") return "role " + role + ": no valid token (fdp-token get --role " + role + ")";
+    if (reason == "fetch") return "role " + ref() + ": no valid token, htgettoken would run";
+    if (reason == "missing") return "role " + ref() + ": no valid token (fdp-token get --role " + ref() + ")";
     if (!token) return reason;
     std::string who = token->role.empty() ? "(default role)" : token->role;
+    if (!token->issuer_alias.empty()) who = token->issuer_alias + ":" + who;
     std::string why = reason == "override" ? "override"
                       : reason == "forced" ? "forced role"
                       : reason == "mapped" ? "roles map"
-                      : reason == "scope"  ? "storage scope covers the path; map wants " + role
+                      : reason == "scope"  ? "storage scope covers the path; map wants " + ref()
                                            : "cached, below min_lifetime";
     std::string left = token->expired() ? "expired" : human_duration(token->seconds_left()) + " left";
     std::string out = who + ", " + left + ", " + token->source + " (" + why + ")";
@@ -491,6 +541,8 @@ std::string TokenChoice::summary() const {
 std::string TokenChoice::to_json() const {
     json::bj::object o;
     o["role"] = role;
+    o["issuer"] = issuer;
+    o["ref"] = ref();
     o["reason"] = reason;
     o["covers"] = covers;
     o["summary"] = summary();
@@ -502,7 +554,9 @@ TokenChoice TokenManager::choose(const std::string &path, Access access, bool an
     TokenChoice ch;
     // Public reads go out without a token: a token whose scopes do not cover
     // the public area can make dCache refuse an otherwise anonymous read.
-    ch.role = role_for(path, access, anonymous_ok);
+    TokenSpec want = spec_for(path, access, anonymous_ok);
+    ch.role = want.role;
+    ch.issuer = want.role.empty() ? std::string() : want.issuer;
     if (ch.role.empty()) {
         ch.reason = "anonymous";
         return ch;
@@ -519,7 +573,7 @@ TokenChoice TokenManager::choose(const std::string &path, Access access, bool an
         if (auto o = override_token()) return pick(o, "override");
     }
     auto alive = [&](const std::optional<TokenInfo> &t) { return t && t->seconds_left() > config_.min_lifetime; };
-    auto mapped = cached(spec(ch.role));
+    auto mapped = cached(want);
     if (config_.role.empty()) {
         // The roles map is a guess; a cached token whose storage scopes cover
         // the path is authoritative (e.g. duneread also covers
@@ -530,10 +584,11 @@ TokenChoice TokenManager::choose(const std::string &path, Access access, bool an
         if (usable(mapped)) return pick(mapped, "mapped");
         // Any token on disk, whatever its role (e.g. novaendwrite also
         // grants storage.read:/amsc/novaend, where the map guesses novaendread).
-        // Only the configured issuer's tokens: scopes are relative to an
-        // issuer's storage, so another issuer's storage.read:/ means nothing here.
+        // Only tokens of the issuer the role belongs to: scopes are relative
+        // to an issuer's storage, so another issuer's storage.read:/ means
+        // nothing here.
         for (auto &t : discover())
-            if (t.issuer_alias == config_.issuer && usable(std::optional<TokenInfo>(t))) return pick(t, "scope");
+            if (t.issuer_alias == want.issuer && usable(std::optional<TokenInfo>(t))) return pick(t, "scope");
         // No fallback to "any token": dCache confines a token to its scopes,
         // so a token for /amsc/dune cannot read /amsc/public over XRootD.
     }
@@ -553,8 +608,8 @@ std::optional<TokenInfo> TokenManager::for_path(const std::string &path, Access 
     if (ch.reason == "anonymous") return std::nullopt;
     if (ch.token) return ch.token;
     if (ch.reason == "missing")
-        throw Error(ErrorCode::Auth, "no valid cached token for role " + ch.role + " (fdp-token get --role " + ch.role + ")");
-    return get(spec(ch.role), interactive_.load(), false, headless_.load());
+        throw Error(ErrorCode::Auth, "no valid cached token for role " + ch.ref() + " (fdp-token get --role " + ch.ref() + ")");
+    return get({ch.issuer, ch.role}, interactive_.load(), false, headless_.load());
 }
 
 bool TokenManager::destroy(const TokenSpec &spec) {

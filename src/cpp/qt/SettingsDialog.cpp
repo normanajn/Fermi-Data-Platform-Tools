@@ -44,17 +44,24 @@ SettingsDialog::SettingsDialog(const fdp::Config &config, QWidget *parent) : QDi
 
     auto *rolesPage = new QWidget;
     auto *rl = new QVBoxLayout(rolesPage);
-    rl->addWidget(new QLabel(tr("Paths /amsc/<project>/... use the project's read role for reads and write role for "
-                                "writes.  Unlisted projects use <project>read / <project>write.")));
-    roles_ = new QTableWidget(0, 3);
-    roles_->setHorizontalHeaderLabels({tr("Project"), tr("Read role"), tr("Write role")});
+    auto *help = new QLabel(tr("Paths /amsc/<project>/... use the project's read role for reads and write role for "
+                               "writes.  Unlisted projects use <project>read / <project>write.  Issuer is the "
+                               "htgettoken -i name both roles belong to; empty uses token.issuer (now %1).  The same "
+                               "role name under two issuers is two different tokens (amsc:novaread, nova:novaread).")
+                                .arg(QString::fromStdString(config.issuer)));
+    help->setWordWrap(true);
+    rl->addWidget(help);
+    roles_ = new QTableWidget(0, 4);
+    roles_->setHorizontalHeaderLabels({tr("Project"), tr("Issuer"), tr("Read role"), tr("Write role")});
     roles_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    roles_->horizontalHeaderItem(1)->setToolTip(tr("htgettoken -i for this project's roles; empty: token.issuer"));
     for (const auto &[project, rs] : config.roles) {
         int r = roles_->rowCount();
         roles_->insertRow(r);
         roles_->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(project)));
-        roles_->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(rs.read)));
-        roles_->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(rs.write)));
+        roles_->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(rs.issuer)));
+        roles_->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(rs.read)));
+        roles_->setItem(r, 3, new QTableWidgetItem(QString::fromStdString(rs.write)));
     }
     rl->addWidget(roles_, 1);
     auto *rb = new QHBoxLayout;
@@ -107,7 +114,11 @@ fdp::Config SettingsDialog::result() const {
     for (int r = 0; r < roles_->rowCount(); ++r) {
         auto text = [&](int col) { return roles_->item(r, col) ? roles_->item(r, col)->text().trimmed() : QString(); };
         if (text(0).isEmpty()) continue;
-        c.roles[text(0).toStdString()] = {text(1).toStdString(), text(2).toStdString()};
+        // Through set(): rejects ':' in names (ISSUER:ROLE separator).
+        std::string p = "roles." + text(0).toStdString() + ".";
+        c.set(p + "issuer", text(1).toStdString());
+        c.set(p + "read", text(2).toStdString());
+        c.set(p + "write", text(3).toStdString());
     }
     return c;
 }

@@ -14,6 +14,15 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.18.0 release: merge of feature/role-issuers (0.16.0) into 0.17.2 + FDP Browser work (2026-11-19, macOS 26.7.2)
+
+| Check | Result |
+|---|---|
+| Conflicts resolved: `token.cpp` (full-lifetime fetch kept, error names `ISSUER:ROLE`), `config/fdp.yaml` (aligned map + `novaend` + `issuer: amsc` for mu2e/nova), `project.yml` (version from VERSION), VERSION 0.18.0, docs, tests (both sets kept) | done |
+| Semantic fix found after the merge: FDP Browser *Clear token* passed the bare role; now `ISSUER:ROLE` like Get/Renew; `testDestroyToken` also clears `amsc:duneread` | pass |
+| ctest 4/4; pytest 80 + 7 skipped (issuer tests and 0.17.x/0.18.0 tests together); XCTest 15/15 | pass |
+| Live: `fdp-token refresh` renews 8 `amsc:` roles to 3h00m; `list` shows the ISSUER column; `which /amsc/nova` → `amsc:novaread` | pass |
+
 ### 0.18.0: FDP Browser context menus (2026-11-19, macOS 26.7.2, worktree feature/browser-context-menus)
 
 | Check | Result |
@@ -284,3 +293,19 @@ Not yet run for 0.11.0: Linux (AL8/AL9), Windows (`%APPDATA%\fdp\cwd`), live pro
 | macOS: ctest 4/4, XCTest 8/8 at 0.10.0 | pass |
 | AlmaLinux 8.10 gateway (`docs/TEST_LINUX_AL8.md` R1): rebuild at 0.10.0, 0 warnings, ctest 4/4, `fdp-token get -r duneread` rejected | pass |
 | AlmaLinux 8.10 gateway R2: `--role` tokens, `-R` get/put/ls round trip and `-Rf` removal against production | pass |
+
+## Per-project token issuers (2026-11-13, 0.16.0, macOS 26 arm64)
+
+| Check | Suite | Result |
+|---|---|---|
+| `roles.<project>.issuer`: unset inherits `token.issuer`, YAML, `FDP_ROLES_MU2E_ISSUER`, `:` rejected, YAML round trip keeps explicit issuers only | CppUnit `ConfigTest::role_issuers` | pass |
+| `spec()`: `ISSUER:ROLE`, `:ROLE`, `ISSUER:`, bare role via the roles map, ambiguity error; `spec_for()` per project; forced `token.role` qualified; one cache file per (issuer, role); `issuers()` | CppUnit `TokenTest::issuer_specs` | pass |
+| `amsc:novaread` and `nova:novaread` on disk together: no cross-issuer reuse by `cached()` or by the `choose()` scope fallback (a `nova` token with `storage.read:/` is not used for `/amsc/nova`); switching `roles.nova.issuer` switches the token; `fdp_bt_*` names with `_` in the issuer | CppUnit `TokenTest::same_role_two_issuers` | pass |
+| htgettoken receives `-i amsc -r novaread` (bare), `-i nova` (`nova:novaread`), `-i mu2e` (`--role mu2eread -i mu2e`), `-i nova -r novawrite` (`--for /amsc/nova/x -w` with `FDP_ROLES_NOVA_ISSUER=nova`) | pytest `test_role_issuers_reach_htgettoken` (fake htgettoken) | pass |
+| `fdp-token list` ISSUER column and JSON `ref`; ambiguous bare role names both candidates; `which --json` issuer/ref; `fdp-ls --complete-roles` bare and qualified | pytest `test_role_issuers_in_listings` | pass |
+| Python: `RoleSet.issuer`, `TokenSpec`, `spec`, `spec_for`, `issuers`, `TokenChoice.issuer/ref` | pytest `test_role_issuers` | pass |
+| fdp-qt Settings: Issuer column shown, edited, saved; bad name rejected | QtTest `settingsRolesIssuerColumn` | pass |
+| FDP Browser: `fdp_roles` issuer/`read_ref`; `tokenFor` ref follows `roles.nova.issuer` | XCTest `testRoles` | pass (11/11) |
+| Full suites | ctest (CppUnit 38, C ABI, QtTest), pytest 73 + 7 live skipped, XCTest 11 | pass |
+| Linux (AL8/AL9/AL2023), Windows 11 | — | not run for 0.16.0 |
+| Live: `fdp-token get --role amsc:novaread` / `amsc:mu2eread` against htvaultprod | needs the user's login | not run |

@@ -51,8 +51,13 @@ export FDP_TRANSFER_PARALLEL=8                           # session override
 
 ## 2. Tokens
 
-Tokens come from `htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc`).
-Each role is cached in its own file, `fdp_bt_u<uid>_amsc_<role>`, in
+Tokens come from `htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc`
+unless a project's `roles.<project>.issuer` names another).
+A token is identified by issuer and role, written `ISSUER:ROLE`: the FDP role
+`amsc:novaread` and a `novaread` role of another issuer (`nova:novaread`) are
+different tokens.  `--role` accepts either form; a bare role takes the issuer
+the roles map lists it under.
+Each (issuer, role) is cached in its own file, `fdp_bt_u<uid>_<issuer>_<role>`, in
 `$XDG_RUNTIME_DIR` or the temporary directory. The tools fetch tokens on
 demand. To get them in advance (the first time opens a browser login):
 

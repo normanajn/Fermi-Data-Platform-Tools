@@ -103,16 +103,22 @@ int complete_remote(const Common &c, const std::string &prefix) {
 }
 
 // Hidden --complete-roles: role names from the roles map and from token
-// files on disk.
+// files on disk, bare and as ISSUER:ROLE.
 int complete_roles(const Common &c) {
     Client client(make_config(c));
     std::set<std::string> roles;
-    for (const auto &[project, rs] : client.config().roles) {
-        roles.insert(rs.read);
-        roles.insert(rs.write);
+    for (const auto &[project, rs0] : client.config().roles) {
+        RoleSet rs = client.config().roles_for(project);
+        for (const auto &r : {rs.read, rs.write}) {
+            roles.insert(r);
+            roles.insert(rs.issuer + ":" + r);
+        }
     }
     for (const auto &t : client.tokens().discover())
-        if (!t.role.empty()) roles.insert(t.role);
+        if (!t.role.empty()) {
+            roles.insert(t.role);
+            roles.insert(t.ref());
+        }
     for (const auto &r : roles)
         if (!r.empty()) std::cout << r << "\n";
     return 0;

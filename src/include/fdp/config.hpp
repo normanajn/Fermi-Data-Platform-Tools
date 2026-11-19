@@ -5,8 +5,8 @@
 //
 // Every scalar setting has a dotted key ("endpoints.webdav").  The matching
 // environment variable is FDP_ + the key upper-cased with '.' -> '_'
-// (FDP_ENDPOINTS_WEBDAV).  Role map entries use "roles.<project>.<read|write>"
-// (FDP_ROLES_DUNE_WRITE).
+// (FDP_ENDPOINTS_WEBDAV).  Role map entries use "roles.<project>.<read|write|issuer>"
+// (FDP_ROLES_DUNE_WRITE, FDP_ROLES_NOVA_ISSUER).
 #pragma once
 
 #include <fdp/export.hpp>
@@ -18,10 +18,14 @@
 
 namespace fdp {
 
+// Vault roles of one project.  issuer is the htgettoken -i name both roles
+// belong to; empty means token.issuer.  The same role name can exist under
+// several issuers (amsc:novaread and nova:novaread are different tokens).
 struct RoleSet {
     std::string read;
     std::string write;
-    bool operator==(const RoleSet &o) const { return read == o.read && write == o.write; }
+    std::string issuer;
+    bool operator==(const RoleSet &o) const { return read == o.read && write == o.write && issuer == o.issuer; }
     bool operator!=(const RoleSet &o) const { return !(*this == o); }
 };
 
@@ -42,7 +46,7 @@ struct FDP_API Config {
 
     // tokens
     std::string vault = "htvaultprod.fnal.gov";
-    std::string issuer = "amsc";
+    std::string issuer = "amsc";                // default issuer; roles.<project>.issuer overrides it
     std::string htgettoken = "htgettoken";      // executable name or path
     std::string token_dir;                      // empty: $XDG_RUNTIME_DIR or temp dir
     long min_lifetime = 300;                    // refresh when fewer seconds remain
@@ -50,10 +54,10 @@ struct FDP_API Config {
     std::string role;                           // forced role for all operations
     std::string token_file;                     // forced token file for all operations
     std::map<std::string, RoleSet> roles = {
-        {"dune", {"duneread", "dunewrite"}},
-        {"mu2e", {"mu2eread", "mu2ewrite"}},
-        {"nova", {"novaread", "novawrite"}},
-        {"amsc", {"amscana", "amscana"}},
+        {"dune", {"duneread", "dunewrite", ""}},
+        {"mu2e", {"mu2eread", "mu2ewrite", ""}},
+        {"nova", {"novaread", "novawrite", ""}},
+        {"amsc", {"amscana", "amscana", ""}},
     };
 
     // metacat
@@ -108,7 +112,8 @@ struct FDP_API Config {
 
     std::string to_yaml() const;
 
-    // Role names for a project, falling back to <project>read / <project>write.
+    // Role names for a project, falling back to <project>read / <project>write;
+    // issuer filled in from token.issuer when the project does not set one.
     RoleSet roles_for(const std::string &project) const;
 };
 

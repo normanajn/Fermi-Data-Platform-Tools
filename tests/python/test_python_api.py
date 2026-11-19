@@ -260,3 +260,19 @@ def test_reconfigure_keeps_login_mode(env, monkeypatch, tmp_path):
     with pytest.raises(fdptools.FDPError):
         f.ls("/amsc/dune")
     assert "--nooidc" in log.read_text(), log.read_text()
+
+
+def test_role_issuers(fdp):
+    from fdptools._native import Access, TokenSpec
+    cfg = fdp.client.config
+    cfg.set("roles.nova.issuer", "nova")
+    assert cfg.roles_for("nova").issuer == "nova" and cfg.roles_for("dune").issuer == "amsc"
+    fdp.reconfigure(cfg)
+    tm = fdp.client.tokens()
+    assert str(tm.spec("novaread")) == "nova:novaread"
+    assert str(tm.spec("amsc:novaread")) == "amsc:novaread"
+    assert tm.spec_for("/amsc/nova/x", Access.WRITE) == TokenSpec("nova", "novawrite")
+    assert tm.issuers() == ["amsc", "nova"]
+    ch = fdp.token_for("/amsc/nova/x")
+    assert ch.issuer == "nova" and ch.ref == "nova:novaread"
+    assert tm.token_file("nova:novaread") != tm.token_file("amsc:novaread")

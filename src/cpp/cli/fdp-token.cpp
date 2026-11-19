@@ -13,7 +13,8 @@ using namespace fdp::cli;
 namespace {
 
 void print_info(const TokenInfo &t, const TokenSpec &spec) {
-    std::cout << "role:     " << (spec.role.empty() ? "(default)" : spec.role) << "  issuer: " << spec.issuer << "\n"
+    std::cout << "role:     " << (spec.role.empty() ? "(default)" : spec.role) << "  issuer: " << spec.issuer
+              << "  (" << spec.str() << ")\n"
               << "file:     " << t.source << "\n"
               << "subject:  " << t.subject << (t.username.empty() ? "" : "  (" + t.username + ")") << "\n"
               << "iss:      " << t.issuer << "\n"
@@ -82,23 +83,26 @@ int main(int argc, char **argv) {
             for (const auto &[p, rs] : cfg.roles) projects.insert(p);
             boost::json::array rows;
             if (!c.json)
-                std::cout << std::left << std::setw(12) << "PROJECT" << std::setw(8) << "ACCESS" << std::setw(14) << "ROLE"
-                          << "TOKEN\n";
+                std::cout << std::left << std::setw(12) << "PROJECT" << std::setw(8) << "ACCESS" << std::setw(10) << "ISSUER"
+                          << std::setw(14) << "ROLE" << "TOKEN\n";
             for (const auto &p : projects) {
                 RoleSet rs = cfg.roles_for(p);
                 for (const auto &[access, role] : {std::pair<std::string, std::string>{"read", rs.read}, {"write", rs.write}}) {
-                    auto t = tm.cached(tm.spec(role));
+                    TokenSpec spec{rs.issuer, role};
+                    auto t = tm.cached(spec);
                     std::string state = !t ? "none" : (t->expired() ? "expired" : human_duration(t->seconds_left()) + " left");
                     if (c.json) {
                         // Built with Boost.JSON: Windows paths and role names need escaping.
                         rows.push_back(boost::json::object{{"project", p},
                                                            {"access", access},
+                                                           {"issuer", rs.issuer},
                                                            {"role", role},
+                                                           {"ref", spec.str()},
                                                            {"seconds_left", t ? t->seconds_left() : 0},
-                                                           {"file", tm.token_file(tm.spec(role))}});
+                                                           {"file", tm.token_file(spec)}});
                     } else {
-                        std::cout << std::left << std::setw(12) << p << std::setw(8) << access << std::setw(14) << role
-                                  << state << "\n";
+                        std::cout << std::left << std::setw(12) << p << std::setw(8) << access << std::setw(10)
+                                  << rs.issuer << std::setw(14) << role << state << "\n";
                     }
                 }
             }
@@ -121,11 +125,13 @@ int main(int argc, char **argv) {
                 std::cout << "no tokens found\n";
                 return 0;
             }
-            std::cout << std::left << std::setw(16) << "ROLE" << std::setw(12) << "STATE" << "FILE\n";
+            std::cout << std::left << std::setw(10) << "ISSUER" << std::setw(16) << "ROLE" << std::setw(12) << "STATE"
+                      << "FILE\n";
             for (const auto &t : found) {
                 std::string state = t.expired() ? "expired" : human_duration(t.seconds_left()) + " left";
-                std::cout << std::left << std::setw(16) << (t.role.empty() ? "(default)" : t.role) << std::setw(12)
-                          << state << t.source << "\n";
+                std::cout << std::left << std::setw(10) << (t.issuer_alias.empty() ? "?" : t.issuer_alias)
+                          << std::setw(16) << (t.role.empty() ? "(default)" : t.role) << std::setw(12) << state
+                          << t.source << "\n";
                 if (c.verbose) {
                     std::string storage;
                     for (const auto &s : t.scopes)
@@ -146,43 +152,47 @@ int main(int argc, char **argv) {
             } else {
                 std::cout << loc.path << " (" << (write ? "write" : "read") << ", " << protocol_name(loc.protocol)
                           << "): " << ch.summary() << "\n";
-                if (ch.token && c.verbose) print_info(*ch.token, tm.spec(ch.token->role));
+                if (ch.token && c.verbose)
+                    print_info(*ch.token, {ch.token->issuer_alias.empty() ? ch.issuer : ch.token->issuer_alias,
+                                           ch.token->role});
             }
             return ch.reason == "missing" ? static_cast<int>(ErrorCode::Auth) : 0;
         }
         if (command == "refresh") {
-            std::set<std::string> roles;
-            if (!cfg.role.empty()) roles.insert(cfg.role);
+            // Renew under the issuer each token came from (amsc:novaread and
+            // nova:novaread are separate tokens).
+            std::set<TokenSpec> roles;
+            if (!cfg.role.empty()) roles.insert(tm.spec(cfg.role));
             else
                 for (const auto &t : tm.discover())
-                    if (!t.role.empty()) roles.insert(t.role);
+                    if (!t.role.empty()) roles.insert({t.issuer_alias.empty() ? cfg.issuer : t.issuer_alias, t.role});
             if (roles.empty()) throw Error(ErrorCode::Auth, "no tokens found to refresh (fdp-token get --role ROLE)");
             int failed = 0;
             for (const auto &r : roles) {
                 try {
-                    TokenInfo t = tm.get(TokenSpec{cfg.issuer, r}, headless, true, headless);
-                    if (!c.quiet) std::cout << std::left << std::setw(16) << r << human_duration(t.seconds_left())
+                    TokenInfo t = tm.get(r, headless, true, headless);
+                    if (!c.quiet) std::cout << std::left << std::setw(22) << r.str() << human_duration(t.seconds_left())
                                             << " left  " << t.source << "\n";
                 } catch (const Error &e) {
                     ++failed;
-                    std::cerr << "fdp-token: " << r << ": " << e.what() << "\n";
+                    std::cerr << "fdp-token: " << r.str() << ": " << e.what() << "\n";
                 }
             }
             return failed ? static_cast<int>(ErrorCode::Auth) : 0;
         }
 
-        std::string role = cfg.role;
+        TokenSpec spec = tm.spec(cfg.role);
         if (!for_path.empty()) {
             Location loc = Location::parse(for_path, cfg);
-            role = tm.role_for(loc.path, write ? Access::Write : Access::Read);
-            if (role.empty()) {
+            spec = tm.spec_for(loc.path, write ? Access::Write : Access::Read);
+            if (spec.role.empty()) {
                 std::cout << loc.path << " is public: no token needed for reading\n";
                 return 0;
             }
         }
+        const std::string &role = spec.role;
         if (role.empty() && command != "show")
-            throw po::error("specify a role with --role ROLE or a path with --for PATH");
-        TokenSpec spec{cfg.issuer, role};
+            throw po::error("specify a role with --role [ISSUER:]ROLE or a path with --for PATH");
 
         if (command == "get") {
             TokenInfo t = tm.get(spec, !c.no_browser, force, headless);
@@ -197,7 +207,7 @@ int main(int argc, char **argv) {
                 if (!t) throw Error(ErrorCode::Auth, "no role given and no $BEARER_TOKEN / $BEARER_TOKEN_FILE set");
             } else {
                 t = tm.cached(spec);
-                if (!t) throw Error(ErrorCode::Auth, "no cached token for role " + role + " (run: fdp-token get --role " + role + ")");
+                if (!t) throw Error(ErrorCode::Auth, "no cached token for role " + spec.str() + " (run: fdp-token get --role " + spec.str() + ")");
             }
             if (raw) std::cout << t->raw << "\n";
             else if (c.json) std::cout << t->to_json() << "\n";

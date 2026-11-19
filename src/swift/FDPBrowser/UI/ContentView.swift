@@ -183,8 +183,8 @@ struct SidebarView: View {
                 }
             }
             Section {
-                ForEach(model.tokenRows, id: \.role) { row in
-                    tokenRow(row.role, row.token, row.files)
+                ForEach(model.tokenRows, id: \.ref) { row in
+                    tokenRow(row)
                 }
             } header: {
                 HStack {
@@ -204,7 +204,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        // Wide enough for "novaendwrite  2h43m" and the project names.
+        // Wide enough for "novaendwrite [amsc]  2h43m" and the project names.
         .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 420)
     }
 
@@ -217,13 +217,22 @@ struct SidebarView: View {
             .help(model.tokenTips[path] ?? path)
     }
 
-    private func tokenRow(_ role: String, _ t: FDPTokenInfo?, _ files: [String]) -> some View {
-        let fetchable = role != "(default)"
+    private func tokenRow(_ row: AppModel.TokenRow) -> some View {
+        let role = row.role, ref = row.ref, t = row.token, files = row.files
+        let fetchable = role != "(default)" && row.issuer != "?"
         return HStack {
             Circle().fill(color(t)).frame(width: 8, height: 8)
             Text(role).font(.callout).lineLimit(1).layoutPriority(1)
+            // The issuer as a badge: the same role name under another issuer
+            // is a different token.
+            Text(row.issuer)
+                .font(.caption2.monospaced())
+                .padding(.horizontal, 4)
+                .background(RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.18)))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer(minLength: 4)
-            if model.renewing.contains(role) {
+            if model.renewing.contains(ref) {
                 ProgressView().controlSize(.mini)
             } else {
                 Text(t.map { $0.seconds_left > 0 ? Fmt.duration($0.seconds_left) : "expired" } ?? "none")
@@ -232,8 +241,8 @@ struct SidebarView: View {
         }
         .contextMenu {
             if fetchable {
-                Button("Get token for \(role)") { model.fetchToken(role) }
-                Button("Renew token for \(role)") { model.fetchToken(role, force: true) }
+                Button("Get token for \(ref)") { model.fetchToken(ref) }
+                Button("Renew token for \(ref)") { model.fetchToken(ref, force: true) }
             }
             if let t {
                 Button("Copy token file path") {
@@ -241,17 +250,23 @@ struct SidebarView: View {
                     NSPasteboard.general.setString(t.source, forType: .string)
                 }
                 if fetchable {
-                    Button("Clear token for \(role)") { model.clearToken(role) }
+                    Button("Clear token for \(ref)") { model.clearToken(ref) }
                 }
             }
             Divider()
             Button("Renew all tokens") { model.renewAllTokens() }
             Button("Rescan tokens") { model.refreshRoles() }
         }
-        .help(t.map { tok in
+        .help(tokenHelp(row) + (t.map { tok in
             let storage = tok.scopes.filter { $0.hasPrefix("storage.") }.joined(separator: "\n")
-            return "\(storage)\n\nfile: \(files.joined(separator: "\nfile: "))"
-        } ?? "no cached token - right-click to get one")
+            return "\n\n\(storage)\n\nfile: \(files.joined(separator: "\nfile: "))"
+        } ?? "\n\nno cached token - right-click to get one"))
+    }
+
+    private func tokenHelp(_ row: AppModel.TokenRow) -> String {
+        let who = row.issuer == "?" ? "issuer unknown" : "issuer \(row.issuer) (htgettoken -i \(row.issuer) -r \(row.role))"
+        let used = row.uses.isEmpty ? "not in the roles map" : "roles map: " + row.uses.joined(separator: ", ")
+        return "\(row.ref)\n\(who)\n\(used)"
     }
 
     private func color(_ t: FDPTokenInfo?) -> Color {
@@ -265,8 +280,8 @@ struct TokenMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(model.tokenRows.map(\.role).filter { $0 != "(default)" }, id: \.self) { role in
-                Button("Get token: \(role)") { model.fetchToken(role) }
+            ForEach(model.tokenRows.filter { $0.role != "(default)" && $0.issuer != "?" }.map(\.ref), id: \.self) { ref in
+                Button("Get token: \(ref)") { model.fetchToken(ref) }
             }
             Divider()
             Button("Renew all tokens") { model.renewAllTokens() }

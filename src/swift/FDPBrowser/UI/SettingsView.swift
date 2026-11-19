@@ -17,8 +17,12 @@ struct SettingsView: View {
         "endpoints.webdav", "endpoints.xrootd", "endpoints.metacat", "endpoints.metacat_auth", "endpoints.amsc_data_api",
         "storage.default_protocol", "token.vault", "token.issuer", "token.htgettoken", "token.min_lifetime",
         "metacat.username", "transfer.parallel", "transfer.retries", "transfer.verify_checksum",
-        "roles.dune.read", "roles.dune.write", "roles.mu2e.read", "roles.mu2e.write", "roles.nova.read",
-        "roles.nova.write", "roles.amsc.read", "roles.amsc.write",
+        // roles.<project>.issuer: htgettoken -i of the project's roles
+        // (amsc:novaread and nova:novaread are different tokens).
+        "roles.dune.issuer", "roles.dune.read", "roles.dune.write",
+        "roles.mu2e.issuer", "roles.mu2e.read", "roles.mu2e.write",
+        "roles.nova.issuer", "roles.nova.read", "roles.nova.write",
+        "roles.amsc.issuer", "roles.amsc.read", "roles.amsc.write",
         "globus.client_id", "globus.domain",
     ]
 

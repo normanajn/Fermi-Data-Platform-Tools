@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMap>
 #include <QPushButton>
 #include <QSet>
 #include <QSignalBlocker>
@@ -18,11 +19,12 @@ TokenStatusWidget::TokenStatusWidget(std::shared_ptr<fdp::Client> client, QWidge
     auto *l = new QHBoxLayout(this);
     l->setContentsMargins(4, 0, 4, 0);
     roles_ = new QComboBox;
-    roles_->setToolTip(tr("Vault role (htgettoken -r).  The role used for each path comes from the roles map."));
+    roles_->setToolTip(tr("Token as ISSUER:ROLE (htgettoken -i ISSUER -r ROLE).  The same role name under two "
+                          "issuers is two different tokens.  The token used for each path comes from the roles map."));
     state_ = new QLabel;
     get_ = new QPushButton(tr("Get token"));
     get_->setToolTip(tr("Run htgettoken for the selected role (a browser login may be needed the first time)"));
-    l->addWidget(new QLabel(tr("Role:")));
+    l->addWidget(new QLabel(tr("Token:")));
     l->addWidget(roles_);
     l->addWidget(state_);
     renew_ = new QPushButton(tr("Renew"));
@@ -44,24 +46,33 @@ TokenStatusWidget::TokenStatusWidget(std::shared_ptr<fdp::Client> client, QWidge
 
 void TokenStatusWidget::reloadRoles() {
     QString keep = roles_->currentText();
-    QSet<QString> set;
+    // ISSUER:ROLE -> what uses it, for the item tooltips.
+    QMap<QString, QStringList> uses;
     const auto &cfg = client_->config();
     for (const auto &[project, rs0] : cfg.roles) {
         auto rs = cfg.roles_for(project);
-        set.insert(QString::fromStdString(rs.read));
-        set.insert(QString::fromStdString(rs.write));
+        QString p = QString::fromStdString(project);
+        uses[QString::fromStdString(rs.issuer + ":" + rs.read)] << tr("%1 read").arg(p);
+        uses[QString::fromStdString(rs.issuer + ":" + rs.write)] << tr("%1 write").arg(p);
     }
     // Directory scan of a few small files; cheap enough for the GUI thread.
     for (const auto &t : client_->tokens().discover())
-        if (!t.role.empty()) set.insert(QString::fromStdString(t.role));
-    QStringList list(set.begin(), set.end());
-    list.sort();
+        if (!t.role.empty()) uses[QString::fromStdString(t.ref())];   // tokens outside the map too
+    QStringList list = uses.keys();   // QMap: sorted
     QStringList current;
     for (int i = 0; i < roles_->count(); ++i) current << roles_->itemText(i);
     if (current != list) {
         QSignalBlocker block(roles_);
         roles_->clear();
-        roles_->addItems(list);
+        for (const auto &ref : list) {
+            roles_->addItem(ref);
+            int colon = ref.indexOf(':');
+            QString tip = colon < 0 ? tr("role %1, issuer unknown (resolved through the roles map)").arg(ref)
+                                    : tr("issuer %1, role %2  (htgettoken -i %1 -r %2)").arg(ref.left(colon), ref.mid(colon + 1));
+            tip += "\n" + (uses[ref].isEmpty() ? tr("not in the roles map (token found on disk)")
+                                               : tr("roles map: %1").arg(uses[ref].join(", ")));
+            roles_->setItemData(roles_->count() - 1, tip, Qt::ToolTipRole);
+        }
         int i = roles_->findText(keep);
         roles_->setCurrentIndex(i >= 0 ? i : 0);
     }
@@ -72,19 +83,11 @@ void TokenStatusWidget::followPath(const QString &path) {
     try {
         auto &tm = client_->tokens();
         std::string p = client_->location(path.toStdString()).path;
-        std::string role = tm.role_for(p, fdp::Access::Read);
-        auto mapped = role.empty() ? std::nullopt : tm.cached(tm.spec(role));
-        if (!role.empty() && (!mapped || mapped->expired())) {
-            // The token that would actually be used (for_path's scope match).
-            for (const auto &t : tm.discover())
-                if (!t.expired() && !t.role.empty() && t.issuer_alias == client_->config().issuer &&
-                    t.has_storage_scopes() &&
-                    t.allows(fdp::Access::Read, p, client_->config().base_path)) {
-                    role = t.role;
-                    break;
-                }
-        }
-        int i = role.empty() ? -1 : roles_->findText(QString::fromStdString(role));
+        // The token a read would actually use (roles map, or a scope match
+        // among the tokens on disk of the same issuer).
+        auto ch = tm.choose(p, fdp::Access::Read);
+        std::string ref = ch.token && !ch.token->role.empty() && ch.reason != "override" ? ch.token->ref() : ch.ref();
+        int i = ref.empty() ? -1 : roles_->findText(QString::fromStdString(ref));
         if (i >= 0) roles_->setCurrentIndex(i);
     } catch (const std::exception &) {
     }
@@ -94,7 +97,13 @@ void TokenStatusWidget::refresh() {
     QString role = roles_->currentText();
     if (role.isEmpty()) return;
     auto &tm = client_->tokens();
-    auto t = tm.cached(tm.spec(role.toStdString()));
+    std::optional<fdp::TokenInfo> t;
+    try {
+        t = tm.cached(tm.spec(role.toStdString()));
+    } catch (const std::exception &e) {   // bare role listed under several issuers
+        state_->setText(QStringLiteral("<span style='color:red'>%1</span>").arg(QString::fromStdString(e.what()).toHtmlEscaped()));
+        return;
+    }
     if (!t) {
         state_->setText(tr("<span style='color:gray'>no token</span>"));
     } else if (t->expired()) {
@@ -107,8 +116,9 @@ void TokenStatusWidget::refresh() {
     if (t) {
         QStringList scopes;
         for (const auto &s : t->scopes) scopes << QString::fromStdString(s);
-        state_->setToolTip(tr("subject %1\nscopes: %2\nfile: %3")
-                               .arg(QString::fromStdString(t->subject), scopes.join(' '), QString::fromStdString(t->source)));
+        state_->setToolTip(tr("issuer %1 (iss %2)\nsubject %3\nscopes: %4\nfile: %5")
+                               .arg(QString::fromStdString(t->issuer_alias), QString::fromStdString(t->issuer),
+                                    QString::fromStdString(t->subject), scopes.join(' '), QString::fromStdString(t->source)));
     }
 }
 

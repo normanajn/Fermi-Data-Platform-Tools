@@ -20,6 +20,7 @@ class ConfigTest : public CppUnit::TestFixture {
     CPPUNIT_TEST(roles_fallback);
     CPPUNIT_TEST(env_file_and_environment_precedence);
     CPPUNIT_TEST(yaml_roundtrip);
+    CPPUNIT_TEST(role_issuers);
     CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -93,6 +94,35 @@ public:
         CPPUNIT_ASSERT_EQUAL(std::string("https://auth.example/x"), c.metacat_auth_url);
         CPPUNIT_ASSERT_EQUAL(std::string("edgeread"), c.roles_for("edge_ai").read);
         CPPUNIT_ASSERT_EQUAL(size_t(2), c.sources.size());
+    }
+
+    void role_issuers() {
+        Config c;
+        // Unset: inherits token.issuer (also when token.issuer changes later).
+        CPPUNIT_ASSERT_EQUAL(std::string(""), c.roles["nova"].issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string("amsc"), c.roles_for("nova").issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string("amsc"), c.roles_for("unlisted").issuer);
+        c.set("token.issuer", "fdp");
+        CPPUNIT_ASSERT_EQUAL(std::string("fdp"), c.get("roles.nova.issuer"));
+        c.apply_yaml_string("roles:\n  nova: {read: novaread, write: novawrite, issuer: amsc}\n"
+                            "  novaexp: {read: novaread, issuer: nova}\n");
+        CPPUNIT_ASSERT_EQUAL(std::string("amsc"), c.roles_for("nova").issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string("nova"), c.roles_for("novaexp").issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string("novaexpwrite"), c.roles_for("novaexp").write);
+        fdptest::set_env("FDP_ROLES_MU2E_ISSUER", "mu2e");
+        c.apply_environment();
+        fdptest::set_env("FDP_ROLES_MU2E_ISSUER", nullptr);
+        CPPUNIT_ASSERT_EQUAL(std::string("mu2e"), c.roles_for("mu2e").issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string("mu2eread"), c.roles_for("mu2e").read);
+        // ':' separates ISSUER:ROLE, so it cannot be part of either name.
+        CPPUNIT_ASSERT_THROW(c.set("roles.nova.issuer", "a:b"), Error);
+        CPPUNIT_ASSERT_THROW(c.set("roles.nova.read", "x:y"), Error);
+        // Round trip keeps explicit issuers and leaves inherited ones unset.
+        Config b;
+        b.apply_yaml_string(c.to_yaml());
+        CPPUNIT_ASSERT_EQUAL(std::string("nova"), b.roles["novaexp"].issuer);
+        CPPUNIT_ASSERT_EQUAL(std::string(""), b.roles["dune"].issuer);
+        CPPUNIT_ASSERT(c.to_yaml().find("dune: {read: duneread, write: dunewrite}") != std::string::npos);
     }
 
     void yaml_roundtrip() {

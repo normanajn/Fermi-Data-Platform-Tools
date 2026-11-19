@@ -52,10 +52,10 @@ void MetadataPanel::showEntry(const QJsonObject &e) {
     try {
         url_->setText(QString::fromStdString(client_->location(path.toStdString()).url()));
         auto &tm = client_->tokens();
-        std::string rr = tm.role_for(path.toStdString(), fdp::Access::Read);
-        std::string rw = tm.role_for(path.toStdString(), fdp::Access::Write);
-        role_->setText(tr("read: %1, write: %2").arg(rr.empty() ? tr("(public)") : QString::fromStdString(rr),
-                                                      QString::fromStdString(rw)));
+        auto rr = tm.spec_for(path.toStdString(), fdp::Access::Read);
+        auto rw = tm.spec_for(path.toStdString(), fdp::Access::Write);
+        role_->setText(tr("read: %1, write: %2").arg(rr.role.empty() ? tr("(public)") : QString::fromStdString(rr.str()),
+                                                      QString::fromStdString(rw.str())));
     } catch (const std::exception &ex) {
         role_->setText(QString::fromStdString(ex.what()));
     }

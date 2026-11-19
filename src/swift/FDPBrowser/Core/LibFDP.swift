@@ -65,6 +65,8 @@ struct FDPTransferResult: Codable {
 struct FDPTokenInfo: Codable, Hashable {
     var source: String
     var role: String?
+    var issuer_alias: String?        // htgettoken -i name (amsc); nil when unknown
+    var ref: String?                 // "ISSUER:ROLE" (bare role when the issuer is unknown)
     var sub: String
     var iss: String
     var scopes: [String]
@@ -76,6 +78,8 @@ struct FDPTokenInfo: Codable, Hashable {
 /// Token an operation on a path would use (TokenManager::choose).
 struct FDPTokenChoice: Codable {
     var role: String                 // role asked for by the roles map / forced role ("" = anonymous)
+    var issuer: String?              // its issuer (htgettoken -i)
+    var ref: String?                 // "ISSUER:ROLE"
     var reason: String               // anonymous override forced mapped scope cached fetch missing
     var covers: Bool
     var token: FDPTokenInfo?
@@ -86,6 +90,9 @@ struct FDPRoleStatus: Codable, Identifiable {
     var project: String
     var read: String
     var write: String
+    var issuer: String?              // htgettoken -i of both roles
+    var read_ref: String?            // "ISSUER:ROLE"
+    var write_ref: String?
     var read_token: FDPTokenInfo?
     var write_token: FDPTokenInfo?
     var id: String { project }

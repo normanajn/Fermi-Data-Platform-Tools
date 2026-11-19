@@ -46,7 +46,8 @@ access, and fetch a token only when there is no valid one.</p>
 
 <h2 id="first">First login</h2>
 <p><code>htgettoken</code> (installed into <code>venv/</code> by <code>bootstrap.sh</code>; bundled in the macOS
-app) talks to the vault <code>htvaultprod.fnal.gov</code> with issuer <code>amsc</code>.  The first token for a
+app) talks to the vault <code>htvaultprod.fnal.gov</code> with issuer <code>amsc</code> (or the issuer a
+project names, see <a href="#roles">below</a>).  The first token for a
 role needs a CILogon / Fermilab SSO login in a browser; after that the vault token it stores lets
 <code>htgettoken</code> renew bearer tokens without a browser for as long as the vault token is valid, and
 Kerberos credentials are used when present.</p>
@@ -63,21 +64,30 @@ token still work), which is what scripts and cron jobs want.</p>
 public paths).  Reads use the project's read role, writes its write role, from the <code>roles</code> map in
 the configuration:</p>
 <div class="table-wrap"><table>
-  <thead><tr><th>Project</th><th>Read role</th><th>Write role</th></tr></thead>
+  <thead><tr><th>Project</th><th>Issuer</th><th>Read role</th><th>Write role</th></tr></thead>
   <tbody>
-    <tr><td><code>dune</code></td><td><code>duneread</code></td><td><code>dunewrite</code></td></tr>
-    <tr><td><code>mu2e</code></td><td><code>mu2eread</code></td><td><code>mu2ewrite</code></td></tr>
-    <tr><td><code>nova</code></td><td><code>novaread</code></td><td><code>novawrite</code></td></tr>
-    <tr><td><code>amsc</code></td><td><code>amscana</code></td><td><code>amscana</code></td></tr>
-    <tr><td>any other <code>X</code></td><td><code>Xread</code></td><td><code>Xwrite</code></td></tr>
+    <tr><td><code>dune</code></td><td><code>amsc</code></td><td><code>duneread</code></td><td><code>dunewrite</code></td></tr>
+    <tr><td><code>mu2e</code></td><td><code>amsc</code></td><td><code>mu2eread</code></td><td><code>mu2ewrite</code></td></tr>
+    <tr><td><code>nova</code></td><td><code>amsc</code></td><td><code>novaread</code></td><td><code>novawrite</code></td></tr>
+    <tr><td><code>amsc</code></td><td><code>amsc</code></td><td><code>amscana</code></td><td><code>amscana</code></td></tr>
+    <tr><td>any other <code>X</code></td><td><code>token.issuer</code></td><td><code>Xread</code></td><td><code>Xwrite</code></td></tr>
   </tbody>
 </table></div>
 <pre><code># config/fdp.yaml or ~/.config/fdp/fdp.yaml
 roles:
   dune:   {read: duneread, write: dunewrite}
+  nova:   {read: novaread, write: novawrite, issuer: amsc}   # the FDP roles, not nova:novaread
   icarus: {read: icarusana, write: icaruspro}</code></pre>
+<p>A token is identified by issuer <em>and</em> role.  The FDP vault issues <code>novaread</code>,
+<code>novawrite</code>, <code>mu2eread</code> and <code>mu2ewrite</code> under issuer <code>amsc</code>; the
+experiments' own issuers have roles with the same names.  These are different tokens, written
+<code>ISSUER:ROLE</code> (<code>amsc:novaread</code>, <code>nova:novaread</code>), with different cache files,
+and a token of one issuer is never used for a role of another.  <code>issuer</code> (environment
+<code>FDP_ROLES_NOVA_ISSUER</code>) sets the issuer of a project's roles; without it
+<code>token.issuer</code> (<code>-i</code>) applies.  Both GUIs show the issuer next to every role.</p>
 <p><code>fdp-ls --set roles.icarus.read=icarusana /amsc/icarus</code> overrides one entry for one command;
-<code>--role ROLE</code> forces a role for every operation of a command.</p>
+<code>--role [ISSUER:]ROLE</code> forces a role for every operation of a command; a bare role takes the
+issuer given with <code>-i</code>, else the one the roles map lists it under.</p>
 
 <h2 id="choice">How a token is chosen</h2>
 <ol>
@@ -88,7 +98,7 @@ roles:
   <li><code>$BEARER_TOKEN</code> / <code>$BEARER_TOKEN_FILE</code>, if set and <code>token.honor_env</code> is
       true, unless a role was forced with <code>--role</code>.</li>
   <li>The cached token of the mapped role, if its storage scopes cover the path.</li>
-  <li>Otherwise any token on disk <em>of the configured issuer</em> whose storage scopes cover the path
+  <li>Otherwise any token on disk <em>of the same issuer as the mapped role</em> whose storage scopes cover the path
       (for example a <code>novaendwrite</code> token also grants <code>storage.read:/amsc/novaend</code>, where
       the map guesses <code>novaendread</code>).</li>
   <li>Otherwise <code>htgettoken</code> runs for the mapped role when the cached token has less than
@@ -97,7 +107,7 @@ roles:
 <p><code>fdp-token which PATH</code> shows that decision, and why, without running <code>htgettoken</code>; the
 GUIs show the same as a tooltip on every path.</p>
 <pre><code>$ fdp-token which /amsc/novaend/run1
-novaendwrite, 2h41m left, /tmp/bt_u503 (storage scope covers the path; map wants novaendread)</code></pre>
+amsc:novaendwrite, 2h41m left, /tmp/bt_u503 (storage scope covers the path; map wants amsc:novaendread)</code></pre>
 <p>Over XRootD the FDP door rejects anonymous requests, so a token is always sent, also for public data (the
 project's read role, or <code>amscana</code> for paths without a project).  XrdCl's <code>ztn</code> plugin
 reads it from <code>$BEARER_TOKEN_FILE</code>, which the tools point at the chosen token, on a connection per
@@ -105,14 +115,15 @@ role.</p>
 
 <h2 id="cache">Where tokens are kept</h2>
 <p>Each (issuer, role) has its own file, so read and write tokens never overwrite each other:</p>
-<pre><code>$XDG_RUNTIME_DIR/fdp_bt_u&lt;uid&gt;_amsc_&lt;role&gt;     # else the system temporary directory; token.dir overrides</code></pre>
+<pre><code>$XDG_RUNTIME_DIR/fdp_bt_u&lt;uid&gt;_&lt;issuer&gt;_&lt;role&gt;     # else the system temporary directory; token.dir overrides</code></pre>
 <p>Tokens written by a plain <code>htgettoken</code> run (<code>bt_u&lt;uid&gt;</code>, <code>bt_u&lt;uid&gt;-*</code>)
 are discovered too, with role and issuer taken from the token's <code>wlcg.groups</code> claim
 (<code>/amsc/novaendwrite</code> → issuer <code>amsc</code>, role <code>novaendwrite</code>).  Only regular
 files owned by you are considered (not symlinks), and a token of another issuer is listed but never used.</p>
 
 <h2 id="manage">Inspect, renew and remove</h2>
-<pre><code>fdp-token list                         # roles map and the state of each role's token
+<pre><code>fdp-token list                         # roles map (with issuers) and the state of each role's token
+fdp-token get --role amsc:mu2eread     # explicit issuer: the FDP mu2e role
 fdp-token scan -v                      # every token found on disk, with scopes
 fdp-token show --role duneread         # subject, expiry, scopes, groups (--raw: the JWT)
 fdp-token refresh                      # renew every discovered role; keeps the old token if renewal fails

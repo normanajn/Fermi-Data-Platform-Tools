@@ -96,11 +96,11 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
             return;
         }
         Location loc = Location::parse(cfg.xrootd_url + "/" + cfg.public_path, cfg);
-        std::string role = client.tokens().role_for(loc.path, Access::Read, false);
-        auto t = client.tokens().cached(client.tokens().spec(role));
+        TokenSpec want = client.tokens().spec_for(loc.path, Access::Read, false);
+        auto t = client.tokens().cached(want);
         if ((!t || t->expired()) && !client.tokens().override_token()) {
             c.status = CheckStatus::Skip;
-            c.detail = "the xrootd door requires a token even for public data; none cached for role " + role;
+            c.detail = "the xrootd door requires a token even for public data; none cached for role " + want.str();
             return;
         }
         TokenManager cached_only(cfg);
@@ -137,20 +137,22 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
             c.detail += " (overrides role tokens)";
         }));
     }
-    std::set<std::string> roles;
-    for (const auto &[p, rs] : cfg.roles) {
-        roles.insert(cfg.roles_for(p).read);
-        roles.insert(cfg.roles_for(p).write);
+    // (issuer, role) pairs: the same role name under two issuers is two tokens.
+    std::set<TokenSpec> roles;
+    for (const auto &[p, rs0] : cfg.roles) {
+        RoleSet rs = cfg.roles_for(p);
+        roles.insert({rs.issuer, rs.read});
+        roles.insert({rs.issuer, rs.write});
     }
     auto found = tm.discover();   // tokens of roles outside the map too
     for (const auto &t : found)
-        if (!t.role.empty()) roles.insert(t.role);
+        if (!t.role.empty()) roles.insert({t.issuer_alias.empty() ? cfg.issuer : t.issuer_alias, t.role});
     for (const auto &role : roles) {
-        out.push_back(timed("token " + role, [&](Check &c) {
-            auto t = tm.cached(tm.spec(role));
+        out.push_back(timed("token " + role.str(), [&](Check &c) {
+            auto t = tm.cached(role);
             if (!t) {
                 c.status = CheckStatus::Skip;
-                c.detail = "none cached (fdp-token get --role " + role + ")";
+                c.detail = "none cached (fdp-token get --role " + role.str() + ")";
                 return;
             }
             c.status = t->expired() ? CheckStatus::Warn : CheckStatus::Ok;
@@ -165,18 +167,19 @@ std::vector<Check> run_diagnostics(Client &client, const std::string &path) {
             const char *what = a == Access::Read ? "read" : "write";
             out.push_back(timed(std::string("path ") + what, [&](Check &c) {
                 Location loc = Location::parse(path, cfg);
-                std::string role = tm.role_for(loc.path, a);
-                if (role.empty()) {
+                TokenSpec want = tm.spec_for(loc.path, a);
+                if (want.role.empty()) {
                     c.detail = loc.path + ": public, no token needed";
                     return;
                 }
-                c.detail = loc.path + ": role " + role;
-                auto t = tm.cached(tm.spec(role));
+                c.detail = loc.path + ": role " + want.str();
+                auto t = tm.cached(want);
                 if (!t || t->expired() || !t->allows(a, loc.path, cfg.base_path)) {
                     // Another discovered token may cover the path (as for_path() would use it).
                     for (const auto &d : found) {
-                        if (!d.expired() && d.has_storage_scopes() && d.allows(a, loc.path, cfg.base_path)) {
-                            c.detail += " (map); covered by the " + (d.role.empty() ? std::string("default") : d.role) +
+                        if (!d.expired() && d.issuer_alias == want.issuer && d.has_storage_scopes() &&
+                            d.allows(a, loc.path, cfg.base_path)) {
+                            c.detail += " (map); covered by the " + (d.role.empty() ? std::string("default") : d.ref()) +
                                         " token in " + d.source;
                             return;
                         }

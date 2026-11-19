@@ -63,7 +63,8 @@ PYBIND11_MODULE(_native, m) {
     py::class_<RoleSet>(m, "RoleSet")
         .def(py::init<>())
         .def_readwrite("read", &RoleSet::read)
-        .def_readwrite("write", &RoleSet::write);
+        .def_readwrite("write", &RoleSet::write)
+        .def_readwrite("issuer", &RoleSet::issuer, "htgettoken -i of both roles; empty = token.issuer");
 
     py::class_<Config>(m, "Config")
         .def(py::init<>())
@@ -92,6 +93,7 @@ PYBIND11_MODULE(_native, m) {
         .def_readonly("subject", &TokenInfo::subject)
         .def_readonly("issuer", &TokenInfo::issuer)
         .def_readonly("issuer_alias", &TokenInfo::issuer_alias)
+        .def_property_readonly("ref", &TokenInfo::ref, "ISSUER:ROLE (bare role when the issuer is unknown)")
         .def_readonly("username", &TokenInfo::username)
         .def_readonly("audience", &TokenInfo::audience)
         .def_readonly("scopes", &TokenInfo::scopes)
@@ -109,21 +111,36 @@ PYBIND11_MODULE(_native, m) {
     m.def("decode_token", &decode_token, py::arg("jwt"));
     m.def("infer_role", &infer_role, py::arg("info"), py::arg("issuer"));
 
+    py::class_<TokenSpec>(m, "TokenSpec")
+        .def(py::init<>())
+        .def(py::init([](const std::string &issuer, const std::string &role) { return TokenSpec{issuer, role}; }),
+             py::arg("issuer"), py::arg("role"))
+        .def_readwrite("issuer", &TokenSpec::issuer)
+        .def_readwrite("role", &TokenSpec::role)
+        .def("__str__", &TokenSpec::str)
+        .def("__eq__", &TokenSpec::operator==)
+        .def("__repr__", [](const TokenSpec &s) { return "<TokenSpec " + s.str() + ">"; });
+
     py::class_<TokenChoice>(m, "TokenChoice")
         .def_readonly("role", &TokenChoice::role)
+        .def_readonly("issuer", &TokenChoice::issuer)
+        .def_property_readonly("ref", &TokenChoice::ref)
         .def_readonly("token", &TokenChoice::token)
         .def_readonly("reason", &TokenChoice::reason)
         .def_readonly("covers", &TokenChoice::covers)
         .def("summary", &TokenChoice::summary)
         .def("to_json", &TokenChoice::to_json)
         .def("__repr__", [](const TokenChoice &c) {
-            return "<TokenChoice role=" + c.role + " reason=" + c.reason +
+            return "<TokenChoice role=" + c.ref() + " reason=" + c.reason +
                    (c.token ? " source=" + c.token->source : std::string()) + ">";
         });
 
     py::class_<TokenManager>(m, "TokenManager")
         .def("role_for", &TokenManager::role_for, py::arg("path"), py::arg("access"), py::arg("anonymous_ok") = true)
         .def("project_of", &TokenManager::project_of)
+        .def("spec", &TokenManager::spec, py::arg("ref"), "TokenSpec from ISSUER:ROLE or a bare ROLE")
+        .def("spec_for", &TokenManager::spec_for, py::arg("path"), py::arg("access"), py::arg("anonymous_ok") = true)
+        .def("issuers", &TokenManager::issuers)
         .def("token_file", [](TokenManager &t, const std::string &role) { return t.token_file(t.spec(role)); })
         .def("cached", [](TokenManager &t, const std::string &role) { return t.cached(t.spec(role)); })
         .def("get",

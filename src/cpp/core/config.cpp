@@ -140,12 +140,12 @@ std::string env_to_key(const std::string &name) {
         std::replace(k.begin(), k.end(), '.', '_');
         if (k == rest) return f.key;
     }
-    // roles.<project>.<read|write>; project may itself contain '_'.
+    // roles.<project>.<read|write|issuer>; project may itself contain '_'.
     if (rest.rfind("roles_", 0) == 0) {
         auto pos = rest.rfind('_');
         std::string what = rest.substr(pos + 1);
         std::string project = rest.substr(6, pos - 6);
-        if (!project.empty() && (what == "read" || what == "write"))
+        if (!project.empty() && (what == "read" || what == "write" || what == "issuer"))
             return "roles." + project + "." + what;
     }
     if (rest.rfind("globus_collections_", 0) == 0 && rest.size() > 19)
@@ -175,14 +175,17 @@ void Config::set(const std::string &key, const std::string &value) {
         f->set(*this, value);
         return;
     }
-    // roles.<project>.<read|write>
+    // roles.<project>.<read|write|issuer>
     if (key.rfind("roles.", 0) == 0) {
         auto pos = key.rfind('.');
         std::string project = key.substr(6, pos - 6);
         std::string what = key.substr(pos + 1);
-        if (pos > 6 && !project.empty() && (what == "read" || what == "write")) {
+        if (pos > 6 && !project.empty() && (what == "read" || what == "write" || what == "issuer")) {
+            // ':' separates issuer and role in ISSUER:ROLE references.
+            if (value.find(':') != std::string::npos)
+                throw Error(ErrorCode::Config, key + ": invalid name '" + value + "'");
             auto &rs = roles[project];
-            (what == "read" ? rs.read : rs.write) = value;
+            (what == "read" ? rs.read : what == "write" ? rs.write : rs.issuer) = value;
             return;
         }
     }
@@ -205,6 +208,7 @@ std::string Config::get(const std::string &key) const {
         RoleSet rs = roles_for(project);
         if (what == "read") return rs.read;
         if (what == "write") return rs.write;
+        if (what == "issuer") return rs.issuer;
     }
     if (key.rfind("globus.collections.", 0) == 0) {
         auto it = globus_collections.find(key.substr(19));
@@ -225,6 +229,7 @@ RoleSet Config::roles_for(const std::string &project) const {
     if (it != roles.end()) rs = it->second;
     if (rs.read.empty()) rs.read = project + "read";
     if (rs.write.empty()) rs.write = project + "write";
+    if (rs.issuer.empty()) rs.issuer = issuer;
     return rs;
 }
 
@@ -383,7 +388,9 @@ std::string Config::to_yaml() const {
     for (const auto &[project, rs] : roles) {
         out << YAML::Key << project << YAML::Value << YAML::Flow << YAML::BeginMap
             << YAML::Key << "read" << YAML::Value << rs.read
-            << YAML::Key << "write" << YAML::Value << rs.write << YAML::EndMap;
+            << YAML::Key << "write" << YAML::Value << rs.write;
+        if (!rs.issuer.empty()) out << YAML::Key << "issuer" << YAML::Value << rs.issuer;
+        out << YAML::EndMap;
     }
     out << YAML::EndMap;
     out << YAML::EndMap;

@@ -153,7 +153,12 @@ Returns FDP_OK or FDP_E_PARTIAL (some items failed; see the result).
 .B fdp_role_for
 Role a read (write=0) or write of
 .I path
-needs; "" for anonymous public reads.
+needs; "" for anonymous public reads.  The bare role name; its issuer is in
+\fBfdp_token_for\fP's \fIissuer\fP / \fIref\fP.
+.PP
+The \fIrole\fP arguments below accept \fIISSUER\fP\fB:\fP\fIROLE\fP
+(\fB"amsc:novaread"\fP); a bare role takes the issuer the roles map lists it under, else
+\fBtoken.issuer\fP (\fBFDP_E_USAGE\fP when the map lists it under several issuers).
 .TP
 .B fdp_token_status
 Decoded cached token of
@@ -173,19 +178,20 @@ Delete the cached token file of
 .TP
 .B fdp_roles
 .nf
-[{"project":"dune","read":"duneread","write":"dunewrite",
+[{"project":"nova","issuer":"amsc","read":"novaread","write":"novawrite",
+  "read_ref":"amsc:novaread","write_ref":"amsc:novawrite",
   "read_token":{...}|null,"write_token":{...}|null}, ...]
 .fi
 .TP
 .B fdp_tokens
 Every token on disk (see \fBfdp\-token scan\fP): an array of decoded tokens
-.BR {"role","source","sub","iss","scopes","groups","exp","seconds_left",...} ,
-sorted by role, longest lifetime first.  Never contains the encoded token.
+.BR {"role","issuer_alias","ref","source","sub","iss","scopes","groups","exp","seconds_left",...} ,
+sorted by role, then issuer, longest lifetime first.  Never contains the encoded token.
 .TP
 .B fdp_token_for
 The token an operation on \fIpath\fP (bare path or URL; the protocol decides
 whether public reads are anonymous) would use, without running htgettoken:
-.BR {"role","reason","covers","summary","token":{..}|null} .
+.BR {"role","issuer","ref","reason","covers","summary","token":{..}|null} .
 \fIreason\fP is anonymous, override, forced, mapped, scope, cached, fetch or
 missing; \fIrole\fP is the role the roles map (or the forced role) asks for,
 \fItoken.role\fP the role of the token actually used.  See
