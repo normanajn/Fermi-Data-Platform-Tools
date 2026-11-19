@@ -18,6 +18,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <mutex>
 
 namespace fdp {
@@ -132,7 +133,7 @@ public:
                          const Progress &base) override {
         std::string part = local_path + ".fdp-part";
         std::remove(part.c_str());
-        copy(full_url(src, Access::Read), part, opts, base, "get " + src.path);
+        copy(full_url(src, Access::Read), local_url(part), opts, base, "get " + src.path);
         std::string verified;
         if (opts.verify_checksum) {
             std::string remote = checksum(src);
@@ -154,7 +155,7 @@ public:
 
     std::string upload(const std::string &local_path, const Location &dst, const TransferOptions &opts,
                        const Progress &base) override {
-        copy(local_path, full_url(dst, Access::Write), opts, base, "put " + dst.path);
+        copy(local_url(local_path), full_url(dst, Access::Write), opts, base, "put " + dst.path);
         if (!opts.verify_checksum) return "";
         std::string remote = checksum(dst);
         if (remote.empty()) return "";
@@ -214,6 +215,15 @@ private:
 #else
         setenv(name, value.c_str(), 1);
 #endif
+    }
+
+    // XrdCl::CopyProcess parses both ends as URLs: a relative local path
+    // ("f.dat", "./f.dat") fails with "Invalid arguments" / "Invalid
+    // address", so hand it an absolute one (xrdcp does the same).
+    static std::string local_url(const std::string &path) {
+        std::error_code ec;
+        auto abs = std::filesystem::absolute(path, ec);
+        return ec ? path : abs.lexically_normal().string();
     }
 
     std::string full_url(const Location &loc, Access access) { return channel(loc, access) + "/" + loc.path; }

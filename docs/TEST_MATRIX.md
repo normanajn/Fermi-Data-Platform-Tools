@@ -14,6 +14,32 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.17.1: AlmaLinux 9.8, mu2e-mgr-01.fnal.gov (2026-11-19, shared account mu2eshift)
+
+Host: AlmaLinux 9.8, GCC 11.5, Python 3.9.25, Boost 1.75, XRootD client 5.9.6 (OSG 25), Qt 6.6.2 (system),
+libcurl 7.76.  Installed by the user with sudo: `boost-devel`, `boost-json` (not pulled in by boost-devel:
+libboost_json.so dangled and the link failed), `cppunit-devel`, `pybind11-devel`,
+`xrootd-client-devel-5.9.6-1.1.osg25.el9` (pinned to the installed client).  Everything else in
+`~/anorman-fdp/` (source from `git archive 0.17.0`, venv, build); no dotfiles touched.
+
+| Check | Result |
+|---|---|
+| `./bootstrap.sh --with-qt`: 0 warnings; ctest 4/4; pytest 74 + 9 skipped (7 live, 2 zsh not installed) | pass |
+| `fdp-diag`: WebDAV 207, clock 0 s, MetaCat 4.1.6, AmSC data API ok | pass |
+| Tokens through Kerberos (ticket in a dedicated cache, credkeys in a private `HTGETTOKENOPTS=-c` directory): novaread, novawrite, mu2eread, mu2ewrite, duneread; scopes as on macOS | pass |
+| `fdp-tree`/`fdp-ls` of `/amsc/nova`, `/amsc/mu2e`, `/amsc/dune` over WebDAV and XRootD; same entries on both | pass |
+| Round trip in `/amsc/{nova,mu2e}/fdp-test-anorman-20261119` (17 checks each): fdp-cp rename / several / `-R -j 8`, exists → 6, `--replace`, `--skip-existing`, no DEST → 2, adler32 = dCache, `fdp-tree --json --du` (7 files, 5 605 632 B), WebDAV tree = XRootD tree, `fdp-get -R` byte-identical, XRootD put/get, `FDP.walk`, `fdp-rm -Rf` | pass after the fix below (3 script errors, no tool errors) |
+| Live pytest `--live` incl. `test_write_cycle` with `FDP_LIVE_SCRATCH=/amsc/nova` and `/amsc/mu2e` | 7/7 pass |
+| bash 5.1 completion (`fdp-tree`, `fdp-cp` registered; remote completion of `/amsc/mu2e/`) | pass; zsh not installed |
+| fdp-qt offscreen screenshot: role mu2eread chosen for `/amsc/mu2e`, listing DAQ/ Offline/ | pass |
+
+**Bug found and fixed (0.17.1, D50):** XRootD uploads and downloads failed for every *relative* local
+path (`b.dat`: `[ERROR] Invalid arguments`; `./b.dat`: `[FATAL] Invalid address (source)`), because
+`XrdCl::CopyProcess` parses the local end as a URL.  Present since the XRootD backend was written; earlier
+live XRootD tests used absolute paths.  Fix: `local_url()` makes the local path absolute.  Verified on the
+host: relative, `./`, `-R` into a new directory, download to a relative name.  No automated regression test
+(no XRootD server in the mock suite).
+
 ### 0.17.0: fdp-tree, fdp-cp, Client::walk (2026-11-19, macOS 26.7.2 arm64, Apple clang 21)
 
 | Check | Result |
@@ -135,6 +161,7 @@ Not yet run for 0.11.0: Linux (AL8/AL9), Windows (`%APPDATA%\fdp\cwd`), live pro
 | Linux AlmaLinux 9.8 x86_64 (mu2e-mc1-worker-01, distro RPMs) | GCC 11.5 | 3.9.25 | 5.9.6 (OSG) | qt6-qtbase 6.6.2 | pass (0 warnings, ctest 4/4, pytest 42) | anonymous live pass; interactive J1-J11 pass (tokens, XRootD 5.9.6, upload, -R round trip, live pytest, fdp-qt over X11 incl. Get token/Renew/transfer, MetaCat login + MQL query, Fermi SSO password login to DocDB): J1-J13 pass | `docs/TEST_LINUX_AL9.md` (2026-10-20) |
 | Linux AlmaLinux 8.10 x86_64 (novadaq-near-gateway-01, no root) | GCC 15.3 (conda-forge) | 3.9 | 5.8.4 (conda-forge) | qt6-main 6.9.2 | pass (ctest 4/4, pytest 41) | pass: anonymous and authenticated (tokens, XRootD, upload, MetaCat, fdp-qt over X11, SSO Kerberos) | `docs/TEST_LINUX_AL8.md` (2026-10-20) |
 | Amazon Linux 2023 x86_64 (ccs cloud host) | GCC 11.5 | 3.9.25 | - (not packaged) | 6.11.3 (aqt) | pass (0 warnings; FindBoost fallback, no BoostConfig.cmake) | ctest 4/4, pytest 56 (+8 skipped) | 2026-10-27, issues #1-#8 branch |
+| Linux AlmaLinux 9.8 x86_64 (mu2e-mgr-01, account mu2eshift) | GCC 11.5 | 3.9.25 | 5.9.6 (OSG 25) | qt6-qtbase 6.6.2 | pass (0 warnings, ctest 4/4, pytest 74) | live: tokens via Kerberos, WebDAV + XRootD read/write in nova and mu2e, live pytest 7/7, fdp-qt | 2026-11-19, 0.17.0 + XRootD relative-path fix (0.17.1) |
 | Windows 11 Home 26200 x64 | MSVC 14.44 (VS 2022 BuildTools 17.14) | 3.13.12 | off (WIN32 default) | not built | pass (0 errors) | ctest 3/3, pytest 37 pass / 4 skip | `docs/TEST_WINDOWS11.md` (2026-10-22, branch fix/windows-11-compat at its 0.10.0 base); needed `NOMINMAX`, no vcpkg `pybind11`, and `bootstrap.ps1` now propagates exit codes |
 | Windows 11 Home 26200 x64 | MSVC 14.44 (VS 2022 BuildTools 17.14) | 3.13.12 | off (WIN32 default) | qtbase 6.11.2 (vcpkg) | pass (0 errors) | ctest 4/4 incl. fdp-qt-tests 7/7; fdp-diag ok; `fdp-token get --role duneread` (htgettoken 2.6, CILogon device flow) pass; fdp-qt window starts | 2026-10-27 (same branch, 0.10.0 base); Qt platform/style plugins copied next to the exe post-build (vcpkg applocal copies DLLs only; without them fdp-qt cannot start and fdp-qt-tests hangs) |
 

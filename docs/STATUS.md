@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-19 (version 0.17.0, tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
+Last updated: 2026-11-19 (version 0.17.1: XRootD relative local paths; 0.17.0 tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,13 @@ Last updated: 2026-11-19 (version 0.17.0, tag on d8b7d2b: fdp-tree, fdp-cp; 0.16
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.17.1: XRootD transfers with relative local paths failed in XrdCl::CopyProcess
+("Invalid arguments"); local paths are now made absolute (D50).  Found while
+deploying 0.17.0 to AlmaLinux 9.8 (mu2e-mgr-01, shared account mu2eshift):
+build, ctest, Kerberos tokens for nova/mu2e/dune, WebDAV and XRootD
+read/write round trips in /amsc/nova and /amsc/mu2e, live pytest, fdp-qt all
+pass there.
 
 0.17.0: `fdp-tree` (recursive tree view of the fdp-cd directory or given
 paths; `-L`, `-d`, `-a`, `-s/-H`, `--du`, `-D`, `-f`, `--dirsfirst`,
