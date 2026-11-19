@@ -14,6 +14,15 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.17.2: full-lifetime Renew (2026-11-19, macOS 26.7.2, worktree feature/fresh-renew)
+
+| Check | Result |
+|---|---|
+| `test_force_gets_a_newly_issued_full_lifetime_token`: fake htgettoken with vault's per-role cache; plain get takes the cached token (`--minsecs=360`); `--force` with a local token sends `--minsecs=10740` and gets a new token; `--force` without one learns the lifetime and retries once; `refresh` sends 10740 | pass |
+| ctest 4/4 (CppUnit, C ABI, pytest incl. the new test, QtTest); XCTest 11/11 (FDP Browser) | pass |
+| Live (htvaultprod): `fdp-token get --force` novaread 2h53m → 2h59m, mu2ewrite expired → 3h00m; Python `FDP.token("novawrite", force=True)` → 10800 s | pass |
+| GUI buttons clicked by hand (fdp-qt Renew, FDP Browser Renew) | not run (same library call as above) |
+
 ### 0.17.1: AlmaLinux 9.8, mu2e-mgr-01.fnal.gov (2026-11-19, shared account mu2eshift)
 
 Host: AlmaLinux 9.8, GCC 11.5, Python 3.9.25, Boost 1.75, XRootD client 5.9.6 (OSG 25), Qt 6.6.2 (system),

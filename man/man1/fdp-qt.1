@@ -68,7 +68,8 @@ tree, and of the FDP path field, shows which token reads and writes of that
 path would use and why (as \fBfdp\-token which\fP(1)), computed from the
 token files on disk without running htgettoken.  \fBGet token\fP runs
 \fBhtgettoken \-\-headless\fP; \fBRenew\fP does so even when the token is
-still valid. When a browser
+still valid and always gets a newly issued token with the full lifetime (as
+\fBfdp\-token get \-\-force\fP), not vault's cached one. When a browser
 login is needed, a dialog shows the login URL with an \(lqOpen browser\(rq
 button, and the operation continues once you have logged in. Tokens needed by
 transfers are fetched the same way.

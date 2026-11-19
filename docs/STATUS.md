@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-19 (version 0.17.1: XRootD relative local paths; 0.17.0 tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
+Last updated: 2026-11-19 (version 0.17.2 on branch feature/fresh-renew: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0 tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,10 @@ Last updated: 2026-11-19 (version 0.17.1: XRootD relative local paths; 0.17.0 ta
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.17.2: *Renew* in fdp-qt and FDP Browser, `fdp-token get --force`,
+`fdp-token refresh` and `FDP.token(force=True)` now get a newly issued token
+with the full lifetime instead of vault's cached one (D51).
 
 0.17.1: XRootD transfers with relative local paths failed in XrdCl::CopyProcess
 ("Invalid arguments"); local paths are now made absolute (D50).  Found while

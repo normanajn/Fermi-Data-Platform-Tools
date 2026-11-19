@@ -26,7 +26,7 @@ TokenStatusWidget::TokenStatusWidget(std::shared_ptr<fdp::Client> client, QWidge
     l->addWidget(roles_);
     l->addWidget(state_);
     renew_ = new QPushButton(tr("Renew"));
-    renew_->setToolTip(tr("Fetch a new token for the selected role even if the current one is valid"));
+    renew_->setToolTip(tr("Fetch a newly issued token with the full lifetime for the selected role, even if the current one is valid"));
     rescan_ = new QPushButton(tr("Rescan"));
     rescan_->setToolTip(tr("Look for token files again (tokens from htgettoken runs in a terminal appear here)"));
     l->addWidget(get_);

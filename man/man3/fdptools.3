@@ -61,6 +61,7 @@ Role a read or write of the path needs ("" for public reads).
 .BI token( role ", interactive=True, force=False)" ", cached_token(" role )
 Obtain (via htgettoken) or inspect a role's token (TokenInfo:
 .BR subject ", " scopes ", " groups ", " expires ", " seconds_left ", " expired ", " raw ).
+\fIforce\fP=True gets a newly issued token with the full lifetime.
 .TP
 .B tokens()
 Every token found on disk (TokenInfo with

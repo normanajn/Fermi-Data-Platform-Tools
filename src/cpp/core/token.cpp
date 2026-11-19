@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <set>
 
@@ -388,63 +389,83 @@ TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool for
     if (exe.empty())
         throw Error(ErrorCode::Auth, "htgettoken not found (token.htgettoken = '" + config_.htgettoken +
                                          "'); install it or set FDP_TOKEN_HTGETTOKEN");
-    std::string out = token_file(spec);
-    util::make_dirs(std::filesystem::path(out).parent_path().string());
-    // force: write to a new file and replace the cached token only when
-    // htgettoken succeeded, so a failed renewal leaves the old one usable.
-    // A new -o file also makes htgettoken fetch instead of reusing it.
-    std::string target = out;
-    if (force) {
-        out += ".new";
-        std::remove(out.c_str());
-    }
+    const std::string target = token_file(spec);
+    util::make_dirs(std::filesystem::path(target).parent_path().string());
 
-    std::vector<std::string> argv = {exe, "-a", config_.vault, "-i", spec.issuer};
-    if (!spec.role.empty()) {
-        argv.push_back("-r");
-        argv.push_back(spec.role);
-    }
-    argv.push_back("-o");
-    argv.push_back(out);
-    argv.push_back("--minsecs=" + std::to_string(config_.min_lifetime + 60));
-    if (!interactive) argv.push_back("--nooidc");
-    if (headless) argv.push_back("--headless");
-    if (!config_.ca_file.empty()) argv.push_back("--cafile=" + config_.ca_file);
-    if (!config_.ca_path.empty()) argv.push_back("--capath=" + config_.ca_path);
-
-    std::vector<std::string> tail;
-    std::function<void(const std::string &)> on_line;
-    OutputCallback output;
-    {
-        std::lock_guard<std::mutex> olock(output_mutex_);
-        output = output_;
-    }
-    if (output) {
-        on_line = [&](const std::string &line) {
-            tail.push_back(line);
-            if (tail.size() > 8) tail.erase(tail.begin());
-            output(line);
-        };
-    }
-    int rc = process::run(argv, on_line);
-    if (rc != 0) {
-        std::string msg = "htgettoken failed for issuer " + spec.issuer +
-                          (spec.role.empty() ? "" : " role " + spec.role) + " (exit " + std::to_string(rc) + ")";
-        if (!tail.empty()) msg += ": " + tail.back();
-        if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.role + ")";
+    // One htgettoken run.  force: write to a new file and replace the cached
+    // token only when htgettoken succeeded, so a failed renewal leaves the
+    // old one usable.  A new -o file also makes htgettoken fetch instead of
+    // reusing it.
+    auto run_htgettoken = [&](std::int64_t minsecs) {
+        std::string out = force ? target + ".new" : target;
         if (force) std::remove(out.c_str());
-        throw Error(ErrorCode::Auth, msg);
-    }
-    if (force) {
-        std::error_code ec;
-        std::filesystem::rename(out, target, ec);
-        if (ec) {   // Windows: rename does not replace an existing file
-            std::filesystem::remove(target, ec);
-            std::filesystem::rename(out, target, ec);
+        std::vector<std::string> argv = {exe, "-a", config_.vault, "-i", spec.issuer};
+        if (!spec.role.empty()) {
+            argv.push_back("-r");
+            argv.push_back(spec.role);
         }
-        if (ec) throw Error(ErrorCode::Generic, "cannot replace " + target + ": " + ec.message());
-        out = target;
+        argv.push_back("-o");
+        argv.push_back(out);
+        argv.push_back("--minsecs=" + std::to_string(minsecs));
+        if (!interactive) argv.push_back("--nooidc");
+        if (headless) argv.push_back("--headless");
+        if (!config_.ca_file.empty()) argv.push_back("--cafile=" + config_.ca_file);
+        if (!config_.ca_path.empty()) argv.push_back("--capath=" + config_.ca_path);
+
+        std::vector<std::string> tail;
+        std::function<void(const std::string &)> on_line;
+        OutputCallback output;
+        {
+            std::lock_guard<std::mutex> olock(output_mutex_);
+            output = output_;
+        }
+        if (output) {
+            on_line = [&](const std::string &line) {
+                tail.push_back(line);
+                if (tail.size() > 8) tail.erase(tail.begin());
+                output(line);
+            };
+        }
+        int rc = process::run(argv, on_line);
+        if (rc != 0) {
+            std::string msg = "htgettoken failed for issuer " + spec.issuer +
+                              (spec.role.empty() ? "" : " role " + spec.role) + " (exit " + std::to_string(rc) + ")";
+            if (!tail.empty()) msg += ": " + tail.back();
+            if (!interactive) msg += "; an interactive login may be required (fdp-token get --role " + spec.role + ")";
+            if (force) std::remove(out.c_str());
+            throw Error(ErrorCode::Auth, msg);
+        }
+        if (force) {
+            std::error_code ec;
+            std::filesystem::rename(out, target, ec);
+            if (ec) {   // Windows: rename does not replace an existing file
+                std::filesystem::remove(target, ec);
+                std::filesystem::rename(out, target, ec);
+            }
+            if (ec) throw Error(ErrorCode::Generic, "cannot replace " + target + ": " + ec.message());
+        }
+    };
+
+    // Vault keeps the last access token per role and returns it while it
+    // has more than --minsecs left, so a plain rerun of htgettoken only
+    // hands back the same (aged) token.  force asks for a newly issued one:
+    // --minsecs = full lifetime - 60 s, the lifetime (exp - iat) taken from
+    // the cached token, else learnt from the first answer (one retry).
+    const std::int64_t normal_minsecs = config_.min_lifetime + 60;
+    auto fresh_minsecs = [&](const std::optional<TokenInfo> &t) -> std::int64_t {
+        if (!t || t->issued_at <= 0 || t->expires <= t->issued_at) return 0;
+        std::int64_t m = t->expires - t->issued_at - 60;
+        return m > normal_minsecs ? m : 0;
+    };
+    std::int64_t minsecs = force ? fresh_minsecs(cached(spec)) : 0;
+    run_htgettoken(minsecs > 0 ? minsecs : normal_minsecs);
+    if (force && minsecs == 0) {
+        auto t = cached(spec);
+        std::int64_t m = fresh_minsecs(t);
+        std::int64_t age = t ? std::int64_t(std::time(nullptr)) - t->issued_at : 0;
+        if (m > 0 && age > 120) run_htgettoken(m);
     }
+    const std::string &out = target;
     auto c = cached(spec);
     if (!c) throw Error(ErrorCode::Auth, "htgettoken succeeded but no token was written to " + out);
     return *c;

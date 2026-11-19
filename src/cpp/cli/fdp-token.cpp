@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
         visible.add_options()
             ("for", po::value(&for_path)->value_name("PATH"), "pick the role from the roles map for PATH (which: the path)")
             ("write,w", po::bool_switch(&write), "with --for / which: write access instead of read")
-            ("force", po::bool_switch(&force), "get: fetch a new token even if the cached one is valid")
+            ("force", po::bool_switch(&force), "get: fetch a newly issued, full-lifetime token even if the cached one is valid")
             ("headless", po::bool_switch(&headless), "get: print the login URL instead of opening a browser")
             ("raw", po::bool_switch(&raw), "show: print only the encoded token");
         po::options_description hidden;
