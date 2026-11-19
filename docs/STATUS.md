@@ -18,7 +18,9 @@ Last updated: 2026-11-19 (version 0.18.0 on branch feature/browser-context-menus
 
 0.18.0: FDP Browser context menus: **Delete...** for files and directories
 (confirmed, as the toolbar Delete), **Clear token** and **Renew all tokens**
-for token rows (D52).
+for token rows (D52).  Each window and tab keeps its own directory,
+selection and history (D53, branch feature/browser-window-state).  The
+app's About version comes from `VERSION` (it showed 0.15.0; D54).
 
 0.17.2: *Renew* in fdp-qt and FDP Browser, `fdp-token get --force`,
 `fdp-token refresh` and `FDP.token(force=True)` now get a newly issued token

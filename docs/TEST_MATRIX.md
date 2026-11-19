@@ -21,6 +21,9 @@ A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with reg
 | XCTest 13/13, new: `testDestroyToken` (own cache file removed, `tokenStatus` then nil, second clear not an error), `testDeleteNeedsConfirmation` (request, cancel) | pass |
 | No new compiler warnings (only the existing `CGWindowListCreateImage` deprecation) | pass |
 | Menus used by hand: file Delete... with confirmation, Clear token, Renew all tokens | not run |
+| Per-window state (D53): XCTest 14/14 incl. `testWindowsAreIndependent` (two BrowserStates on one AppModel: directory, listing, selection, history, pending delete independent; activePath follows the key window); app launched with `--path /amsc/mu2e --screenshot`: lists the directory, no missing-environment crash | pass |
+| App version (D54): `testAppVersionMatchesLibfdp` (CFBundleShortVersionString = libfdp = 0.18.0); bundle `Frameworks` holds only libfdp 0.18.0; signature valid; XCTest 15/15 | pass |
+| Several windows and tabs used by hand | not run |
 
 ### 0.17.2: full-lifetime Renew (2026-11-19, macOS 26.7.2, worktree feature/fresh-renew)
 

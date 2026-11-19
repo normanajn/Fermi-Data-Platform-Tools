@@ -9,11 +9,12 @@ import SwiftUI
 
 struct InspectorView: View {
     @Environment(AppModel.self) private var model
+    @Environment(BrowserState.self) private var browser
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let e = model.singleSelection {
+                if let e = browser.singleSelection {
                     GroupBox("Storage") {
                         Grid(alignment: .leading, verticalSpacing: 4) {
                             row("Name", e.name)
@@ -28,16 +29,16 @@ struct InspectorView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     GroupBox("MetaCat") {
-                        if let data = model.metacatRecord {
+                        if let data = browser.metacatRecord {
                             JSONOutline(data: data)
                         } else {
-                            Text(e.isDirectory ? "Directories are not catalogued." : model.metacatStatus)
+                            Text(e.isDirectory ? "Directories are not catalogued." : browser.metacatStatus)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                } else if model.selection.count > 1 {
-                    Text("\(model.selection.count) items selected").foregroundStyle(.secondary)
+                } else if browser.selection.count > 1 {
+                    Text("\(browser.selection.count) items selected").foregroundStyle(.secondary)
                 } else {
                     Text("Select a file to see its storage details and MetaCat metadata.").foregroundStyle(.secondary)
                 }

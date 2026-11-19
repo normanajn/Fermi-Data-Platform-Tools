@@ -16,6 +16,17 @@ libfdp through its C ABI (\fBfdp_c\fP(3)), so it behaves like the
 command-line tools and
 .BR fdp\-qt (1)
 and reads the same configuration.
+.PP
+Each window and tab (\fBFile \(-> New Window\fP, \fBWindow \(-> Merge All
+Windows\fP, Command\-T) keeps its own directory, listing, selection, back history
+and inspector, so navigating in one leaves the others where they are.  A new
+window or tab opens in the directory of the window it was opened from.  The
+token list, transfers, log and MetaCat session are shared by all windows;
+the menu commands Refresh (Command\-R) and Enclosing Folder (Command\-Up Arrow) act on the
+focused window, Diagnostics checks the directory of the window used last, and
+saving the Settings relists every window.  The launch options
+\fB\-\-path\fP, \fB\-\-select\fP and \fB\-\-screenshot\fP apply to the
+first window only.
 .TP
 .B Sidebar
 Locations (Public, FDP root); projects (the roles map plus every project

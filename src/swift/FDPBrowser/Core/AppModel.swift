@@ -46,20 +46,16 @@ final class AppModel {
     let client: FDPClient?
     var startupError: String?
 
-    // storage browser
-    var currentPath = "/amsc/public"
-    var entries: [FDPEntry] = []
-    var selection = Set<FDPEntry.ID>()
-    var listing = false
-    var listError: String?
-    var history: [String] = []
-    /// Number of the latest navigation or refresh; only its result may change
-    /// entries, listing or listError (results arrive in any order).
-    private(set) var navigationID = 0
-
-    // inspector
-    var metacatRecord: Data?
-    var metacatStatus = ""
+    // browser windows: each window/tab has its own BrowserState
+    /// Start directory of the first window (storage.public_path).
+    var defaultPath = "/amsc/public"
+    /// The browser of the key window, or the last one that was key.
+    @ObservationIgnored weak var activeBrowser: BrowserState?
+    /// Its directory (observed by Diagnostics).
+    var activePath = "/amsc/public"
+    @ObservationIgnored private let browsers = NSHashTable<BrowserState>.weakObjects()
+    /// --path / --select / --screenshot apply to the first window only.
+    var launchArgumentsUsed = false
 
     // transfers, tokens, log
     var transfers: [Transfer] = []
@@ -78,7 +74,7 @@ final class AppModel {
             client = nil
             startupError = error.localizedDescription
         }
-        if let base = try? client?.config("storage.public_path") { currentPath = base }
+        if let base = try? client?.config("storage.public_path") { defaultPath = base; activePath = base }
         client?.onTokenOutput = { [weak self] line in
             Task { @MainActor in self?.tokenOutput(line) }
         }
@@ -93,11 +89,27 @@ final class AppModel {
         }
     }
 
-    var selectedEntries: [FDPEntry] { entries.filter { selection.contains($0.id) } }
-    /// Paths waiting for the delete confirmation (toolbar Delete or the file
-    /// context menu); empty when no confirmation is shown.
-    var pendingDelete: [String] = []
-    var singleSelection: FDPEntry? { selectedEntries.count == 1 ? selectedEntries.first : nil }
+    // MARK: browser windows
+
+    func register(_ browser: BrowserState) {
+        browsers.add(browser)
+        if activeBrowser == nil { activate(browser) }
+    }
+
+    func activate(_ browser: BrowserState) {
+        activeBrowser = browser
+        activePath = browser.currentPath
+    }
+
+    /// Called when a browser changes directory.
+    func browserMoved(_ browser: BrowserState) {
+        if activeBrowser === browser { activePath = browser.currentPath }
+    }
+
+    /// Relist every open window (after the configuration changed).
+    func refreshAllBrowsers() {
+        for b in browsers.allObjects { b.refresh() }
+    }
 
     func append(_ line: String) {
         let ts = Date().formatted(date: .omitted, time: .standard)
@@ -113,99 +125,11 @@ final class AppModel {
         }
     }
 
-    // MARK: navigation
-
-    func navigate(_ path: String, recordHistory: Bool = true) {
-        guard let client else { return }
-        let id = beginNavigation(path, recordHistory: recordHistory)
-        Task.detached {
-            do {
-                let list = try client.list(path)
-                await MainActor.run { self.finishNavigation(id, path: path, entries: list, error: nil) }
-            } catch {
-                let message = error.localizedDescription
-                await MainActor.run { self.finishNavigation(id, path: path, entries: [], error: message) }
-            }
-        }
-    }
-
-    /// The state change of a navigation; returns its number for finishNavigation.
-    @discardableResult
-    func beginNavigation(_ path: String, recordHistory: Bool = true) -> Int {
-        if recordHistory, path != currentPath { history.append(currentPath) }
-        currentPath = path
-        listing = true
-        listError = nil
-        selection.removeAll()
-        metacatRecord = nil
-        navigationID += 1
-        return navigationID
-    }
-
-    /// Apply a listing result, unless a newer navigation or refresh started
-    /// since (also for the same path).  Failures are always logged.
-    func finishNavigation(_ id: Int, path: String, entries list: [FDPEntry], error: String?) {
-        if let error { append("list \(path): \(error)") }
-        guard id == navigationID else { return }
-        if let error {
-            entries = []
-            listError = error
-        } else {
-            entries = list.sorted { ($0.isDirectory ? 0 : 1, $0.name) < ($1.isDirectory ? 0 : 1, $1.name) }
-        }
-        listing = false
-    }
-
-    func goUp() {
-        let parent = (currentPath as NSString).deletingLastPathComponent
-        navigate(parent.isEmpty ? "/" : parent)
-    }
-
-    func goBack() {
-        guard let p = history.popLast() else { return }
-        navigate(p, recordHistory: false)
-    }
-
-    func refresh() { navigate(currentPath, recordHistory: false) }
-
-    // MARK: inspector
-
-    func inspectSelection() {
-        metacatRecord = nil
-        guard let client, let e = singleSelection, !e.isDirectory else {
-            metacatStatus = ""
-            return
-        }
-        metacatStatus = "querying MetaCat ..."
-        let path = e.path
-        Task.detached {
-            do {
-                let data = try client.metacat("find_by_path", ["path": path])
-                let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any] ?? []
-                await MainActor.run {
-                    guard self.singleSelection?.path == path else { return }
-                    self.metacatRecord = arr.isEmpty ? nil : data
-                    self.metacatStatus = arr.isEmpty ? "not declared in MetaCat" : ""
-                }
-            } catch {
-                await MainActor.run { self.metacatStatus = error.localizedDescription }
-            }
-        }
-    }
-
     // MARK: transfers
 
-    func download(_ paths: [String], to dir: URL) {
-        startTransfer(Transfer(kind: .get, sources: paths, destination: dir.path + "/"),
-                      options: FDPTransferOptions(recursive: true, skip_existing: true))
-    }
-
-    func upload(_ files: [URL], to remoteDir: String, replace: Bool) {
-        startTransfer(Transfer(kind: .put, sources: files.map(\.path), destination: remoteDir + "/"),
-                      options: FDPTransferOptions(recursive: true, skip_existing: !replace, replace: replace))
-    }
-
-    private func startTransfer(_ t: Transfer, options: FDPTransferOptions) {
+    /// Run a transfer on the shared list; onFinish runs on the main actor when
+    /// it ends (the window that started it refreshes its listing).
+    func startTransfer(_ t: Transfer, options: FDPTransferOptions, onFinish: (@MainActor () -> Void)? = nil) {
         guard let client else { return }
         var opts = options
         if let p = try? client.config("transfer.parallel"), let n = Int(p) { opts.parallel = n }
@@ -255,51 +179,9 @@ final class AppModel {
                     self.transfers[i].message = e.localizedDescription
                     self.append("\(kind.rawValue) failed: \(e.localizedDescription)")
                 }
-                self.refresh()
+                onFinish?()
                 self.refreshRoles()
             }
-        }
-    }
-
-    // MARK: remote operations
-
-    func makeFolder(named name: String) {
-        guard let client, !name.isEmpty else { return }
-        let path = currentPath + "/" + name
-        Task.detached {
-            do {
-                try client.mkdir(path)
-                await MainActor.run { self.append("created \(path)"); self.refresh() }
-            } catch {
-                await MainActor.run { self.append("mkdir \(path): \(error.localizedDescription)") }
-            }
-        }
-    }
-
-    /// Ask for confirmation before deleting paths (directories recursively).
-    func requestDelete(_ paths: [String]) {
-        pendingDelete = paths
-    }
-
-    /// Delete what requestDelete() asked for, after the user confirmed.
-    func deletePending() {
-        let paths = pendingDelete
-        pendingDelete = []
-        delete(paths)
-    }
-
-    func delete(_ paths: [String]) {
-        guard let client, !paths.isEmpty else { return }
-        Task.detached {
-            for p in paths {
-                do {
-                    let r = try client.remove(p, recursive: true)
-                    await MainActor.run { self.append("deleted \(p): \(r.done) item(s), \(r.failed) failed") }
-                } catch {
-                    await MainActor.run { self.append("delete \(p): \(error.localizedDescription)") }
-                }
-            }
-            await MainActor.run { self.refresh() }
         }
     }
 

@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(BrowserState.self) private var browser
     @Environment(\.openWindow) private var openWindow
     @State private var showInspector = true
     @State private var pathText = ""
@@ -18,7 +19,6 @@ struct ContentView: View {
     @State private var uploadReplace = false
 
     var body: some View {
-        @Bindable var model = model
         NavigationSplitView {
             SidebarView()
         } detail: {
@@ -28,9 +28,9 @@ struct ContentView: View {
                         Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(.secondary)
                         TextField("FDP path or URL", text: $pathText)
                             .textFieldStyle(.roundedBorder)
-                            .onSubmit { model.navigate(pathText) }
-                            .onHover { if $0 { model.loadTokenTip(model.currentPath) } }
-                            .help(model.tokenTips[model.currentPath] ?? "")
+                            .onSubmit { browser.navigate(pathText) }
+                            .onHover { if $0 { model.loadTokenTip(browser.currentPath) } }
+                            .help(model.tokenTips[browser.currentPath] ?? "")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
@@ -46,41 +46,44 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                    .disabled(model.history.isEmpty)
-                Button { model.goUp() } label: { Label("Up", systemImage: "arrow.up") }
+                Button { browser.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .disabled(browser.history.isEmpty)
+                Button { browser.goUp() } label: { Label("Up", systemImage: "arrow.up") }
             }
             ToolbarItemGroup {
-                Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                Button { browser.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                 Button { chooseDownloadFolder() } label: { Label("Download", systemImage: "arrow.down.circle") }
-                    .disabled(model.selection.isEmpty)
+                    .disabled(browser.selection.isEmpty)
                 Button { chooseUploadFiles() } label: { Label("Upload", systemImage: "arrow.up.circle") }
                 Button { newFolder = true } label: { Label("New Folder", systemImage: "folder.badge.plus") }
-                Button(role: .destructive) { model.requestDelete(model.selectedEntries.map(\.path)) } label: { Label("Delete", systemImage: "trash") }
-                    .disabled(model.selection.isEmpty)
+                Button(role: .destructive) { browser.requestDelete(browser.selectedEntries.map(\.path)) } label: { Label("Delete", systemImage: "trash") }
+                    .disabled(browser.selection.isEmpty)
                 Button { declaring = true } label: { Label("Declare", systemImage: "tag") }
-                    .disabled(model.selection.isEmpty)
+                    .disabled(browser.selection.isEmpty)
                 Button { openWindow(id: "metacat") } label: { Label("MetaCat", systemImage: "list.bullet.rectangle") }
                 TokenMenu()
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
-        .navigationTitle(model.currentPath)
+        .navigationTitle(browser.currentPath)
         .onAppear {
-            let args = LaunchArguments()
-            if let p = args.path { model.currentPath = p }
-            pathText = model.currentPath
-            model.navigate(model.currentPath, recordHistory: false)
+            // Launch arguments apply to the first window only, not to every
+            // new window or tab.
+            let args = model.launchArgumentsUsed ? LaunchArguments([]) : LaunchArguments()
+            model.launchArgumentsUsed = true
+            if let p = args.path { browser.currentPath = p }
+            pathText = browser.currentPath
+            browser.navigate(browser.currentPath, recordHistory: false)
             model.refreshRoles()
             if let name = args.select {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    if let e = model.entries.first(where: { $0.name == name }) { model.selection = [e.id] }
+                    if let e = browser.entries.first(where: { $0.name == name }) { browser.selection = [e.id] }
                 }
             }
             if let file = args.screenshot {
                 // Documentation/test aid: save this window as PNG and quit.
                 DispatchQueue.main.asyncAfter(deadline: .now() + args.delay) {
-                    if let w = NSApp.windows.first(where: { $0.isVisible && $0.title == model.currentPath }),
+                    if let w = NSApp.windows.first(where: { $0.isVisible && $0.title == browser.currentPath }),
                        let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber),
                                                         [.boundsIgnoreFraming, .bestResolution]) {
                         let rep = NSBitmapImageRep(cgImage: cg)
@@ -90,24 +93,24 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: model.currentPath) { _, new in pathText = new }
-        .onChange(of: model.selection) { _, _ in model.inspectSelection() }
-        .alert("New folder in \(model.currentPath)", isPresented: $newFolder) {
+        .onChange(of: browser.currentPath) { _, new in pathText = new }
+        .onChange(of: browser.selection) { _, _ in browser.inspectSelection() }
+        .alert("New folder in \(browser.currentPath)", isPresented: $newFolder) {
             TextField("Name", text: $folderName)
-            Button("Create") { model.makeFolder(named: folderName); folderName = "" }
+            Button("Create") { browser.makeFolder(named: folderName); folderName = "" }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Permanently delete \(model.pendingDelete.count) item(s) from FDP, including directory contents?",
-                            isPresented: Binding(get: { !model.pendingDelete.isEmpty },
-                                                 set: { if !$0 { model.pendingDelete = [] } })) {
-            Button("Delete", role: .destructive) { model.deletePending() }
-            Button("Cancel", role: .cancel) { model.pendingDelete = [] }
+        .confirmationDialog("Permanently delete \(browser.pendingDelete.count) item(s) from FDP, including directory contents?",
+                            isPresented: Binding(get: { !browser.pendingDelete.isEmpty },
+                                                 set: { if !$0 { browser.pendingDelete = [] } })) {
+            Button("Delete", role: .destructive) { browser.deletePending() }
+            Button("Cancel", role: .cancel) { browser.pendingDelete = [] }
         } message: {
-            let names = model.pendingDelete.map { ($0 as NSString).lastPathComponent }
+            let names = browser.pendingDelete.map { ($0 as NSString).lastPathComponent }
             Text(names.prefix(8).joined(separator: "\n") + (names.count > 8 ? "\n... and \(names.count - 8) more" : ""))
         }
         .sheet(isPresented: $declaring) {
-            DeclareView(paths: model.selectedEntries.map(\.path)).environment(model)
+            DeclareView(paths: browser.selectedEntries.map(\.path)).environment(model)
         }
         .alert("Token login", isPresented: Binding(get: { model.loginURL != nil }, set: { if !$0 { model.loginURL = nil } })) {
             Button("Open Browser") { if let u = model.loginURL { NSWorkspace.shared.open(u) } }
@@ -129,7 +132,7 @@ struct ContentView: View {
         panel.canCreateDirectories = true
         panel.prompt = "Download Here"
         if panel.runModal() == .OK, let url = panel.url {
-            model.download(model.selectedEntries.map(\.path), to: url)
+            browser.download(browser.selectedEntries.map(\.path), to: url)
         }
     }
 
@@ -138,12 +141,12 @@ struct ContentView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "Upload to \(model.currentPath)"
+        panel.prompt = "Upload to \(browser.currentPath)"
         let replace = NSButton(checkboxWithTitle: "Replace existing files (dCache does not overwrite)", target: nil, action: nil)
         panel.accessoryView = replace
         panel.isAccessoryViewDisclosed = true
         if panel.runModal() == .OK {
-            model.upload(panel.urls, to: model.currentPath, replace: replace.state == .on)
+            browser.upload(panel.urls, to: browser.currentPath, replace: replace.state == .on)
         }
     }
 }
@@ -166,6 +169,7 @@ struct LaunchArguments {
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @Environment(BrowserState.self) private var browser
 
     var body: some View {
         List {
@@ -205,9 +209,9 @@ struct SidebarView: View {
     }
 
     private func place(_ title: String, _ path: String, _ icon: String) -> some View {
-        Button { model.navigate(path) } label: { Label(title, systemImage: icon).lineLimit(1) }
+        Button { browser.navigate(path) } label: { Label(title, systemImage: icon).lineLimit(1) }
             .buttonStyle(.plain)
-            .foregroundStyle(model.currentPath == path || model.currentPath.hasPrefix(path + "/")
+            .foregroundStyle(browser.currentPath == path || browser.currentPath.hasPrefix(path + "/")
                              ? Color.accentColor : Color.primary)
             .onHover { if $0 { model.loadTokenTip(path) } }
             .help(model.tokenTips[path] ?? path)
@@ -277,12 +281,13 @@ struct TokenMenu: View {
 
 struct FileListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(BrowserState.self) private var browser
     @State private var sortOrder = [KeyPathComparator(\FDPEntry.name)]
     @State private var dropTargeted = false
 
     var body: some View {
-        @Bindable var model = model
-        Table(model.entries.sorted(using: sortOrder), selection: $model.selection, sortOrder: $sortOrder) {
+        @Bindable var browser = browser
+        Table(browser.entries.sorted(using: sortOrder), selection: $browser.selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.name) { e in
                 Label(e.name, systemImage: e.isDirectory ? "folder.fill" : "doc")
                     .foregroundStyle(e.isDirectory ? Color.accentColor : Color.primary)
@@ -302,8 +307,8 @@ struct FileListView: View {
                 .width(min: 80, ideal: 90)
         }
         .contextMenu(forSelectionType: FDPEntry.ID.self) { ids in
-            if ids.count == 1, let e = model.entries.first(where: { $0.id == ids.first }), e.isDirectory {
-                Button("Open") { model.navigate(e.path) }
+            if ids.count == 1, let e = browser.entries.first(where: { $0.id == ids.first }), e.isDirectory {
+                Button("Open") { browser.navigate(e.path) }
             }
             Button("Copy URL") {
                 NSPasteboard.general.clearContents()
@@ -317,19 +322,19 @@ struct FileListView: View {
             if !ids.isEmpty {
                 Divider()
                 Button(ids.count == 1 ? "Delete..." : "Delete \(ids.count) Items...", role: .destructive) {
-                    model.requestDelete(ids.sorted())
+                    browser.requestDelete(ids.sorted())
                 }
             }
         } primaryAction: { ids in
-            if ids.count == 1, let e = model.entries.first(where: { $0.id == ids.first }), e.isDirectory {
-                model.navigate(e.path)
+            if ids.count == 1, let e = browser.entries.first(where: { $0.id == ids.first }), e.isDirectory {
+                browser.navigate(e.path)
             }
         }
         .overlay {
-            if model.listing {
-                ProgressView("Listing \(model.currentPath) ...")
-            } else if let err = model.listError {
-                ContentUnavailableView("Cannot list \(model.currentPath)", systemImage: "lock.trianglebadge.exclamationmark",
+            if browser.listing {
+                ProgressView("Listing \(browser.currentPath) ...")
+            } else if let err = browser.listError {
+                ContentUnavailableView("Cannot list \(browser.currentPath)", systemImage: "lock.trianglebadge.exclamationmark",
                                        description: Text(err))
             }
         }
@@ -343,7 +348,7 @@ struct FileListView: View {
                         urls.append(url)
                     }
                 }
-                await MainActor.run { if !urls.isEmpty { model.upload(urls, to: model.currentPath, replace: false) } }
+                await MainActor.run { if !urls.isEmpty { browser.upload(urls, to: browser.currentPath, replace: false) } }
             }
             return true
         }

@@ -13,18 +13,15 @@ struct FDPBrowserApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
+        // Every window and tab gets its own BrowserState (directory, listing,
+        // selection, history); the AppModel (client, tokens, transfers, log)
+        // is shared.
         WindowGroup("FDP Browser") {
-            ContentView()
-                .environment(model)
+            BrowserWindow(app: model)
                 .frame(minWidth: 1100, minHeight: 640)
         }
         .defaultSize(width: 1500, height: 900)
-        .commands {
-            CommandGroup(after: .newItem) {
-                Button("Refresh") { model.refresh() }.keyboardShortcut("r")
-                Button("Enclosing Folder") { model.goUp() }.keyboardShortcut(.upArrow, modifiers: .command)
-            }
-        }
+        .commands { BrowserCommands() }
 
         Window("MetaCat", id: "metacat") {
             MetaCatView().environment(model).frame(minWidth: 800, minHeight: 500)

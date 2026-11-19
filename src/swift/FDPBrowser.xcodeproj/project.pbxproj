@@ -12,6 +12,7 @@
 		347AF5FE7CCC5327BF63A9FF /* FDPBrowserApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D09D776369CC35918F1917C /* FDPBrowserApp.swift */; };
 		3FB1D8C2EC7551206C1B97C4 /* DeclareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68EDF2174DEE80388C6A6165 /* DeclareView.swift */; };
 		6B933D39388CCBDC716C47D5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19657BFC123EF0EB7CC2A4FC /* AppModel.swift */; };
+		71A19D592A8BA7A3F6F92076 /* BrowserState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4B2F5C10A50B89FD6DD40AE /* BrowserState.swift */; };
 		8377E13D8D817D3F914F7CB3 /* LibFDPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92038FDB51AAC4E0B612B67F /* LibFDPTests.swift */; };
 		D703E87F157287BD8EF57C87 /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85F36971E135B5D1B2EBA4A /* InspectorView.swift */; };
 		D778FA8EEE4BF6EDD002A465 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB229FE4AE7AB2438EAE0806 /* SettingsView.swift */; };
@@ -41,6 +42,7 @@
 		6F842349F922F7A14AFCCF3E /* FDPBrowser-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "FDPBrowser-Bridging-Header.h"; sourceTree = "<group>"; };
 		781CD4AE214F1EBF9F1F7268 /* FDPBrowserTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FDPBrowserTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		92038FDB51AAC4E0B612B67F /* LibFDPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibFDPTests.swift; sourceTree = "<group>"; };
+		B4B2F5C10A50B89FD6DD40AE /* BrowserState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserState.swift; sourceTree = "<group>"; };
 		B85F36971E135B5D1B2EBA4A /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
 		CB229FE4AE7AB2438EAE0806 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D06F03FC0FD65F4720D3AB96 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -94,6 +96,7 @@
 			isa = PBXGroup;
 			children = (
 				19657BFC123EF0EB7CC2A4FC /* AppModel.swift */,
+				B4B2F5C10A50B89FD6DD40AE /* BrowserState.swift */,
 				D6091D0ED3182EE43D286EDC /* LibFDP.swift */,
 			);
 			path = Core;
@@ -234,10 +237,11 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/fdp_app_version.h",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nif [ \"${FDP_SKIP_CMAKE}\" = \"YES\" ]; then echo \"FDP_SKIP_CMAKE=YES: not building libfdp\"; exit 0; fi\ncache=\"${FDP_BUILD_DIR}/CMakeCache.txt\"\nif [ ! -f \"$cache\" ]; then\n  echo \"error: ${FDP_BUILD_DIR} is not a configured CMake tree; run: cmake -S \\\"${SRCROOT}/../..\\\" -B \\\"${FDP_BUILD_DIR}\\\" (or ./bootstrap.sh)\"\n  exit 1\nfi\n# The cmake that configured the tree; Xcode's PATH lacks Homebrew.\ncmake=\"$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' \"$cache\")\"\n[ -x \"$cmake\" ] || cmake=\"$(PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\" command -v cmake)\"\n# Clean environment: Xcode exports MACOSX_DEPLOYMENT_TARGET, SDKROOT,\n# ARCHS ... which would change how clang builds the CMake tree.\nexec env -i HOME=\"$HOME\" USER=\"$USER\" TMPDIR=\"$TMPDIR\" LANG=\"${LANG:-en_US.UTF-8}\" \\\n    PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\" \\\n    \"$cmake\" --build \"${FDP_BUILD_DIR}\" --target fdp -j \"$(sysctl -n hw.ncpu)\"\n";
+			shellScript = "set -e\n# App version for the About panel: the repository's VERSION (as libfdp).\nversion=\"$(head -n 1 \"${SRCROOT}/../../VERSION\" | tr -d '[:space:]')\"\n[ -n \"$version\" ] || { echo \"error: ${SRCROOT}/../../VERSION is empty\"; exit 1; }\nmkdir -p \"${DERIVED_FILE_DIR}\"\nhdr=\"${DERIVED_FILE_DIR}/fdp_app_version.h\"\nprintf '#define FDP_APP_VERSION %s\\n' \"$version\" > \"$hdr.tmp\"\nif cmp -s \"$hdr.tmp\" \"$hdr\"; then rm -f \"$hdr.tmp\"; else mv \"$hdr.tmp\" \"$hdr\"; fi\nif [ \"${FDP_SKIP_CMAKE}\" = \"YES\" ]; then echo \"FDP_SKIP_CMAKE=YES: not building libfdp\"; exit 0; fi\ncache=\"${FDP_BUILD_DIR}/CMakeCache.txt\"\nif [ ! -f \"$cache\" ]; then\n  echo \"error: ${FDP_BUILD_DIR} is not a configured CMake tree; run: cmake -S \\\"${SRCROOT}/../..\\\" -B \\\"${FDP_BUILD_DIR}\\\" (or ./bootstrap.sh)\"\n  exit 1\nfi\n# The cmake that configured the tree; Xcode's PATH lacks Homebrew.\ncmake=\"$(sed -n 's/^CMAKE_COMMAND:INTERNAL=//p' \"$cache\")\"\n[ -x \"$cmake\" ] || cmake=\"$(PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\" command -v cmake)\"\n# Clean environment: Xcode exports MACOSX_DEPLOYMENT_TARGET, SDKROOT,\n# ARCHS ... which would change how clang builds the CMake tree.\nexec env -i HOME=\"$HOME\" USER=\"$USER\" TMPDIR=\"$TMPDIR\" LANG=\"${LANG:-en_US.UTF-8}\" \\\n    PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\" \\\n    \"$cmake\" --build \"${FDP_BUILD_DIR}\" --target fdp -j \"$(sysctl -n hw.ncpu)\"\n";
 		};
 		DE521AB688F27BCDFD7D1C7A /* Embed libfdp */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -256,7 +260,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ndest=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nmkdir -p \"$dest\"\n# libfdp.dylib, its SONAME link and the real file only (the build\n# tree may hold older libfdp.X.Y.Z.dylib files).\nreal=\"$(cd \"${FDP_BUILD_DIR}\" && readlink -f libfdp.dylib)\"\nfor f in \"${FDP_BUILD_DIR}\"/libfdp*.dylib; do\n  if [ -L \"$f\" ] || [ \"$(readlink -f \"$f\")\" = \"$real\" ]; then cp -a \"$f\" \"$dest/\"; fi\ndone\n";
+			shellScript = "set -e\ndest=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nmkdir -p \"$dest\"\n# libfdp.dylib, its SONAME link and the real file only (the build\n# tree may hold older libfdp.X.Y.Z.dylib files); drop copies an\n# earlier build left in the bundle.\nrm -f \"$dest\"/libfdp*.dylib\nreal=\"$(cd \"${FDP_BUILD_DIR}\" && readlink -f libfdp.dylib)\"\nfor f in \"${FDP_BUILD_DIR}\"/libfdp*.dylib; do\n  if [ -L \"$f\" ] || [ \"$(readlink -f \"$f\")\" = \"$real\" ]; then cp -a \"$f\" \"$dest/\"; fi\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -274,6 +278,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6B933D39388CCBDC716C47D5 /* AppModel.swift in Sources */,
+				71A19D592A8BA7A3F6F92076 /* BrowserState.swift in Sources */,
 				FBCF1CBB60A6996AB3921B28 /* ContentView.swift in Sources */,
 				3FB1D8C2EC7551206C1B97C4 /* DeclareView.swift in Sources */,
 				33B61B9D60980CC0CC891102 /* DiagnosticsView.swift in Sources */,
@@ -367,7 +372,6 @@
 					"$(FDP_BUILD_DIR)",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.15.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -389,6 +393,8 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FDPBrowser/Resources/Info.plist;
+				INFOPLIST_PREFIX_HEADER = "$(DERIVED_FILE_DIR)/fdp_app_version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -407,6 +413,8 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FDPBrowser/Resources/Info.plist;
+				INFOPLIST_PREFIX_HEADER = "$(DERIVED_FILE_DIR)/fdp_app_version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -519,7 +527,6 @@
 					"$(FDP_BUILD_DIR)",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -13,6 +13,13 @@ final class LibFDPTests: XCTestCase {
         XCTAssertFalse(FDPClient.version.isEmpty)
     }
 
+    /// The About panel shows CFBundleShortVersionString; the build phase sets
+    /// it from VERSION, so it must equal libfdp's version (was stuck at 0.15.0).
+    func testAppVersionMatchesLibfdp() {
+        let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertEqual(app, FDPClient.version)
+    }
+
     func testConfigRoundTrip() throws {
         let c = try client()
         try c.setConfig("transfer.parallel", "7")
@@ -107,7 +114,7 @@ final class NavigationTests: XCTestCase {
     }
 
     func testFailureOfSupersededNavigationIsIgnored() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let a = m.beginNavigation("/amsc/A")
         let b = m.beginNavigation("/amsc/B")
         let f = entry("/amsc/B/f")
@@ -117,11 +124,11 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(m.entries, [f])
         XCTAssertNil(m.listError)
         XCTAssertFalse(m.listing)
-        XCTAssertTrue(m.log.last?.contains("A failed") ?? false)   // still logged
+        XCTAssertTrue(m.app.log.last?.contains("A failed") ?? false)   // still logged
     }
 
     func testOlderRefreshOfSamePathIsIgnored() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let r1 = m.beginNavigation("/amsc/B", recordHistory: false)
         let r2 = m.beginNavigation("/amsc/B", recordHistory: false)
         let f = entry("/amsc/B/f")
@@ -139,7 +146,7 @@ final class NavigationTests: XCTestCase {
     /// Delete from the file context menu: confirmation first, nothing removed
     /// until deletePending(); cancelling clears the request.
     func testDeleteNeedsConfirmation() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         XCTAssertTrue(m.pendingDelete.isEmpty)
         m.requestDelete(["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
         XCTAssertEqual(m.pendingDelete, ["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
@@ -147,8 +154,34 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(m.pendingDelete.isEmpty)
     }
 
+    /// Each window/tab has its own BrowserState: navigating, selecting or
+    /// asking to delete in one leaves the other alone; both share AppModel.
+    func testWindowsAreIndependent() {
+        let app = AppModel()
+        let w1 = BrowserState(app: app, path: "/amsc/public")
+        let w2 = BrowserState(app: app, path: w1.currentPath)   // new tab opened from w1
+        app.register(w1)
+        app.register(w2)
+        let n1 = w1.beginNavigation("/amsc/dune")
+        w1.finishNavigation(n1, path: "/amsc/dune", entries: [entry("/amsc/dune/a")], error: nil)
+        w1.selection = ["/amsc/dune/a"]
+        w1.requestDelete(["/amsc/dune/a"])
+        XCTAssertEqual(w1.currentPath, "/amsc/dune")
+        XCTAssertEqual(w2.currentPath, "/amsc/public")
+        XCTAssertTrue(w2.entries.isEmpty && w2.selection.isEmpty && w2.pendingDelete.isEmpty)
+        XCTAssertEqual(w1.history, ["/amsc/public"])
+        XCTAssertTrue(w2.history.isEmpty)
+        // the active window's directory follows its navigation; another window's does not
+        app.activate(w2)
+        _ = w1.beginNavigation("/amsc/mu2e")
+        XCTAssertEqual(app.activePath, "/amsc/public")
+        app.activate(w1)
+        XCTAssertEqual(app.activePath, "/amsc/mu2e")
+        XCTAssertTrue(w1.app === w2.app)
+    }
+
     func testCurrentFailureIsShown() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let c = m.beginNavigation("/amsc/C")
         m.finishNavigation(c, path: "/amsc/C", entries: [], error: "denied")
         XCTAssertEqual(m.listError, "denied")
