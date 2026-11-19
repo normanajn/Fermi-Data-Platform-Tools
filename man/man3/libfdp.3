@@ -181,6 +181,8 @@ class Client {
     Entry stat(const std::string &, bool with_checksum = false);
     bool exists(const std::string &);
     std::vector<Entry> list(const std::string &, bool recursive = false);
+    std::vector<Entry> walk(const std::string &, int max_depth = -1,
+                            std::map<std::string, std::string> *errors = nullptr);
     void mkdir(const std::string &, bool parents = false);
     TransferResult remove(const std::string &, bool recursive = false, bool dry_run = false);
     TransferResult get(const std::vector<std::string> &remotes, const std::string &local_dest, const TransferOptions &);
@@ -189,6 +191,18 @@ class Client {
               const TransferOptions & = {});
 };
 .fi
+.PP
+.B Client::walk
+lists \fIremote\fP recursively down to \fImax_depth\fP levels (< 0: no
+limit; 1: the same entries as \fBlist\fP) and returns the entries in
+pre-order, each directory directly before its contents.  Unlike
+\fBlist\fP(..., true), which descends one directory at a time, the
+directories of one level are listed concurrently (\fBtransfer.parallel\fP
+OpenMP threads), and the depth limit stops the PROPFINDs rather than
+filtering their results.  A failure on \fIremote\fP itself throws; with
+\fIerrors\fP given, a subdirectory that cannot be listed is recorded as
+path \(-> message and the walk continues, otherwise its exception is
+rethrown.  Used by \fBfdp\-tree\fP(1).
 .PP
 .B get
 and

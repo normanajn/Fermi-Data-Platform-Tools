@@ -1,4 +1,4 @@
-#compdef fdp-cd fdp-pwd fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-token fdp-diag fdp-globus
+#compdef fdp-cd fdp-pwd fdp-ls fdp-tree fdp-get fdp-put fdp-cp fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-token fdp-diag fdp-globus
 # _fdp - zsh completion for the Fermi Data Platform tools (fdp-*).
 #
 # Options come from `TOOL --complete-options` (cached per shell), remote
@@ -62,7 +62,7 @@ _fdp_value() {
     FILE) _files ;;
     DIR) _files -/ ;;
     *'|'*)   # alternatives such as webdav|xrootd
-      if [[ $vname != *[^a-z\|]* ]]; then compadd -- ${(s:|:)vname}; else _message $vname; fi ;;
+      if [[ $vname != *[^a-z0-9\|]* ]]; then compadd -- ${(s:|:)vname}; else _message $vname; fi ;;
     *) _message $vname ;;
   esac
 }
@@ -140,11 +140,11 @@ _fdp() {
   case $tool in
     fdp-cd) (( n == 0 )) && _fdp_remote -d ;;
     fdp-pwd) ;;
-    fdp-ls|fdp-rm|fdp-stat|fdp-mkdir|fdp-tpc|fdp-diag) _fdp_remote ;;
+    fdp-ls|fdp-tree|fdp-rm|fdp-stat|fdp-mkdir|fdp-tpc|fdp-diag) _fdp_remote ;;
     fdp-get)
       if (( n == 0 )); then _fdp_remote
       else _alternative 'remote:FDP path:_fdp_remote' 'local:local destination:_files'; fi ;;
-    fdp-put)
+    fdp-put|fdp-cp)
       if (( n == 0 )); then _files
       else _alternative 'local:local file:_files' 'remote:FDP destination:_fdp_remote'; fi ;;
     fdp-token)

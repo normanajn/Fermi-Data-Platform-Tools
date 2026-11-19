@@ -32,7 +32,7 @@
     </choice>
     <choice id="cli" title="Command-line tools"
             enabled="choices['app'].selected" selected="choices['app'].selected"
-            description="Links fdp-ls, fdp-cd, fdp-pwd, fdp-get, fdp-put, fdp-rm, fdp-mkdir, fdp-stat, fdp-tpc, fdp-meta, fdp-globus, fdp-token and fdp-diag into /usr/local/bin (they run from inside the application), plus fdp-uninstall, the man pages, zsh and bash completion and an example fdp.yaml under /usr/local.">
+            description="Links fdp-ls, fdp-tree, fdp-cd, fdp-pwd, fdp-get, fdp-put, fdp-cp, fdp-rm, fdp-mkdir, fdp-stat, fdp-tpc, fdp-meta, fdp-globus, fdp-token and fdp-diag into /usr/local/bin (they run from inside the application), plus fdp-uninstall, the man pages, zsh and bash completion and an example fdp.yaml under /usr/local.">
         <pkg-ref id="io.github.normanajn.fdpbrowser.cli"/>
     </choice>
 

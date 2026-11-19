@@ -151,7 +151,7 @@ HTGETTOKEN="$(abspath "${HTGETTOKEN:-$CMAKE_BUILD/htgettoken-dist/htgettoken}")"
 OUT="$(abspath "${OUT:-$ROOT/dist}")"
 PKGRES="$ROOT/packaging/macos"
 ICONSET="$ROOT/src/swift/FDPBrowser/Resources/Assets.xcassets/AppIcon.appiconset"
-CLI_TOOLS="fdp-ls fdp-cd fdp-pwd fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-globus fdp-token fdp-diag"
+CLI_TOOLS="fdp-ls fdp-tree fdp-cd fdp-pwd fdp-get fdp-put fdp-cp fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta fdp-globus fdp-token fdp-diag"
 PY="$ROOT/venv/bin/python"
 [ -x "$PY" ] || PY="$(command -v python3)"
 

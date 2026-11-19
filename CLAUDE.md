@@ -21,10 +21,12 @@ role.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
 source venv/bin/activate                      # htgettoken on PATH
 build/fdp-diag                                # endpoints, htgettoken, tokens
 build/fdp-ls -l /amsc/public/treasure/aoj/data
+build/fdp-tree -L 2 /amsc/public                 # tree view (Client::walk, level-parallel)
 build/fdp-cd /amsc/dune/scratch/$USER && build/fdp-pwd   # relative paths now resolve there
 build/fdp-token get --role duneread               # browser login the first time
 build/fdp-get -R /amsc/public/treasure/aoj ./aoj
 build/fdp-put -R ./results /amsc/dune/scratch/$USER/     # dunewrite
+build/fdp-cp results.h5 /amsc/nova/scratch/$USER/r.h5     # cp rules: DEST required
 build/fdp-meta generate --data-directory /amsc/dune/scratch/$USER/results --namespace dune_x --dataset r1 -o m.json
 build/fdp-meta login && build/fdp-meta declare --namespace dune_x --dataset r1 --metadatafile m.json
 ./start-fdp-qt.sh  /  ./stop-fdp-qt.sh
@@ -41,7 +43,8 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
   manager running htgettoken, JSON, diagnostics, C ABI), `src/cpp/storage`
   (WebDAV via libcurl + Boost.PropertyTree, XRootD via XrdCl, TPC),
   `src/cpp/meta` (MetaCat REST, AmSC helpers), `src/cpp/globus`,
-  `src/cpp/cli` (one executable per tool, Boost.Program_options),
+  `src/cpp/cli` (one executable per tool, Boost.Program_options; fdp-put and
+  fdp-cp share `upload_main` in common_cli),
   `src/cpp/qt` (fdp-qt), `src/swift` (XcodeGen project, FDP Browser),
   `python/bindings.cpp` + `src/fdptools` (Python).
 - Relative remote paths resolve against `storage.cwd` (`Location::parse`),

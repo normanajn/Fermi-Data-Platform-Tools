@@ -27,6 +27,12 @@ else:
 if _found:
     sys.path.insert(0, _found)
     import fdptools  # noqa: E402  (fails loudly if the extension is broken)
+    # An editable install (scikit-build-core's meta-path finder) outranks
+    # sys.path and would silently test a stale extension.
+    _native_file = os.path.realpath(fdptools._native.__file__)
+    if not _native_file.startswith(os.path.realpath(_found) + os.sep):
+        raise RuntimeError("fdptools._native comes from %s, not the build under test %s "
+                           "(pip uninstall fdptools?)" % (_native_file, _found))
 else:
     fdptools = pytest.importorskip("fdptools")
 
@@ -61,6 +67,21 @@ def test_ls_stat_read(fdp):
     with pytest.raises(fdptools.FDPError) as ei:
         fdp.stat("/amsc/public/nope")
     assert fdptools.error_code(ei.value) == 5
+
+
+def test_walk(fdp, mock):
+    base = mock.root / "amsc" / "public" / "dune"
+    (base / "s" / "t").mkdir(parents=True)
+    (base / "s" / "t" / "f").write_bytes(b"f")
+    entries, errors = fdp.walk("/amsc/public/dune")
+    assert [e.path for e in entries] == ["/amsc/public/dune/hello.txt", "/amsc/public/dune/s",
+                                         "/amsc/public/dune/s/t", "/amsc/public/dune/s/t/f"]
+    assert errors == {}
+    entries, _ = fdp.walk("/amsc/public/dune", max_depth=2)
+    assert [e.name for e in entries] == ["hello.txt", "s", "t"]
+    mock.state.deny_propfind.add("/amsc/public/dune/s")
+    entries, errors = fdp.walk("/amsc/public/dune")
+    assert list(errors) == ["/amsc/public/dune/s"] and len(entries) == 2
 
 
 def test_get_put_with_progress(fdp, tmp_path, mock):

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The fdp-* tool suite · FDP Tools</title>
-  <meta name="description" content="The thirteen fdp-* command-line tools: listing, transfers, working directory, third-party copy, MetaCat, Globus, tokens and diagnostics.">
+  <meta name="description" content="The fifteen fdp-* command-line tools: listing, transfers, working directory, third-party copy, MetaCat, Globus, tokens and diagnostics.">
   <link rel="canonical" href="https://fdp.andrewnorman.org/tools.html">
   <link rel="stylesheet" href="assets/site.css">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -29,7 +29,7 @@
   </header>
   <main id="main" class="content">
 <h1>The <code>fdp-*</code> tool suite</h1>
-<p class="lead">Thirteen command-line tools share one library, one configuration and one set of options.
+<p class="lead">Fifteen command-line tools share one library, one configuration and one set of options.
 Every tool has a man page (<code>man fdp-get</code>) and <code>--help</code>.</p>
 
 <div class="table-wrap"><table>
@@ -37,9 +37,11 @@ Every tool has a man page (<code>man fdp-get</code>) and <code>--help</code>.</p
   <tbody>
     <tr><td><a href="#paths"><code>fdp-cd</code>, <code>fdp-pwd</code></a></td><td>remote working directory for relative paths</td></tr>
     <tr><td><a href="#list"><code>fdp-ls</code></a></td><td>list directories (<code>-l</code>, <code>-R</code>, <code>-H</code>, <code>-d</code>, <code>--json</code>)</td></tr>
+    <tr><td><a href="#tree"><code>fdp-tree</code></a></td><td>recursive tree view (<code>-L</code>, <code>-d</code>, <code>--du</code>, <code>--json</code>)</td></tr>
     <tr><td><a href="#list"><code>fdp-stat</code></a></td><td>size, time, checksums and URLs of a file</td></tr>
     <tr><td><a href="#get"><code>fdp-get</code></a></td><td>download files or directories, adler32-verified</td></tr>
     <tr><td><a href="#put"><code>fdp-put</code></a></td><td>upload files or directories, checksum sent with the upload</td></tr>
+    <tr><td><a href="#put"><code>fdp-cp</code></a></td><td>upload with <code>cp</code> rules: explicit, required destination</td></tr>
     <tr><td><a href="#dirs"><code>fdp-mkdir</code>, <code>fdp-rm</code></a></td><td>create and remove directories and files</td></tr>
     <tr><td><a href="#tpc"><code>fdp-tpc</code></a></td><td>WebDAV third-party copy between another dCache and FDP</td></tr>
     <tr><td><a href="#meta"><code>fdp-meta</code></a></td><td>MetaCat: query, generate, validate, declare, update</td></tr>
@@ -77,6 +79,21 @@ adler32:  be111976
 url:      https://amsc.fnal.gov:2880/amsc/public/treasure/aoj/data/RunG_batch0.h5
 xrootd:   root://amsc.fnal.gov//amsc/public/treasure/aoj/data/RunG_batch0.h5</code></pre>
 
+<h2 id="tree">Tree view</h2>
+<pre><code>fdp-tree                                       # the working directory
+fdp-tree -L 2 -H --du --dirsfirst /amsc/public # two levels, sizes, directory totals
+fdp-tree -d /amsc/nova                         # directories only
+fdp-tree --json /amsc/mu2e                     # nested JSON</code></pre>
+<pre><code>/amsc/public/treasure/aoj/
+└── data/
+    ├── RunG_batch0.h5
+    …
+    └── RunH_batch9.h5
+
+1 directory, 80 files</code></pre>
+<p>The directories of each level are listed in parallel; <code>-L</code> stops the traversal, so use it on
+large areas.  An unreadable subdirectory is marked <code>[error opening dir: …]</code> and the exit status is 12.</p>
+
 <h2 id="get">Downloading</h2>
 <pre><code>fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5        # into the current directory
 fdp-get -R -j 8 /amsc/public/treasure/aoj/data ./aoj-data    # recursive, 8 files in parallel
@@ -98,6 +115,11 @@ fdp-put --replace results.h5 /amsc/dune/scratch/$USER/results.h5</code></pre>
 rejects a corrupted transfer, and size and checksum are compared again afterwards.  In recursive uploads a
 symbolic link to a file is uploaded under the link's name; links to directories and dangling links are
 skipped and reported; nothing is ever written outside the destination.</p>
+<p><code>fdp-cp</code> is the same upload with <code>cp</code> argument rules: the destination is the last
+argument and is required, so a script never depends on the <code>fdp-cd</code> directory.</p>
+<pre><code>fdp-cp run42.art /amsc/mu2e/scratch/$USER/run42_v2.art      # one file, new name
+fdp-cp a.h5 b.h5 /amsc/nova/scratch/$USER/batch1/           # into a directory
+fdp-cp -R ./results /amsc/nova/scratch/$USER/</code></pre>
 
 <h2 id="dirs">Directories and removal</h2>
 <pre><code>fdp-mkdir -p /amsc/dune/scratch/$USER/run43/raw
@@ -187,8 +209,8 @@ fdp-token get --role dune&lt;TAB&gt;   # duneread  dunewrite</code></pre>
 
   </main>
   <footer class="site-footer">
-    <p>Fermi Data Platform Tools 0.15.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
-       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-10-27</p>
+    <p>Fermi Data Platform Tools 0.17.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-11-19</p>
   </footer>
 </body>
 </html>

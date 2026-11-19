@@ -48,7 +48,7 @@ std::cout &lt;&lt; r.done() &lt;&lt; " done, " &lt;&lt; r.failed() &lt;&lt; " fa
   <thead><tr><th>Header</th><th>Main types and functions</th></tr></thead>
   <tbody>
     <tr><td><code>fdp/config.hpp</code></td><td><code>Config</code>: <code>load()</code>, <code>set(key, value)</code>, <code>get(key)</code>, <code>to_yaml()</code>, <code>roles_for(project)</code></td></tr>
-    <tr><td><code>fdp/client.hpp</code></td><td><code>Client</code>: <code>list</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>remove</code>, <code>mkdir</code>, <code>read</code>, <code>location</code>, <code>reconfigure</code>, <code>tokens()</code></td></tr>
+    <tr><td><code>fdp/client.hpp</code></td><td><code>Client</code>: <code>list</code>, <code>walk</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>remove</code>, <code>mkdir</code>, <code>read</code>, <code>location</code>, <code>reconfigure</code>, <code>tokens()</code></td></tr>
     <tr><td><code>fdp/storage.hpp</code></td><td><code>Location</code> (URL/path parsing), <code>Entry</code>, <code>TransferOptions</code>, <code>TransferResult</code>, <code>Progress</code></td></tr>
     <tr><td><code>fdp/token.hpp</code></td><td><code>TokenManager</code>: <code>get</code>, <code>cached</code>, <code>for_path</code>, <code>choose</code>, <code>discover</code>, <code>role_for</code>; <code>TokenInfo</code>, <code>decode_token</code></td></tr>
     <tr><td><code>fdp/metacat.hpp</code></td><td><code>MetaCat</code> REST client; <code>amsc::generate_local</code>, <code>generate_remote</code>, <code>generate_remote_selection</code>, <code>validate</code>, <code>dataset_metadata</code></td></tr>
@@ -66,7 +66,7 @@ fdp_client *c = fdp_client_new("", "", &amp;err);
 if (fdp_list(c, "/amsc/public", 0, &amp;json, &amp;err) == 0) puts(json);
 fdp_free(json); fdp_free(err); fdp_client_free(c);</code></pre>
 <p>Groups: client and configuration (<code>fdp_client_new</code>, <code>fdp_config_get/set/yaml/save</code>,
-<code>fdp_set_login_mode</code>, <code>fdp_set_output_callback</code>); storage (<code>fdp_list</code>,
+<code>fdp_set_login_mode</code>, <code>fdp_set_output_callback</code>); storage (<code>fdp_list</code>, <code>fdp_walk</code>,
 <code>fdp_stat</code>, <code>fdp_mkdir</code>, <code>fdp_remove</code>, <code>fdp_get</code>, <code>fdp_put</code> with
 progress and cancel callbacks); tokens (<code>fdp_role_for</code>, <code>fdp_token_for</code>,
 <code>fdp_token_status</code>, <code>fdp_token_get</code>, <code>fdp_token_destroy</code>, <code>fdp_roles</code>,
@@ -85,7 +85,7 @@ rec = fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")<
 <div class="table-wrap"><table>
   <thead><tr><th>Object</th><th>Methods</th></tr></thead>
   <tbody>
-    <tr><td><code>FDP</code></td><td><code>ls</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>rm</code>, <code>mkdir</code>, <code>read_bytes</code>, <code>role_for</code>, <code>token_for</code>, <code>token</code>, <code>cached_token</code>, <code>tokens</code>, <code>diagnostics</code>, <code>third_party_copy</code>, <code>reconfigure</code></td></tr>
+    <tr><td><code>FDP</code></td><td><code>ls</code>, <code>walk</code>, <code>stat</code>, <code>exists</code>, <code>get</code>, <code>put</code>, <code>rm</code>, <code>mkdir</code>, <code>read_bytes</code>, <code>role_for</code>, <code>token_for</code>, <code>token</code>, <code>cached_token</code>, <code>tokens</code>, <code>diagnostics</code>, <code>third_party_copy</code>, <code>reconfigure</code></td></tr>
     <tr><td><code>FDP.metacat</code></td><td><code>login</code>, <code>logout</code>, <code>session</code>, <code>namespaces</code>, <code>datasets</code>, <code>dataset</code>, <code>dataset_files</code>, <code>file</code>, <code>query</code>, <code>find_by_path</code>, <code>create_namespace</code>, <code>create_dataset</code>, <code>declare_files</code>, <code>update_file_meta</code>, <code>generate</code>, <code>generate_selection</code>, <code>validate</code></td></tr>
     <tr><td><code>Config</code>, <code>Client</code>, <code>TokenManager</code></td><td>the C++ classes, for fine control</td></tr>
   </tbody>
@@ -113,8 +113,8 @@ HTTPS by CloudFront; unknown paths return <code>404.html</code> with status 404.
 
   </main>
   <footer class="site-footer">
-    <p>Fermi Data Platform Tools 0.15.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
-       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-10-27</p>
+    <p>Fermi Data Platform Tools 0.17.0 · <a href="https://github.com/normanajn/Fermi-Data-Platform-Tools">source</a> (private) ·
+       <a href="about.html">about</a> · <a href="api.html">API</a> · <a href="sitemap.html">sitemap</a> · built 2026-11-19</p>
   </footer>
 </body>
 </html>

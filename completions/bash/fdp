@@ -83,7 +83,7 @@ _fdp_value() {
         FILE) _fdp_local ;;
         DIR) _fdp_local -d ;;
         *'|'*)   # alternatives such as webdav|xrootd
-            if [[ $2 != *[^a-z\|]* ]]; then
+            if [[ $2 != *[^a-z0-9\|]* ]]; then
                 local a
                 local -a alts
                 IFS='|' read -r -a alts <<<"$2"
@@ -210,11 +210,11 @@ _fdp_main() {
     case $tool in
         fdp-cd) ((n == 0)) && _fdp_remote -d ;;
         fdp-pwd) ;;
-        fdp-ls | fdp-rm | fdp-stat | fdp-mkdir | fdp-tpc | fdp-diag) _fdp_remote ;;
+        fdp-ls | fdp-tree | fdp-rm | fdp-stat | fdp-mkdir | fdp-tpc | fdp-diag) _fdp_remote ;;
         fdp-get)
             _fdp_remote
             ((n > 0)) && _fdp_local ;;
-        fdp-put)
+        fdp-put | fdp-cp)
             _fdp_local
             ((n > 0)) && _fdp_remote ;;
         fdp-token)
@@ -234,5 +234,5 @@ _fdp_main() {
     return 0
 }
 
-complete -o filenames -F _fdp fdp-cd fdp-pwd fdp-ls fdp-get fdp-put fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta \
+complete -o filenames -F _fdp fdp-cd fdp-pwd fdp-ls fdp-tree fdp-get fdp-put fdp-cp fdp-rm fdp-mkdir fdp-stat fdp-tpc fdp-meta \
     fdp-token fdp-diag fdp-globus

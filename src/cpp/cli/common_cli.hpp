@@ -87,6 +87,13 @@ private:
 // when verbose), then a summary.  Returns the exit status.
 int report(const TransferResult &r, const Common &c, const char *verb);
 
+// Body of fdp-put and fdp-cp: upload SOURCE... to DEST.  With
+// dest_required (fdp-cp) the last argument is always DEST and at least two
+// arguments are needed; otherwise (fdp-put) DEST defaults to the fdp-cd
+// directory when only one argument is given.
+int upload_main(int argc, char **argv, const char *prog, const char *synopsis, const char *description,
+                bool dest_required);
+
 bool stderr_is_tty();
 std::string format_entry_long(const Entry &e, bool human);
 

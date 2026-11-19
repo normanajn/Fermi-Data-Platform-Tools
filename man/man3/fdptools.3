@@ -35,6 +35,13 @@ set the htgettoken login mode.
 List entries (Entry objects:
 .BR path ", " name ", " type ", " size ", " mtime ", " checksums ", " is_dir ).
 .TP
+.BI walk( path= \(dq.\(dq ", max_depth=-1" )
+Recursive listing down to \fImax_depth\fP levels (\-1: all), directories
+of one level listed in parallel.  Returns \fB(entries, errors)\fP: the
+entries in pre-order (each directory before its contents) and a dict of
+unreadable directory \(-> error message.  Example:
+\fBentries, errors = fdp.walk("/amsc/nova", max_depth=2)\fP.
+.TP
 .BI stat( path ", with_checksum=False)" ", exists(" path ), " read_bytes(" path )
 Single entry, existence test, whole-file read into bytes.
 .TP
@@ -77,7 +84,7 @@ WebDAV COPY; returns a TransferItem.
 .B fdp.client
 The underlying
 .B fdptools.Client
-.RB ( list ", " stat ", " get ", " put ", " remove ", " mkdir ", " read_bytes ", " tokens() ).
+.RB ( list ", " walk ", " stat ", " get ", " put ", " remove ", " mkdir ", " read_bytes ", " tokens() ).
 .SH METACAT
 .B fdp.metacat
 is a

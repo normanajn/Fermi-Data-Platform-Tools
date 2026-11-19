@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-10-27 (version 0.15.0, website deployed).  Phases follow the approved plan;
+Last updated: 2026-11-19 (version 0.17.0 on main, uncommitted: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,18 @@ Last updated: 2026-10-27 (version 0.15.0, website deployed).  Phases follow the 
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.17.0: `fdp-tree` (recursive tree view of the fdp-cd directory or given
+paths; `-L`, `-d`, `-a`, `-s/-H`, `--du`, `-D`, `-f`, `--dirsfirst`,
+`--charset`, nested `--json`) on the new library call `Client::walk`
+(level-parallel, depth-limited, per-directory errors; C ABI `fdp_walk`,
+Python `FDP.walk`), and `fdp-cp` (upload with cp(1) rules, DEST required;
+shares `upload_main` with fdp-put) (D48, D49).  Man pages, completion, USAGE,
+website updated; mock and live read tests pass on macOS.  New roles verified
+2026-11-19: novaread/novawrite/mu2eread/mu2ewrite issued by vault (Kerberos),
+scopes as expected, read access to /amsc/nova and /amsc/mu2e over WebDAV and
+XRootD.  Pending: live `fdp-cp`/write test with novawrite/mu2ewrite; Linux
+and Windows runs of 0.17.0.
 
 0.15.0: documentation website (D46) in `web/` (overview, tools, tokens, GUIs,
 install for macOS/Linux/Windows, API, about, sitemap), built by

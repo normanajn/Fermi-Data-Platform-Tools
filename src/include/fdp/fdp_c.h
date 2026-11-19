@@ -68,6 +68,11 @@ FDP_API void fdp_set_output_callback(fdp_client *client, fdp_line_fn fn, void *u
 
 /* Storage.  Paths: /amsc/..., relative to /amsc, or https/davs/root URLs. */
 FDP_API int fdp_list(fdp_client *client, const char *path, int recursive, char **json, char **error);
+/* Depth-limited recursive listing (max_depth < 0: unlimited; 1: as fdp_list).
+ * json: {"entries":[...pre-order...], "errors":{"<dir path>":"<message>",..}};
+ * a subdirectory that cannot be listed goes to "errors", only a failure on
+ * path itself returns an error code. */
+FDP_API int fdp_walk(fdp_client *client, const char *path, int max_depth, char **json, char **error);
 FDP_API int fdp_stat(fdp_client *client, const char *path, int with_checksum, char **json, char **error);
 FDP_API int fdp_mkdir(fdp_client *client, const char *path, int parents, char **error);
 FDP_API int fdp_remove(fdp_client *client, const char *path, int recursive, int dry_run, char **json, char **error);

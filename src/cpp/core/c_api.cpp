@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 
@@ -196,6 +197,20 @@ void fdp_set_output_callback(fdp_client *c, fdp_line_fn fn, void *user) {
 int fdp_list(fdp_client *c, const char *path, int recursive, char **json, char **error) {
     return guard(error, [&] {
         set_out(json, fdp::entries_to_json(c->client->list(str(path), recursive != 0)));
+        return 0;
+    });
+}
+
+int fdp_walk(fdp_client *c, const char *path, int max_depth, char **json, char **error) {
+    return guard(error, [&] {
+        std::map<std::string, std::string> errs;
+        auto entries = c->client->walk(str(path), max_depth, &errs);
+        object o;
+        o["entries"] = fdp::json::parse(fdp::entries_to_json(entries), "entries");
+        object eo;
+        for (const auto &[k, v] : errs) eo[k] = v;
+        o["errors"] = std::move(eo);
+        set_out(json, fdp::json::serialize(o));
         return 0;
     });
 }

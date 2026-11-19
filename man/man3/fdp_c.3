@@ -20,6 +20,7 @@ void \fBfdp_set_login_mode\fP(fdp_client *c, int interactive, int headless);
 void \fBfdp_set_output_callback\fP(fdp_client *c, fdp_line_fn fn, void *user);
 .PP
 int \fBfdp_list\fP(fdp_client *c, const char *path, int recursive, char **json, char **error);
+int \fBfdp_walk\fP(fdp_client *c, const char *path, int max_depth, char **json, char **error);
 int \fBfdp_stat\fP(fdp_client *c, const char *path, int with_checksum, char **json, char **error);
 int \fBfdp_mkdir\fP(fdp_client *c, const char *path, int parents, char **error);
 int \fBfdp_remove\fP(fdp_client *c, const char *path, int recursive, int dry_run, char **json, char **error);
@@ -122,6 +123,13 @@ restores terminal output.
 .TP
 .B fdp_list
 Array of entries (see JSON below); recursive lists the whole tree.
+.TP
+.B fdp_walk
+Depth-limited recursive listing (\fImax_depth\fP < 0: no limit; 1: as
+\fBfdp_list\fP), directories of one level listed in parallel:
+\fB{"entries":[...],"errors":{"\fP\fIdir\fP\fB":"\fP\fImessage\fP\fB"}}\fP with the
+entries in pre-order.  An unreadable subdirectory goes to \fB"errors"\fP;
+only a failure on \fIpath\fP itself returns an error code.
 .TP
 .B fdp_stat
 One entry.

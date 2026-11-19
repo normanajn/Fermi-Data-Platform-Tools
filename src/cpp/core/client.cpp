@@ -6,6 +6,7 @@
 #include "util.hpp"
 
 #include <chrono>
+#include <exception>
 #include <filesystem>
 #include <set>
 
@@ -101,6 +102,70 @@ std::vector<Entry> Client::list(const std::string &remote, bool recursive) {
             for (auto it = kids.rbegin(); it != kids.rend(); ++it) stack.push_back(std::move(*it));
         }
     }
+    return out;
+}
+
+std::vector<Entry> Client::walk(const std::string &remote, int max_depth, std::map<std::string, std::string> *errors) {
+    State &s = state();
+    Location loc = Location::parse(remote, s.config);
+    auto &be = s.backend(loc.protocol);
+    std::map<std::string, std::vector<Entry>> children;   // directory path -> its entries
+    children[loc.path] = be.list(loc);
+    std::vector<std::string> level{loc.path};
+    std::map<std::string, std::string> failed;
+    for (int depth = 1; max_depth < 0 || depth < max_depth; ++depth) {
+        std::vector<std::string> next;
+        for (const auto &dir : level)
+            for (const auto &e : children[dir])
+                if (e.is_dir() && e.path != dir) next.push_back(e.path);
+        if (next.empty()) break;
+        int n = static_cast<int>(next.size());
+        std::vector<std::vector<Entry>> lists(next.size());
+        std::vector<std::string> errs(next.size());
+        std::vector<std::exception_ptr> bad(next.size());
+        auto one = [&](int k) {
+            Location child = loc;
+            child.path = next[static_cast<size_t>(k)];
+            try {
+                lists[static_cast<size_t>(k)] = be.list(child);
+            } catch (const std::exception &e) {
+                errs[static_cast<size_t>(k)] = e.what();
+                bad[static_cast<size_t>(k)] = std::current_exception();
+            }
+        };
+#if defined(_OPENMP)
+        int threads = std::max(1, std::min(s.config.parallel, n));
+#  pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
+        for (int k = 0; k < n; ++k) one(k);
+#else
+        for (int k = 0; k < n; ++k) one(k);
+#endif
+        for (size_t k = 0; k < next.size(); ++k) {
+            if (bad[k]) {
+                if (!errors) std::rethrow_exception(bad[k]);
+                failed[next[k]] = errs[k];
+            }
+            children[next[k]] = std::move(lists[k]);
+        }
+        level = std::move(next);
+    }
+    // Assemble pre-order from the per-directory listings.
+    std::vector<Entry> out;
+    std::vector<const Entry *> stack;
+    auto push_kids = [&](const std::string &dir) {
+        auto it = children.find(dir);
+        if (it == children.end()) return;
+        for (auto e = it->second.rbegin(); e != it->second.rend(); ++e)
+            if (e->path != dir) stack.push_back(&*e);
+    };
+    push_kids(loc.path);
+    while (!stack.empty()) {
+        const Entry *e = stack.back();
+        stack.pop_back();
+        out.push_back(*e);
+        if (e->is_dir()) push_kids(e->path);
+    }
+    if (errors) errors->insert(failed.begin(), failed.end());
     return out;
 }
 

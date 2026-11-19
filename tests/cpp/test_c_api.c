@@ -64,6 +64,9 @@ int main(void) {
     CHECK(fdp_config_set(c, "transfer.timeout", "5", &err) == FDP_OK);
     CHECK(fdp_list(c, "/amsc/public", 0, &out, &err) == FDP_E_NETWORK);
     fdp_free(err);
+    err = NULL;
+    CHECK(fdp_walk(c, "/amsc/public", 2, &out, &err) == FDP_E_NETWORK);
+    fdp_free(err);
 
     CHECK(fdp_config_yaml(c, &out, NULL) == FDP_OK && strstr(out, "127.0.0.1:9"));
     fdp_free(out);

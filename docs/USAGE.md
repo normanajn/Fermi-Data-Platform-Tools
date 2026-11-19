@@ -1,7 +1,7 @@
 # Using the Fermi Data Platform tools
 
 This guide is organised by task. Every example is a complete command line.
-Man pages: `fdp-completion(7)`, `fdp-cd(1)`, `fdp-pwd(1)`, `fdp-ls(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
+Man pages: `fdp-completion(7)`, `fdp-cd(1)`, `fdp-pwd(1)`, `fdp-ls(1)`, `fdp-tree(1)`, `fdp-get(1)`, `fdp-put(1)`, `fdp-cp(1)`, `fdp-rm(1)`, `fdp-mkdir(1)`,
 `fdp-stat(1)`, `fdp-tpc(1)`, `fdp-meta(1)`, `fdp-token(1)`, `fdp-diag(1)`,
 `libfdp(3)`, `fdp_c(3)`, `fdptools(3)`. Read them in place with:
 
@@ -103,6 +103,32 @@ fdp-stat /amsc/public/treasure/aoj/data/RunG_batch0.h5
 `fdp-stat` prints the size, the modification time, the dCache adler32, and the
 https and root URLs.
 
+### Tree view (fdp-tree)
+
+```sh
+fdp-tree                                         # the working directory, whole tree
+fdp-tree -L 2 /amsc/public                       # two levels only (stops the PROPFINDs)
+fdp-tree -d --charset ascii /amsc/nova           # directories only, ASCII lines (novaread)
+fdp-tree -H --du -D --dirsfirst /amsc/public/fdptest   # sizes, directory totals, dates
+fdp-tree --json --du /amsc/mu2e | jq .du         # nested JSON
+```
+
+```
+/amsc/public/treasure/aoj/
+└── data/
+    ├── RunG_batch0.h5
+    ...
+    └── RunH_batch9.h5
+
+1 directory, 80 files
+```
+
+Each level's directories are listed in parallel (`transfer.parallel` threads).
+Names starting with `.` are hidden unless `-a`.  A subdirectory that cannot be
+listed is shown as `[error opening dir: ...]` and the exit status is 12.  With
+`-L`, `--du` shows `-` for directories at the limit (not listed) and `N+` for
+directories whose total is only a lower bound.
+
 ## 3a. Remote working directory (fdp-cd, fdp-pwd)
 
 `fdp-cd` sets the directory against which every `fdp-*` tool resolves relative
@@ -198,6 +224,17 @@ and exits with status 6, unless one of these options is given:
 Missing remote directories are created; `--no-mkdir` disables that. The local
 adler32 is sent with the upload, and the size and checksum are checked again
 afterwards.
+
+`fdp-cp` is the same upload with `cp(1)` argument rules: the destination is
+always the last argument and is required (`fdp-cp file` is a usage error,
+whereas `fdp-put file` uploads into the `fdp-cd` directory).  Prefer it in
+scripts.
+
+```sh
+fdp-cp run42.art /amsc/mu2e/scratch/anorman/run42_v2.art   # one file, new name (mu2ewrite)
+fdp-cp a.h5 b.h5 /amsc/nova/scratch/anorman/batch1/        # into a directory (created)
+fdp-cp -R -j 8 ./results /amsc/nova/scratch/anorman/        # tree -> .../anorman/results
+```
 
 ## 6. Directories and removal
 
@@ -315,6 +352,8 @@ import fdptools
 fdp = fdptools.FDP()                         # same configuration rules as the CLIs
 for e in fdp.ls("/amsc/public/treasure/aoj/data")[:5]:
     print(e.name, fdptools.human_size(e.size), e.checksums.get("adler32"))
+
+entries, errors = fdp.walk("/amsc/public/treasure", max_depth=2)   # pre-order; errors: {dir: msg}
 
 r = fdp.get("/amsc/public/amsc.txt", "/tmp/",
             progress=lambda p: print(f"{p.bytes_done}/{p.bytes_total}") or True)

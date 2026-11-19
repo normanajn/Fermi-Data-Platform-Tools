@@ -73,6 +73,7 @@ class State:
         self.fail_next_put = 0      # inject transient 503s
         self.corrupt_next_put = 0   # store damaged data (bypasses the Digest check)
         self.slow_get = 0.0         # seconds spread over each GET body (stall-free slow transfer)
+        self.deny_propfind = set()  # namespace paths whose PROPFIND answers 403
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -189,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         self._drain()
         if not self._authorized(path, False):
             return self._deny()
+        if path.rstrip("/") in self.state.deny_propfind:
+            return self._send(403, "Forbidden")
         fs_path = self._fs(path)
         if not os.path.exists(fs_path):
             return self._send(404, "Not Found")

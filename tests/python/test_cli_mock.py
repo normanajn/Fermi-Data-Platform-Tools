@@ -595,3 +595,105 @@ def test_remote_generate_skips_hidden_and_metadata_like_local(run, mock):
             "--no-sha256")
     assert r.returncode == 0, r.stderr
     assert [f["name"] for f in json.loads(r.stdout)] == ["f.h5"]
+
+
+def _make_tree(mock):
+    base = mock.root / "amsc" / "public" / "dune"
+    (base / "sub" / "deep").mkdir(parents=True)
+    (base / "sub" / "a.txt").write_bytes(b"a" * 10)
+    (base / "sub" / "deep" / "b.txt").write_bytes(b"b" * 100)
+    (base / ".hidden").mkdir()
+    (base / ".hidden" / "x").write_bytes(b"x")
+    (base / "zz.txt").write_bytes(b"z")
+    return base
+
+
+def test_tree_layout_and_options(run, mock):
+    _make_tree(mock)
+    r = run("fdp-tree", "--charset", "ascii", "/amsc/public/dune", token=False)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == ("/amsc/public/dune/\n"
+                        "|-- hello.txt\n"
+                        "|-- sub/\n"
+                        "|   |-- a.txt\n"
+                        "|   `-- deep/\n"
+                        "|       `-- b.txt\n"
+                        "`-- zz.txt\n"
+                        "\n2 directories, 4 files\n")
+    r = run("fdp-tree", "--charset", "utf8", "-a", "--dirsfirst", "--noreport", "/amsc/public/dune", token=False)
+    lines = r.stdout.splitlines()
+    assert lines[1] == "\u251c\u2500\u2500 .hidden/" and lines[3] == "\u251c\u2500\u2500 sub/"
+    assert lines[-1] == "\u2514\u2500\u2500 zz.txt"
+    r = run("fdp-tree", "--charset", "ascii", "-d", "/amsc/public/dune", token=False)
+    assert r.stdout.splitlines()[1:] == ["`-- sub/", "    `-- deep/", "", "2 directories"]
+    # -L 1 lists only the top directory; --du marks sizes that are lower bounds
+    r = run("fdp-tree", "--charset", "ascii", "-L", "1", "--du", "/amsc/public/dune", token=False)
+    assert "[            -]  sub/" in r.stdout and "4 files" not in r.stdout
+    r = run("fdp-tree", "--charset", "ascii", "-L", "2", "--du", "/amsc/public/dune", token=False)
+    assert "[          10+]  sub/" in r.stdout
+    r = run("fdp-tree", "--charset", "ascii", "--du", "-f", "/amsc/public/dune", token=False)
+    assert "[          110]  /amsc/public/dune/sub/" in r.stdout
+    assert r.stdout.rstrip().endswith("2 directories, 4 files, 123 bytes")
+    assert run("fdp-tree", "-L", "0", "/amsc/public/dune", token=False).returncode == 2
+
+
+def test_tree_json(run, mock):
+    _make_tree(mock)
+    r = run("fdp-tree", "--json", "--du", "/amsc/public/dune", token=False)
+    t = json.loads(r.stdout)
+    assert t["path"] == "/amsc/public/dune" and t["du"] == 123
+    assert t["report"] == {"directories": 2, "files": 4, "bytes": 123}
+    sub = [c for c in t["contents"] if c["name"] == "sub"][0]
+    assert [c["name"] for c in sub["contents"]] == ["a.txt", "deep"]
+    assert sub["contents"][1]["contents"][0]["size"] == 100
+    t = json.loads(run("fdp-tree", "--json", "-L", "1", "/amsc/public/dune", token=False).stdout)
+    assert [c for c in t["contents"] if c["name"] == "sub"][0]["listed"] is False
+    two = json.loads(run("fdp-tree", "--json", "/amsc/public/dune/sub", "/amsc/dune", ).stdout)
+    assert [x["path"] for x in two] == ["/amsc/public/dune/sub", "/amsc/dune"]
+
+
+def test_tree_unreadable_subdirectory(run, mock):
+    _make_tree(mock)
+    mock.state.deny_propfind.add("/amsc/public/dune/sub")
+    r = run("fdp-tree", "--charset", "ascii", "/amsc/public/dune", token=False)
+    assert r.returncode == 12, r.stderr          # Partial
+    assert "sub/  [error opening dir:" in r.stdout
+    assert "1 unreadable" in r.stdout
+    t = json.loads(run("fdp-tree", "--json", "/amsc/public/dune", token=False).stdout)
+    assert "error" in [c for c in t["contents"] if c["name"] == "sub"][0]
+    r = run("fdp-tree", "/amsc/public/nope", token=False)
+    assert r.returncode == 5 and "directories" not in r.stdout
+
+
+def test_tree_defaults_to_fdp_cd_directory(run, mock):
+    _make_tree(mock)
+    assert run("fdp-cd", "public/dune/sub", token=False).returncode == 0
+    r = run("fdp-tree", "--charset", "ascii", "--noreport", token=False)
+    assert r.stdout.splitlines() == ["/amsc/public/dune/sub/", "|-- a.txt", "`-- deep/", "    `-- b.txt"]
+
+
+def test_cp_requires_destination(run, tmp_path, mock):
+    src = tmp_path / "c.bin"
+    src.write_bytes(os.urandom(2048))
+    r = run("fdp-cp", src)
+    assert r.returncode == 2 and "missing DEST" in r.stderr
+    assert run("fdp-cp").returncode == 2
+    # one SOURCE: DEST is the file name (cp rules)
+    r = run("fdp-cp", "-v", src, "/amsc/dune/renamed.bin")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "renamed.bin").read_bytes() == src.read_bytes()
+    assert run("fdp-cp", src, "/amsc/dune/renamed.bin").returncode == 6
+    # several SOURCEs: DEST is a directory, created as needed
+    other = tmp_path / "d.bin"
+    other.write_bytes(b"d")
+    r = run("fdp-cp", src, other, "/amsc/dune/many")
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in (mock.root / "amsc" / "dune" / "many").iterdir()) == ["c.bin", "d.bin"]
+    # -R and a relative DEST under the fdp-cd directory
+    tree = tmp_path / "t"
+    (tree / "in").mkdir(parents=True)
+    (tree / "in" / "f").write_bytes(b"f")
+    assert run("fdp-cd", "dune").returncode == 0
+    r = run("fdp-cp", "-R", tree, "copied/")
+    assert r.returncode == 0, r.stderr
+    assert (mock.root / "amsc" / "dune" / "copied" / "t" / "in" / "f").read_bytes() == b"f"

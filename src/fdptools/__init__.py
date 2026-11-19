@@ -156,6 +156,12 @@ class FDP:
     def ls(self, path="/amsc", recursive=False):
         return self.client.list(path, recursive)
 
+    def walk(self, path=".", max_depth=-1):
+        """Recursive listing down to max_depth levels (-1: all), in pre-order.
+        Returns (entries, errors); errors maps unreadable directories to the
+        error message."""
+        return self.client.walk(path, max_depth)
+
     def stat(self, path, with_checksum=False):
         return self.client.stat(path, with_checksum)
 

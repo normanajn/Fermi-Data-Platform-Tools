@@ -40,6 +40,15 @@ public:
     Entry stat(const std::string &remote, bool with_checksum = false);
     bool exists(const std::string &remote);
     std::vector<Entry> list(const std::string &remote, bool recursive = false);
+    // Depth-limited recursive listing, as used by fdp-tree.  Entries come in
+    // pre-order (each directory directly before its contents, siblings in
+    // server order).  max_depth < 0: unlimited; 1: the same entries as
+    // list(remote).  The directories of one level are listed in parallel
+    // (transfer.parallel threads).  A failure to list the top directory
+    // throws; a subdirectory that cannot be listed is recorded in *errors
+    // (path -> message) when errors is given, and otherwise rethrown.
+    std::vector<Entry> walk(const std::string &remote, int max_depth = -1,
+                            std::map<std::string, std::string> *errors = nullptr);
     void mkdir(const std::string &remote, bool parents = false);
     void mkdir(const Location &loc, bool parents = false);
     // Recursive removal requires recursive=true for directories.

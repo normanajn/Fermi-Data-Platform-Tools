@@ -14,6 +14,25 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.17.0: fdp-tree, fdp-cp, Client::walk (2026-11-19, macOS 26.7.2 arm64, Apple clang 21)
+
+| Check | Result |
+|---|---|
+| `ctest --test-dir build`: unit, C ABI (now incl. `fdp_walk` network-error mapping), CLI/Python pytest, QtTest | 4/4 pass |
+| pytest (mock dCache) | 76 pass, 7 skipped (`--live`) |
+| New tests: `test_tree_layout_and_options` (ASCII/UTF-8 layout, sort, `-a`, `--dirsfirst`, `-d`, `-L`, `--du` with `-` and `N+`, `-f`, `-L 0` usage error), `test_tree_json`, `test_tree_unreadable_subdirectory` (403 on a subdirectory: marked, exit 12; missing root: exit 5, no report), `test_tree_defaults_to_fdp_cd_directory`, `test_cp_requires_destination` (exit 2 without DEST, rename, exists → 6, several sources → directory, `-R` with relative DEST), `test_walk` (Python: pre-order, `max_depth`, errors dict) | pass |
+| Live (production, read only): `fdp-tree /amsc/public/treasure/aoj` (1 dir, 80 files), `-L 2 -H --du -D --dirsfirst /amsc/public`, `-d --charset ascii /amsc/public/treasure` (867 dirs), `--json`; `fdp-tree /amsc/nova`, `/amsc/mu2e` with novaread/mu2eread (empty areas) | pass |
+| Live `fdp-cp`: argument checks and `-n` dry run to `/amsc/mu2e/` | pass; **real upload not run** (no write test against production yet) |
+| Man pages `fdp-tree.1`, `fdp-cp.1`, `libfdp.3`, `fdp_c.3`, `fdptools.3`, `fdp-completion.7`: `mandoc -T lint` | no errors/warnings |
+| Completion scripts `bash -n`, `zsh -n`; `fdp-tree --complete-options` | pass |
+| Linux, Windows 11 | not run for 0.17.0 (no platform-specific code except the Windows console code-page check in `fdp-tree --charset auto`) |
+
+Test-environment fixes found on the way: `build/` had `FDP_BUILD_TESTS=OFF`, so ctest ran stale
+binaries from 2026-10-23 (the unit test segfaulted against the current libfdp); re-enabled.  A
+scikit-build-core editable install of fdptools 0.11.0 in `venv/` shadowed `build/python` through its
+meta-path finder, so the Python API tests were importing the 0.11.0 extension; uninstalled, and
+`test_python_api.py` now refuses to run when `fdptools._native` is not from the build under test.
+
 ### 0.15.0: website (2026-10-27; built on Amazon Linux 2023, deployed from macOS)
 
 | Check | Result |

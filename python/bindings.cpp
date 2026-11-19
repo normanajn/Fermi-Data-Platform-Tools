@@ -222,6 +222,19 @@ PYBIND11_MODULE(_native, m) {
         .def("exists", &Client::exists, py::call_guard<py::gil_scoped_release>())
         .def("list", &Client::list, py::arg("path"), py::arg("recursive") = false,
              py::call_guard<py::gil_scoped_release>())
+        .def(
+            "walk",
+            [](Client &c, const std::string &path, int max_depth) {
+                std::map<std::string, std::string> errors;
+                std::vector<Entry> entries;
+                {
+                    py::gil_scoped_release nogil;
+                    entries = c.walk(path, max_depth, &errors);
+                }
+                return py::make_tuple(entries, errors);
+            },
+            py::arg("path"), py::arg("max_depth") = -1,
+            "Depth-limited recursive listing in pre-order: (entries, {dir: error}).")
         .def("mkdir", py::overload_cast<const std::string &, bool>(&Client::mkdir), py::arg("path"), py::arg("parents") = false,
              py::call_guard<py::gil_scoped_release>())
         .def("remove", &Client::remove, py::arg("path"), py::arg("recursive") = false, py::arg("dry_run") = false,

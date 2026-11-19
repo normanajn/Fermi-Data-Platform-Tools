@@ -17,7 +17,7 @@ Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
 
 | Interface | What |
 |---|---|
-| `fdp-ls`, `fdp-get`, `fdp-put`, `fdp-rm`, `fdp-mkdir`, `fdp-stat` | storage |
+| `fdp-ls`, `fdp-tree`, `fdp-get`, `fdp-put`, `fdp-cp`, `fdp-rm`, `fdp-mkdir`, `fdp-stat` | storage (`fdp-tree`: recursive tree view; `fdp-cp`: upload with a required, explicit DEST) |
 | `fdp-cd`, `fdp-pwd` | remote working directory for relative paths |
 | zsh / bash completion | options, subcommands and remote FDP paths on TAB ([docs/COMPLETION.md](docs/COMPLETION.md), `fdp-completion(7)`) |
 | `fdp-tpc` | WebDAV third-party copy (e.g. fndcadoor → amsc) |
