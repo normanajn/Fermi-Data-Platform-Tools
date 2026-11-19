@@ -5,43 +5,39 @@ order: 1
 description: Command-line tools, libraries and GUIs for moving and describing files on the Fermi Data Platform dCache.
 -->
 <h1>Fermi Data Platform Tools</h1>
-<p class="lead">Command-line tools, a C++ library with C and Python interfaces, and two desktop GUIs for
+<p class="lead">This is a collection of Command-line tools along with a C++ library that has both C and Python interfaces/bindings.  The tool suite also includes two desktop GUIs to make working with the platform easier.  There is one general interface that works on all platforms and one GUI that is a MacOSX native application (because Macs are cool).  Both let you perform operations for
 listing, downloading, uploading and cataloguing files on the
-<a href="https://fnal-scd.github.io/fdpdocs/">Fermi Data Platform</a> (FDP): the dCache instance
-<code>amsc.fnal.gov</code>, its MetaCat catalog and the AmSC data movement service.</p>
+<a href="https://fnal-scd.github.io/fdpdocs/">Fermi Data Platform</a> (FDP): and interacting with the  dCache instance behind it.  These tools also provide 
+access to the MetaCat catalog and the AmSC data movement service.</p>
 
 <div class="cards">
   <div class="card">
     <h3>Command-line tools</h3>
-    <p>Thirteen <code>fdp-*</code> tools: <code>ls</code>, <code>get</code>, <code>put</code>, <code>rm</code>,
-       <code>mkdir</code>, <code>stat</code>, <code>cd</code>/<code>pwd</code>, third-party copy, MetaCat,
-       Globus, tokens and diagnostics, with TAB completion of remote paths.</p>
-    <a class="more" href="tools.html">The tool suite →</a>
+    <p>The <code>fdp-*</code> tools mimic the behavior of standard Unix commands: <code>ls</code>, <code>rm</code>, <code>cd</code>, <code>mkdir</code> as well as <code>put</code>, <code>get</code>,
+      <code>stat</code>, <code>cd</code>/<code>pwd</code>, third-party copy, MetaCat,
+       Globus, tokens and diagnostics.  These also has tab completion available for command-line arguments and remote paths.</p>
+        <a class="more" href="tools.html">The tool suite →</a>
   </div>
   <div class="card">
     <h3>Tokens</h3>
-    <p>Bearer tokens from <code>htgettoken</code> and the Fermilab vault, one per vault role, picked from the
-       path you access and fetched only when needed.</p>
+    <p>Bearer tokens from <code>htgettoken</code> and the Fermilab vault are used for authentication and can be selected based on organization and role. </p>
     <a class="more" href="tokens.html">Token acquisition →</a>
   </div>
   <div class="card">
     <h3>Graphical interfaces</h3>
-    <p><b>fdp-qt</b> (Qt 6, Linux/macOS/Windows) and <b>FDP Browser</b> (native macOS): browse, drag and drop,
-       transfers, MetaCat and token state.</p>
+    <p>Two different graphical interfaces are available: <b>fdp-qt</b> which is a multi-platform Qt based application (Linux/macOS/Windows) and <b>FDP Browser</b> which is a native macOSX application.  These let you browse, drag and drop, start transfers, declare to MetaCat, and manage token states.</p>
     <a class="more" href="gui.html">The GUIs →</a>
   </div>
   <div class="card">
     <h3>Build and install</h3>
-    <p>One CMake build for macOS, Linux and Windows 11; per-user installs, a signed and notarized macOS
-       installer, and the Python wheel.</p>
+    <p>A single CMake build system is providedfor macOS, Linux and Windows 11.  There are also binary distribution packages for each platform (including signed install packages for OSX)</p>
     <a class="more" href="install.html">Install →</a>
   </div>
 </div>
 
 <h2>What it does</h2>
 <ul>
-  <li><b>Storage</b> over WebDAV (<code>https://amsc.fnal.gov:2880</code>) and XRootD
-      (<code>root://amsc.fnal.gov</code>): listing, parallel recursive transfers, directory and file removal.
+  <li><b>Storage Access</b> is provided over WebDAV and XRootD as well as other protocols supported by dCache.  The tools support listing, parallel recursive transfers, directory and file removal.
       Downloads are verified against dCache's adler32 before they replace anything; uploads send their checksum
       so dCache rejects a corrupted transfer.</li>
   <li><b>Paths</b>: absolute namespace paths (<code>/amsc/dune/scratch/x</code>), paths relative to a remote

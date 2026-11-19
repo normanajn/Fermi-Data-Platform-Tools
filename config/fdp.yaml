@@ -34,10 +34,11 @@ token:
 # reads and write role for writes.  Projects not listed default to
 # <project>read / <project>write.  Override per command with --role ROLE.
 roles:
-  dune: {read: duneread, write: dunewrite}
-  mu2e: {read: mu2eread, write: mu2ewrite}
-  nova: {read: novaread, write: novawrite}
-  amsc: {read: amscana, write: amscana}
+  dune:    {read: duneread,    write: dunewrite}
+  mu2e:    {read: mu2eread,    write: mu2ewrite}
+  nova:    {read: novaread,    write: novawrite}
+  novaend: {read: novaendread, write: novaendwrite}
+  amsc:    {read: amscana,     write: amscana}
 
 metacat:
   username: ""                      # "" = login user name
