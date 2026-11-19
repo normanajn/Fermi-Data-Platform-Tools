@@ -54,7 +54,7 @@ struct SettingsView: View {
             try c.saveConfig()
             status = "saved to ~/.config/fdp/fdp.yaml"
             model.refreshRoles()
-            model.refresh()
+            model.refreshAllBrowsers()
         } catch {
             status = error.localizedDescription
         }

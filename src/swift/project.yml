@@ -29,7 +29,6 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.15.0"
     CURRENT_PROJECT_VERSION: "1"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.0"
@@ -61,13 +60,26 @@ targets:
         INFOPLIST_FILE: FDPBrowser/Resources/Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: FDPBrowser/FDPBrowser-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: NO
+        # CFBundleShortVersionString = FDP_APP_VERSION, defined from ../../VERSION
+        # by the "Build libfdp (CMake)" phase (Info.plist is preprocessed).
+        INFOPLIST_PREPROCESS: YES
+        INFOPLIST_PREFIX_HEADER: "$(DERIVED_FILE_DIR)/fdp_app_version.h"
         # Icon: Resources/Assets.xcassets/AppIcon, generated from data/icon/fdp.png
         # by scripts/make-icon.swift.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     preBuildScripts:
       - name: Build libfdp (CMake)
+        outputFiles:
+          - "$(DERIVED_FILE_DIR)/fdp_app_version.h"
         script: |
           set -e
+          # App version for the About panel: the repository's VERSION (as libfdp).
+          version="$(head -n 1 "${SRCROOT}/../../VERSION" | tr -d '[:space:]')"
+          [ -n "$version" ] || { echo "error: ${SRCROOT}/../../VERSION is empty"; exit 1; }
+          mkdir -p "${DERIVED_FILE_DIR}"
+          hdr="${DERIVED_FILE_DIR}/fdp_app_version.h"
+          printf '#define FDP_APP_VERSION %s\n' "$version" > "$hdr.tmp"
+          if cmp -s "$hdr.tmp" "$hdr"; then rm -f "$hdr.tmp"; else mv "$hdr.tmp" "$hdr"; fi
           if [ "${FDP_SKIP_CMAKE}" = "YES" ]; then echo "FDP_SKIP_CMAKE=YES: not building libfdp"; exit 0; fi
           cache="${FDP_BUILD_DIR}/CMakeCache.txt"
           if [ ! -f "$cache" ]; then
@@ -90,7 +102,9 @@ targets:
           dest="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           mkdir -p "$dest"
           # libfdp.dylib, its SONAME link and the real file only (the build
-          # tree may hold older libfdp.X.Y.Z.dylib files).
+          # tree may hold older libfdp.X.Y.Z.dylib files); drop copies an
+          # earlier build left in the bundle.
+          rm -f "$dest"/libfdp*.dylib
           real="$(cd "${FDP_BUILD_DIR}" && readlink -f libfdp.dylib)"
           for f in "${FDP_BUILD_DIR}"/libfdp*.dylib; do
             if [ -L "$f" ] || [ "$(readlink -f "$f")" = "$real" ]; then cp -a "$f" "$dest/"; fi

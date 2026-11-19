@@ -16,6 +16,17 @@ libfdp through its C ABI (\fBfdp_c\fP(3)), so it behaves like the
 command-line tools and
 .BR fdp\-qt (1)
 and reads the same configuration.
+.PP
+Each window and tab (\fBFile \(-> New Window\fP, \fBWindow \(-> Merge All
+Windows\fP, Command\-T) keeps its own directory, listing, selection, back history
+and inspector, so navigating in one leaves the others where they are.  A new
+window or tab opens in the directory of the window it was opened from.  The
+token list, transfers, log and MetaCat session are shared by all windows;
+the menu commands Refresh (Command\-R) and Enclosing Folder (Command\-Up Arrow) act on the
+focused window, Diagnostics checks the directory of the window used last, and
+saving the Settings relists every window.  The launch options
+\fB\-\-path\fP, \fB\-\-select\fP and \fB\-\-screenshot\fP apply to the
+first window only.
 .TP
 .B Sidebar
 Locations (Public, FDP root); projects (the roles map plus every project
@@ -26,9 +37,13 @@ with a plain \fBhtgettoken \-i amsc \-r\fP \fIROLE\fP (written to
 \fI/tmp/bt_u<uid>\fP; the role comes from \fBwlcg.groups\fP), see
 \fBfdp\-token scan\fP(1).  Green, orange below 10 minutes, red when expired,
 gray when none.  The list is rescanned every 15 s; the header buttons rescan
-now and renew every token on disk; the context menu gets or renews a role's
-token (a renewal is a newly issued token with the full lifetime, as
-\fBfdp\-token get \-\-force\fP) and copies the token file path.  Last, the MetaCat session.  The
+now and renew every token on disk.  The context menu of a token row gets or
+renews that role's token (a renewal is a newly issued token with the full
+lifetime, as \fBfdp\-token get \-\-force\fP), copies the token file path,
+\fBClear token\fP deletes libfdp's cached token file for the role (as
+\fBfdp\-token destroy\fP; token files written by other tools, such as plain
+htgettoken output in \fI/tmp/bt_u<uid>\fP, are left alone and named in the
+log), and \fBRenew all tokens\fP and \fBRescan tokens\fP act on every role.  Last, the MetaCat session.  The
 sidebar is at least 240 points wide (260 by default, up to 420) so role
 names and lifetimes stay readable when the window is resized; it can still
 be hidden with the sidebar button.  Hovering over a location or project shows
@@ -36,8 +51,10 @@ the token tooltip described below.
 .TP
 .B Path bar and file table
 Enter a path or URL. The table is sortable by name, size, time and adler32.
-Double-clicking a directory enters it. The context menu offers Open, Copy URL
-and Copy Path.  Hovering over a name (or over the path field, for the current
+Double-clicking a directory enters it. The context menu offers Open, Copy URL,
+Copy Path and \fBDelete...\fP, which deletes the right-clicked entries
+(directories with their contents) after a confirmation that lists them, like
+the toolbar's Delete.  Hovering over a name (or over the path field, for the current
 directory) shows which token reads and writes of that path would use, the
 token file and its remaining lifetime, and why it was chosen (roles map,
 storage scope of another token, override, or that htgettoken would run), as

@@ -13,6 +13,13 @@ final class LibFDPTests: XCTestCase {
         XCTAssertFalse(FDPClient.version.isEmpty)
     }
 
+    /// The About panel shows CFBundleShortVersionString; the build phase sets
+    /// it from VERSION, so it must equal libfdp's version (was stuck at 0.15.0).
+    func testAppVersionMatchesLibfdp() {
+        let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertEqual(app, FDPClient.version)
+    }
+
     func testConfigRoundTrip() throws {
         let c = try client()
         try c.setConfig("transfer.parallel", "7")
@@ -57,6 +64,32 @@ final class LibFDPTests: XCTestCase {
         XCTAssertTrue(probs?.contains { ($0["message"] as? String ?? "").contains("characters outside") } ?? false)
     }
 
+    /// Clear token (sidebar context menu): removes libfdp's own cache file
+    /// for the role, and nothing else.
+    func testDestroyToken() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fdp-destroy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let c = try client()
+        try c.setConfig("token.dir", dir.path)
+        func b64(_ o: [String: Any]) throws -> String {
+            try JSONSerialization.data(withJSONObject: o).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        let jwt = try b64(["alg": "RS256"]) + "." +
+            b64(["sub": "t", "iss": "https://cilogon.org/fermilab", "wlcg.groups": ["/amsc/duneread"],
+                 "iat": now, "exp": now + 3600]) + ".c2ln"
+        let own = dir.appendingPathComponent("fdp_bt_u\(getuid())_amsc_duneread")
+        try (jwt + "\n").write(to: own, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try c.tokenStatus("duneread")?.source, own.path)
+        try c.destroyToken("duneread")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: own.path))
+        XCTAssertNil(try c.tokenStatus("duneread"))
+        XCTAssertNoThrow(try c.destroyToken("duneread"))   // nothing left: not an error
+    }
+
     func testEntryDecoding() throws {
         let json = #"{"path":"/amsc/x/f.h5","name":"f.h5","type":"file","size":12,"mtime":1700000000,"mtime_utc":"","checksums":{"adler32":"0a0b0c0d"}}"#
         let e = try JSONDecoder().decode(FDPEntry.self, from: Data(json.utf8))
@@ -81,7 +114,7 @@ final class NavigationTests: XCTestCase {
     }
 
     func testFailureOfSupersededNavigationIsIgnored() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let a = m.beginNavigation("/amsc/A")
         let b = m.beginNavigation("/amsc/B")
         let f = entry("/amsc/B/f")
@@ -91,11 +124,11 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(m.entries, [f])
         XCTAssertNil(m.listError)
         XCTAssertFalse(m.listing)
-        XCTAssertTrue(m.log.last?.contains("A failed") ?? false)   // still logged
+        XCTAssertTrue(m.app.log.last?.contains("A failed") ?? false)   // still logged
     }
 
     func testOlderRefreshOfSamePathIsIgnored() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let r1 = m.beginNavigation("/amsc/B", recordHistory: false)
         let r2 = m.beginNavigation("/amsc/B", recordHistory: false)
         let f = entry("/amsc/B/f")
@@ -110,8 +143,45 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(m.entries, [])
     }
 
+    /// Delete from the file context menu: confirmation first, nothing removed
+    /// until deletePending(); cancelling clears the request.
+    func testDeleteNeedsConfirmation() {
+        let m = BrowserState(app: AppModel())
+        XCTAssertTrue(m.pendingDelete.isEmpty)
+        m.requestDelete(["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
+        XCTAssertEqual(m.pendingDelete, ["/amsc/dune/x/a.dat", "/amsc/dune/x/sub"])
+        m.pendingDelete = []   // Cancel in the dialog
+        XCTAssertTrue(m.pendingDelete.isEmpty)
+    }
+
+    /// Each window/tab has its own BrowserState: navigating, selecting or
+    /// asking to delete in one leaves the other alone; both share AppModel.
+    func testWindowsAreIndependent() {
+        let app = AppModel()
+        let w1 = BrowserState(app: app, path: "/amsc/public")
+        let w2 = BrowserState(app: app, path: w1.currentPath)   // new tab opened from w1
+        app.register(w1)
+        app.register(w2)
+        let n1 = w1.beginNavigation("/amsc/dune")
+        w1.finishNavigation(n1, path: "/amsc/dune", entries: [entry("/amsc/dune/a")], error: nil)
+        w1.selection = ["/amsc/dune/a"]
+        w1.requestDelete(["/amsc/dune/a"])
+        XCTAssertEqual(w1.currentPath, "/amsc/dune")
+        XCTAssertEqual(w2.currentPath, "/amsc/public")
+        XCTAssertTrue(w2.entries.isEmpty && w2.selection.isEmpty && w2.pendingDelete.isEmpty)
+        XCTAssertEqual(w1.history, ["/amsc/public"])
+        XCTAssertTrue(w2.history.isEmpty)
+        // the active window's directory follows its navigation; another window's does not
+        app.activate(w2)
+        _ = w1.beginNavigation("/amsc/mu2e")
+        XCTAssertEqual(app.activePath, "/amsc/public")
+        app.activate(w1)
+        XCTAssertEqual(app.activePath, "/amsc/mu2e")
+        XCTAssertTrue(w1.app === w2.app)
+    }
+
     func testCurrentFailureIsShown() {
-        let m = AppModel()
+        let m = BrowserState(app: AppModel())
         let c = m.beginNavigation("/amsc/C")
         m.finishNavigation(c, path: "/amsc/C", entries: [], error: "denied")
         XCTAssertEqual(m.listError, "denied")

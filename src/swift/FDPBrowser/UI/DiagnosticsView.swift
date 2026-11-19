@@ -22,7 +22,7 @@ struct DiagnosticsView: View {
                 TableColumn("Detail") { c in Text(c.detail).textSelection(.enabled).help(c.detail) }
             }
             HStack {
-                Text("Path: \(model.currentPath)").font(.caption)
+                Text("Path: \(model.activePath)").font(.caption)
                 Spacer()
                 if running { ProgressView().controlSize(.small) }
                 Button("Run again", action: run).disabled(running)
@@ -35,7 +35,7 @@ struct DiagnosticsView: View {
     private func run() {
         guard let client = model.client else { return }
         running = true
-        let path = model.currentPath
+        let path = model.activePath
         Task.detached {
             let c = (try? client.diagnostics(path: path)) ?? []
             await MainActor.run { checks = c; running = false }

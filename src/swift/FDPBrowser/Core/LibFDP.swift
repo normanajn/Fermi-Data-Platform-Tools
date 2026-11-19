@@ -236,6 +236,13 @@ final class FDPClient: @unchecked Sendable {
         return s == "null" ? nil : try decode(s)
     }
 
+    /// Delete libfdp's own cached token file for role (fdp_bt_u<uid>_<issuer>_<role>).
+    /// Files written by other tools (plain htgettoken output, $BEARER_TOKEN_FILE)
+    /// are not touched.
+    func destroyToken(_ role: String) throws {
+        try check { err in fdp_token_destroy(handle, role, err) }
+    }
+
     @discardableResult
     func getToken(_ role: String, force: Bool = false) throws -> FDPTokenInfo {
         try decode(call { out, err in fdp_token_get(handle, role, force ? 1 : 0, out, err) })
