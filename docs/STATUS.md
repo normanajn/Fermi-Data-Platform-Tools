@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-19 (version 0.17.0 on main, uncommitted: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
+Last updated: 2026-11-19 (version 0.17.0, tag on d8b7d2b: fdp-tree, fdp-cp; 0.16.0 = branch feature/role-issuers, not merged).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
