@@ -697,3 +697,85 @@ def test_cp_requires_destination(run, tmp_path, mock):
     r = run("fdp-cp", "-R", tree, "copied/")
     assert r.returncode == 0, r.stderr
     assert (mock.root / "amsc" / "dune" / "copied" / "t" / "in" / "f").read_bytes() == b"f"
+
+
+_FAKE_VAULT = r'''
+import base64, json, os, sys, time
+# htgettoken stand-in with vault's behaviour: one cached access token per
+# role, returned while it has at least --minsecs left, else a new one with
+# the full LIFETIME.  Every call is logged as "minsecs issued|cached".
+LIFETIME = 10800
+args = sys.argv[1:]
+out = args[args.index("-o") + 1]
+role = args[args.index("-r") + 1]
+minsecs = int([a for a in args if a.startswith("--minsecs=")][0].split("=", 1)[1])
+state = os.path.join(os.environ["FAKE_VAULT_DIR"], role + ".json")
+now = int(time.time())
+tok = json.load(open(state)) if os.path.exists(state) else None
+if tok is None or tok["exp"] - now < minsecs:
+    tok = {"sub": "tester", "iss": "https://cilogon.org/fermilab", "scope": "storage.read:/dune",
+           "wlcg.groups": ["/amsc/" + role], "iat": now, "exp": now + LIFETIME}
+    json.dump(tok, open(state, "w"))
+    how = "issued"
+else:
+    how = "cached"
+with open(os.environ["FAKE_VAULT_LOG"], "a") as f:
+    f.write("%d %s\n" % (minsecs, how))
+b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+open(out, "w").write(b({"alg": "RS256"}) + "." + b(tok) + ".c2ln\n")
+'''
+
+
+def test_force_gets_a_newly_issued_full_lifetime_token(run, tmp_path):
+    # GUI Renew / fdp-token get --force: vault returns its cached access
+    # token while it has more than --minsecs left, so --force must ask for
+    # minsecs = lifetime - 60 to get a new one (D51).
+    import sys, time
+    fake = tmp_path / "htgettoken"
+    fake.write_text("#!%s\n%s" % (sys.executable, _FAKE_VAULT))
+    fake.chmod(0o755)
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    log = tmp_path / "vault.log"
+    e = {"FDP_TOKEN_HTGETTOKEN": str(fake), "FAKE_VAULT_DIR": str(vault), "FAKE_VAULT_LOG": str(log)}
+
+    def calls():
+        return log.read_text().split("\n")[:-1] if log.exists() else []
+
+    def left():
+        r = run("fdp-token", "show", "--role", "duneread", "--json", token=False, extra_env=e)
+        assert r.returncode == 0, r.stderr
+        t = json.loads(r.stdout)
+        return t["exp"] - int(time.time()), t["iat"]
+
+    # vault already holds a token issued an hour ago (another machine)
+    now = int(time.time())
+    json.dump({"sub": "tester", "iss": "https://cilogon.org/fermilab", "scope": "storage.read:/dune",
+               "wlcg.groups": ["/amsc/duneread"], "iat": now - 3600, "exp": now + 7200},
+              open(vault / "duneread.json", "w"))
+    # plain get: the cached vault token (2 h left) is good enough
+    r = run("fdp-token", "get", "--no-browser", "--role", "duneread", token=False, extra_env=e)
+    assert r.returncode == 0, r.stderr
+    assert calls() == ["360 cached"]
+    assert left()[0] < 7300
+    # --force with that token cached locally: one run, minsecs from its lifetime
+    r = run("fdp-token", "get", "--force", "--no-browser", "--role", "duneread", token=False, extra_env=e)
+    assert r.returncode == 0, r.stderr
+    assert calls()[1:] == ["10740 issued"]
+    secs, iat = left()
+    assert secs > 10700 and iat >= now
+    # --force with nothing cached locally and an aged vault token: the first
+    # answer teaches the lifetime, one retry gets a new token
+    json.dump({"sub": "tester", "iss": "https://cilogon.org/fermilab", "scope": "storage.read:/dune",
+               "wlcg.groups": ["/amsc/duneread"], "iat": now - 3600, "exp": now + 7200},
+              open(vault / "duneread.json", "w"))
+    assert run("fdp-token", "destroy", "--role", "duneread", token=False, extra_env=e).returncode == 0
+    r = run("fdp-token", "get", "--force", "--no-browser", "--role", "duneread", token=False, extra_env=e)
+    assert r.returncode == 0, r.stderr
+    assert calls()[2:] == ["360 cached", "10740 issued"]
+    assert left()[0] > 10700
+    # refresh behaves like get --force (the token is seconds old, so vault's
+    # copy still has more than 10740 s and is returned)
+    r = run("fdp-token", "refresh", "--role", "duneread", token=False, extra_env=e)
+    assert r.returncode == 0, r.stderr
+    assert [c.split()[0] for c in calls()[4:]] == ["10740"]

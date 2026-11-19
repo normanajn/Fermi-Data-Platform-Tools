@@ -27,7 +27,8 @@ with a plain \fBhtgettoken \-i amsc \-r\fP \fIROLE\fP (written to
 \fBfdp\-token scan\fP(1).  Green, orange below 10 minutes, red when expired,
 gray when none.  The list is rescanned every 15 s; the header buttons rescan
 now and renew every token on disk; the context menu gets or renews a role's
-token and copies the token file path.  Last, the MetaCat session.  The
+token (a renewal is a newly issued token with the full lifetime, as
+\fBfdp\-token get \-\-force\fP) and copies the token file path.  Last, the MetaCat session.  The
 sidebar is at least 240 points wide (260 by default, up to 420) so role
 names and lifetimes stay readable when the window is resized; it can still
 be hidden with the sidebar button.  Hovering over a location or project shows

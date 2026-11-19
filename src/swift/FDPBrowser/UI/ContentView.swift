@@ -187,7 +187,7 @@ struct SidebarView: View {
                         .help("Rescan token files (also every 15 s)")
                     Button { model.renewAllTokens() } label: { Image(systemName: "key.horizontal") }
                         .buttonStyle(.borderless)
-                        .help("Renew every token on disk with htgettoken")
+                        .help("Renew every token on disk with htgettoken: newly issued tokens with the full lifetime")
                 }
             }
             Section("MetaCat") {

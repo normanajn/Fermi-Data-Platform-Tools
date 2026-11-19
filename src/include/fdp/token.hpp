@@ -140,6 +140,10 @@ public:
     // browser flow is started (Kerberos / existing vault token only).
     // headless=true passes --headless (device URL printed, no browser
     // launched) - used by the GUIs, which show the URL themselves.
+    // force=true (GUI Renew, fdp-token get --force / refresh) returns a newly
+    // issued token with the full lifetime: htgettoken gets --minsecs = the
+    // token lifetime (exp - iat) - 60 s, so vault cannot hand back its
+    // cached, partly used token.
     TokenInfo get(const TokenSpec &spec, bool interactive = true, bool force = false,
                   bool headless = false);
 

@@ -22,7 +22,13 @@ Pick the role from the roles map for PATH.
 With \fB\-\-for\fP: the write role instead of the read role.
 .TP
 .B \-\-force
-get: fetch a new token even if the cached one is valid.
+get: fetch a newly issued token with the full lifetime, even if the cached
+one is valid.  Vault keeps the last access token of each role and returns it
+while it has more than htgettoken's \fB\-\-minsecs\fP left, so a plain rerun
+only hands back the same, partly used token; with \fB\-\-force\fP,
+\fB\-\-minsecs\fP is the token lifetime (\fBexp\fP \- \fBiat\fP of the cached
+token) minus 60 s.  Without a cached token the lifetime is learnt from the
+first answer and htgettoken runs once more if that token was not new.
 The cached token is replaced only when htgettoken succeeds (it writes to a
 new file first), so a failed renewal keeps the old token usable.
 .TP
@@ -114,7 +120,7 @@ another issuer's token with the same role name is listed but never chosen.
 .TP
 .B refresh
 Renew the token of every role found by \fBscan\fP (with \fB\-\-role\fP: that
-role only), as \fBget \-\-force\fP.  Without \fB\-\-headless\fP no browser
+role only), as \fBget \-\-force\fP: each gets a newly issued, full-lifetime token.  Without \fB\-\-headless\fP no browser
 login is started, so roles whose vault token has expired fail (exit 4) and
 need \fBfdp\-token get \-\-role\fP \fIROLE\fP.
 .TP

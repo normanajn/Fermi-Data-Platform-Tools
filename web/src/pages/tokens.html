@@ -92,7 +92,7 @@ files owned by you are considered (not symlinks), and a token of another issuer 
 fdp-token scan -v                      # every token found on disk, with scopes
 fdp-token show --role duneread         # subject, expiry, scopes, groups (--raw: the JWT)
 fdp-token refresh                      # renew every discovered role; keeps the old token if renewal fails
-fdp-token get --role dunewrite --force # fetch a new one now
+fdp-token get --role dunewrite --force # a newly issued token with the full lifetime
 fdp-token destroy --role dunewrite     # delete the cached file
 eval $(fdp-token env --role duneread)  # BEARER_TOKEN_FILE for curl, gfal, xrdcp ...
 fdp-diag /amsc/dune/scratch            # endpoints, clock skew, which tokens cover read and write</code></pre>
