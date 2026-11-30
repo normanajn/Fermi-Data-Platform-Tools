@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-19 (version 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
+Last updated: 2026-11-30 (version 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,11 @@ Last updated: 2026-11-19 (version 0.18.0: FDP Browser context menus and per-wind
 | P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.18.1: new application icon, master `data/icon/fdp-v2.icns`, used by FDP
+Browser (AppIcon.appiconset extracted from it) and now also by fdp-qt (bundle
+`.icns` on macOS, `.ico` resource on Windows, `setWindowIcon` from Qt
+resources on all platforms; fdp-qt had no icon before) (D55).
 
 0.18.0: FDP Browser context menus: **Delete...** for files and directories
 (confirmed, as the toolbar Delete), **Clear token** and **Renew all tokens**

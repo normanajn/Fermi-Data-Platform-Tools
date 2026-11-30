@@ -64,8 +64,8 @@ targets:
         # by the "Build libfdp (CMake)" phase (Info.plist is preprocessed).
         INFOPLIST_PREPROCESS: YES
         INFOPLIST_PREFIX_HEADER: "$(DERIVED_FILE_DIR)/fdp_app_version.h"
-        # Icon: Resources/Assets.xcassets/AppIcon, generated from data/icon/fdp.png
-        # by scripts/make-icon.swift.
+        # Icon: Resources/Assets.xcassets/AppIcon, the PNGs of data/icon/fdp-v2.icns
+        # (iconutil -c iconset); see man/man1/make-icon.1.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     preBuildScripts:
       - name: Build libfdp (CMake)
