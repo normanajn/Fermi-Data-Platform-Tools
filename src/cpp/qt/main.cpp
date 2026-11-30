@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 #include <QMessageBox>
 #include <QThreadPool>
 #include <QTimer>
@@ -15,6 +16,11 @@ int main(int argc, char **argv) {
     QApplication::setApplicationName("fdp-qt");
     QApplication::setOrganizationName("Fermilab");
     QApplication::setApplicationVersion(fdp::version());
+    {
+        QIcon icon;   // :/icons from data/icon/fdp-v2.icns (window / task-bar icon on Linux and Windows)
+        for (int px : {16, 32, 128, 256, 512}) icon.addFile(QString(":/icons/fdp-%1.png").arg(px), QSize(px, px));
+        QApplication::setWindowIcon(icon);
+    }
 
     QCommandLineParser p;
     p.setApplicationDescription("File transfer and metadata browser for the Fermi Data Platform.");

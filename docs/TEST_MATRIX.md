@@ -14,6 +14,16 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.18.1: application icon FDP-v2 (2026-11-30, macOS 26.7.2, worktree feature/icon-v2)
+
+| Check | Result |
+|---|---|
+| FDP Browser Release build (xcodegen + xcodebuild); compiled `AppIcon.icns` vs `fdp-v2.icns` at 256 px: RMSE 0; `CFBundleIconName` AppIcon | pass |
+| fdp-qt.app: `Contents/Resources/fdp-v2.icns`, `CFBundleIconFile` = fdp-v2.icns; `qrc_fdp_qt_icons` compiled and linked | pass |
+| ctest 4/4 (CppUnit, C ABI, pytest mock, QtTest) | pass |
+| XCTest 15/15 (incl. `testAppVersionMatchesLibfdp` = 0.18.1, after re-running CMake configure: VERSION is read at configure time only); bundle Frameworks holds libfdp 0.18.1 only | pass |
+| Windows `.rc` icon / Linux window icon | not run (no Windows/Linux Qt build in this change) |
+
 ### 0.18.0 release: merge of feature/role-issuers (0.16.0) into 0.17.2 + FDP Browser work (2026-11-19, macOS 26.7.2)
 
 | Check | Result |

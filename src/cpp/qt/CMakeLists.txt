@@ -17,9 +17,24 @@ target_include_directories(fdp_qt_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(fdp_qt_lib PUBLIC FDP::fdp Qt6::Widgets)
 set_target_properties(fdp_qt_lib PROPERTIES AUTOMOC ON)
 
-qt_add_executable(fdp-qt WIN32 MACOSX_BUNDLE main.cpp)
+# Application icon (master: data/icon/fdp-v2.icns).  macOS: the .icns in the
+# bundle's Resources; Windows: fdp-qt.rc embeds data/icon/fdp-v2.ico; all
+# platforms: PNGs in the Qt resource :/icons for QApplication::setWindowIcon
+# (Linux title bar / task bar, which have no bundle icon).
+set(FDP_QT_ICNS ${PROJECT_SOURCE_DIR}/data/icon/fdp-v2.icns)
+set_source_files_properties(${FDP_QT_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+set(FDP_QT_PLATFORM_SOURCES)
+if(APPLE)
+    list(APPEND FDP_QT_PLATFORM_SOURCES ${FDP_QT_ICNS})
+elseif(WIN32)
+    list(APPEND FDP_QT_PLATFORM_SOURCES fdp-qt.rc)
+endif()
+qt_add_executable(fdp-qt WIN32 MACOSX_BUNDLE main.cpp ${FDP_QT_PLATFORM_SOURCES})
 target_link_libraries(fdp-qt PRIVATE fdp_qt_lib)
+qt_add_resources(fdp-qt "fdp_qt_icons" PREFIX "/"
+    FILES icons/fdp-16.png icons/fdp-32.png icons/fdp-128.png icons/fdp-256.png icons/fdp-512.png)
 set_target_properties(fdp-qt PROPERTIES
+    MACOSX_BUNDLE_ICON_FILE fdp-v2.icns
     MACOSX_BUNDLE_BUNDLE_NAME "FDP Transfer"
     MACOSX_BUNDLE_GUI_IDENTIFIER "gov.fnal.fdp.qt"
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

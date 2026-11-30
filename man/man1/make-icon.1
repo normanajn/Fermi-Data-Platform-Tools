@@ -1,4 +1,4 @@
-.TH MAKE-ICON 1 "2026-10-14" "fdp-tools 0.9.0" "Fermi Data Platform Tools"
+.TH MAKE-ICON 1 "2026-11-30" "fdp-tools 0.18.1" "Fermi Data Platform Tools"
 .SH NAME
 make-icon \- build the FDP Browser macOS application icon set
 .SH SYNOPSIS
@@ -14,6 +14,24 @@ with its \fBContents.json\fP.
 Run it from the repository root after changing the artwork, then rebuild the
 app; the Xcode project uses the set through
 \fBASSETCATALOG_COMPILER_APPICON_NAME=AppIcon\fP.
+.SS Using an .icns master
+The current icon is the ready-made \fBdata/icon/fdp-v2.icns\fP (transparent,
+all sizes), which does not need this script.  To install a new .icns into both
+applications:
+.PP
+.nf
+iconutil \-c iconset \-o /tmp/fdp.iconset data/icon/fdp-v2.icns
+cp /tmp/fdp.iconset/*.png \e
+   src/swift/FDPBrowser/Resources/Assets.xcassets/AppIcon.appiconset/
+for n in 16 32 128 256 512; do
+  cp /tmp/fdp.iconset/icon_${n}x${n}.png src/cpp/qt/icons/fdp\-$n.png; done
+magick /tmp/fdp.iconset/icon_{16x16,32x32,16x16@2x,128x128,256x256}.png \e
+   data/icon/fdp\-v2.ico
+.fi
+.PP
+fdp-qt uses the .icns in its macOS bundle, the .ico through
+\fBsrc/cpp/qt/fdp-qt.rc\fP on Windows and the PNGs (Qt resource
+\fB:/icons\fP) as its window icon.
 .SH OPTIONS
 .TP
 .BI \-s ", " \-\-source " MASTER"
