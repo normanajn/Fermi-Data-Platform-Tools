@@ -80,7 +80,7 @@ def test_http2_trace_does_not_leak_session_token(bindir, env, tmp_path):
                    check=True, capture_output=True)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
-    ctx.set_alpn_protocols(["h2"])
+    ctx.set_alpn_protocols(["h2", "http/1.1"])   # vcpkg's libcurl has no HTTP/2
     seen = []
     lst = socket.socket()
     lst.bind(("127.0.0.1", 0))
@@ -89,6 +89,14 @@ def test_http2_trace_does_not_leak_session_token(bindir, env, tmp_path):
     def serve():
         sock, _ = lst.accept()
         with ctx.wrap_socket(sock, server_side=True) as s:
+            if s.selected_alpn_protocol() != "h2":
+                req = b""
+                while b"\r\n\r\n" not in req:
+                    req += s.recv(65536)
+                seen.extend(line.partition(b": ")[::2] for line in req.split(b"\r\n"))
+                s.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n"
+                          b"Connection: close\r\n\r\n[]")
+                return
             c = h2.connection.H2Connection(config=h2.config.H2Configuration(client_side=False))
             c.initiate_connection()
             s.sendall(c.data_to_send())

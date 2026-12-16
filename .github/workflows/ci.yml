@@ -35,7 +35,9 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DFDP_WITH_XROOTD=OFF -DFDP_WITH_OPENMP=OFF \
             "-DCMAKE_CXX_FLAGS=$FLAGS" "-DCMAKE_C_FLAGS=$FLAGS"
           cmake --build build -j4
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure -R 'fdp-(unit|c-api)-tests'
+          # not the bindings: a sanitized module needs a sanitized Python
+          python3 -m pytest -q tests/python --ignore tests/python/test_python_api.py --bindir build
 
   linux-py39:
     runs-on: ubuntu-22.04
