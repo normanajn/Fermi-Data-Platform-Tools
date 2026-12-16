@@ -93,6 +93,7 @@ else()
     set(_fdp_lib_type STATIC)
 endif()
 add_library(fdp ${_fdp_lib_type}
+    src/cpp/core/bearer_env.cpp
     src/cpp/core/c_api.cpp
     src/cpp/core/cadir.cpp
     src/cpp/core/checksum.cpp
@@ -103,6 +104,7 @@ add_library(fdp ${_fdp_lib_type}
     src/cpp/core/format.cpp
     src/cpp/core/http.cpp
     src/cpp/core/json.cpp
+    src/cpp/core/local_dest.cpp
     src/cpp/core/process.cpp
     src/cpp/core/token.cpp
     src/cpp/core/util.cpp

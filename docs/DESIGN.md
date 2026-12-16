@@ -247,6 +247,18 @@ htgettoken.
 * Bearer tokens and MetaCat sessions are never logged or printed. The
   exceptions are explicit requests: `fdp-token show --raw` and `env`.
   `TokenInfo::to_json` omits the raw token.
+* HTTP traces (`transfer.verbose`) are redacted by header name anywhere in a
+  line and by value, because libcurl repeats HTTP/2 headers in its free text.
+* XRootD's ztn plugin offers the first bearer token it finds to any server, so
+  `root://` servers other than `endpoints.xrootd` are refused (`bearer_env.cpp`
+  selects the token for the configured one).
+* A MetaCat session records the service that issued it and goes nowhere else.
+* Listings are refused as a whole if an entry is not a direct child of the
+  listed directory; recursive rm and get act on those paths.
+* Downloads (`local_dest.cpp`) follow no symbolic link below the directory the
+  user named; on POSIX all steps are relative to an open directory descriptor.
+  XRootD downloads are opened by XrdCl by path, under an unpredictable name.
+* Windows starts htgettoken with CreateProcess, without cmd.exe.
 * Token caches and the MetaCat session are written atomically (temp file plus
   rename) with mode 600 and umask 077.
 * Public WebDAV reads are sent without `Authorization`, so tokens are not

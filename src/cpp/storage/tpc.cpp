@@ -68,7 +68,12 @@ TransferItem third_party_copy(Client &client, const std::string &source, const s
         if (!src_tok.empty()) req.origin_headers.push_back(http::bearer(src_tok));
         if (!dst_tok.empty()) req.origin_headers.push_back("TransferHeaderAuthorization: Bearer " + dst_tok);
     }
-    req.timeout = 0;   // long transfers: the marker stream keeps the connection alive
+    // Long transfers: no overall limit, the marker stream keeps the connection
+    // alive; a silent one ends after transfer.stall_timeout.
+    req.timeout = 0;
+    req.stall_timeout = cfg.stall_timeout;
+    // Called about once per second also when no markers arrive.
+    req.progress = [&](std::int64_t, std::int64_t) { return !(opts.cancel && opts.cancel->load()); };
 
     TransferItem item;
     item.source = src.url();

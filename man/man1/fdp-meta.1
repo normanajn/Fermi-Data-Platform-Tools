@@ -144,7 +144,8 @@ Print the MetaCat server version.
 Get a bearer token (issuer \fBtoken.issuer\fP; role from \fB\-\-role\fP or the
 issuer's default role) and exchange it at \fBendpoints.metacat_auth\fP
 (\fBGET /auth?method=token&username=\fP\fIUSER\fP) for a MetaCat session token,
-stored mode 600 in \fBmetacat.token_file\fP. Needed for all writes.
+stored mode 600 in \fBmetacat.token_file\fP. Needed for all writes. The session is used only
+with the \fBendpoints.metacat\fP it was issued for.
 .TP
 .BR logout " | " whoami
 Remove, or show the user and expiry of, the stored session.

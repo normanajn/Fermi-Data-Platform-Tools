@@ -3,6 +3,7 @@
 #include <fdp/error.hpp>
 
 #include "../storage/backends.hpp"
+#include "local_dest.hpp"
 #include "util.hpp"
 
 #include <chrono>
@@ -222,6 +223,11 @@ TransferResult Client::remove(const std::string &remote, bool recursive, bool dr
         // list() is pre-order; deleting in reverse gives children first.
         order.assign(all.rbegin(), all.rend());
     }
+    // The backends only return entries of the listed directory; check the
+    // whole plan again before anything is deleted.
+    for (const auto &e : order)
+        if (!util::starts_with(e.path, loc.path == "/" ? "/" : loc.path + "/"))
+            throw Error(ErrorCode::Server, e.path + " is not below " + loc.path + "; nothing was removed");
     top.path = loc.path;
     order.push_back(top);
     for (const auto &e : order) {
@@ -253,6 +259,8 @@ struct Job {
     Location remote;
     std::string local;
     std::int64_t size = -1;
+    std::string root;          // get: directory the user named, see LocalDest
+    std::string part_suffix;   // get: scratch file name
 };
 
 using Clock = std::chrono::steady_clock;
@@ -269,6 +277,14 @@ void run_jobs(std::vector<TransferItem> &items, const std::vector<int> &todo, in
     (void)threads;
     for (int k = 0; k < n; ++k) fn(items[static_cast<size_t>(todo[static_cast<size_t>(k)])], todo[static_cast<size_t>(k)]);
 #endif
+}
+
+bool cancelled(const TransferOptions &opts) { return opts.cancel && opts.cancel->load(); }
+
+void mark_cancelled(TransferItem &item) {
+    item.status = ItemStatus::Failed;
+    item.error = "cancelled";
+    item.code = static_cast<int>(ErrorCode::Cancelled);
 }
 
 bool transient(const Error &e) { return e.code() == ErrorCode::Network || e.code() == ErrorCode::Server; }
@@ -325,6 +341,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
 
     State &s = state();
     std::vector<Job> jobs;
+    std::set<std::string> dirs;   // local directories of this transfer (target_key)
     TransferResult result;
     for (const auto &r : remotes) {
         Location loc = Location::parse(r, s.config);
@@ -358,6 +375,9 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
             std::string root = ((dest_is_dir || util::is_dir(local_dest)) && loc.path != "/")
                                    ? util::join_path(local_dest, loc.name())
                                    : local_dest;
+            // Links are refused below the directory the user named (local_dest),
+            // which may itself be one.
+            const std::string &anchor = local_dest;
             for (const auto &f : list(r, true)) {
                 std::string rel = f.path.substr(loc.path.size());
                 while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
@@ -374,17 +394,29 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
                 }
                 std::string target = util::join_path(root, rel);
                 if (f.is_dir()) {
-                    if (!opts.dry_run) util::make_dirs(target);
+                    dirs.insert(target_key(target));
+                    if (opts.dry_run) continue;
+                    try {
+                        make_dirs_below(anchor, target);
+                    } catch (const Error &err) {   // e.g. a symbolic link in the output tree
+                        TransferItem item;
+                        item.source = f.path;
+                        item.destination = target;
+                        item.status = ItemStatus::Failed;
+                        item.error = err.what();
+                        item.code = static_cast<int>(err.code());
+                        result.items.push_back(item);
+                    }
                     continue;
                 }
                 Location fl = loc;
                 fl.path = f.path;
-                jobs.push_back({fl, target, f.size});
+                jobs.push_back({fl, target, f.size, anchor, ""});
             }
-            if (!opts.dry_run) util::make_dirs(root);
+            if (!opts.dry_run) make_dirs_below(anchor, root);
         } else {
             std::string target = dest_is_dir ? util::join_path(local_dest, loc.name()) : local_dest;
-            jobs.push_back({loc, target, e.size});
+            jobs.push_back({loc, target, e.size, dest_is_dir ? local_dest : "", ""});
         }
     }
     if (dest_is_dir && !opts.dry_run) util::make_dirs(local_dest);
@@ -392,9 +424,17 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
     size_t base_index = result.items.size();
     std::vector<int> todo;
     std::vector<Job> by_item(base_index + jobs.size());
+    // Scratch files must not collide with any destination of this transfer
+    // (a remote file may well be called x.fdp-part) or with each other.  The
+    // choice is the same when the same command is repeated with --resume.
+    std::set<std::string> reserved = dirs;
+    for (const auto &j : jobs) reserved.insert(target_key(j.local));
     std::set<std::string> targets;
     for (size_t k = 0; k < jobs.size(); ++k) {
-        const Job &j = jobs[k];
+        Job &j = jobs[k];
+        j.part_suffix = ".fdp-part";
+        for (int n = 2; !reserved.insert(target_key(j.local + j.part_suffix)).second; ++n)
+            j.part_suffix = ".fdp-part" + std::to_string(n);
         by_item[base_index + k] = j;
         TransferItem item;
         item.source = j.remote.path;
@@ -423,8 +463,11 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
 
     int total = static_cast<int>(jobs.size());
     run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
+        if (cancelled(opts)) return mark_cancelled(item);
         const Job &j = by_item[static_cast<size_t>(idx)];
         TransferOptions o = opts;
+        o.local_root = j.root;
+        o.part_suffix = j.part_suffix;
         Progress base;
         base.source = j.remote.path;
         base.destination = j.local;
@@ -434,7 +477,6 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
         auto t0 = Clock::now();
         for (int attempt = 0;; ++attempt) {
             try {
-                if (!fs::path(j.local).parent_path().empty()) util::make_dirs(fs::path(j.local).parent_path().string());
                 item.checksum = s.backend(j.remote.protocol).download(j.remote, j.local, o, base);
                 item.status = ItemStatus::Done;
                 item.bytes = util::file_size(j.local);
@@ -445,7 +487,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
                 item.code = static_cast<int>(e.code());
-                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
+                if (!transient(e) || attempt >= s.config.retries || cancelled(opts)) break;
                 o.resume = true;   // keep what already arrived in the .fdp-part file
             } catch (const std::exception &e) {
                 item.status = ItemStatus::Failed;
@@ -522,14 +564,14 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 } else if (it->is_symlink() && !fs::exists(it->path())) {
                     skip(it->path().string(), "dangling symbolic link", ItemStatus::Skipped, ErrorCode::Ok);
                 } else if (it->is_regular_file()) {
-                    jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size())});
+                    jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size()), "", ""});
                 }
             }
         } else if (util::is_file(src)) {
             Location target = dest_is_dir ? dest.child(util::base_name(src)) : dest;
             if (dest_is_dir) dirs.insert(dest.path);
             else dirs.insert(dest.parent().path);
-            jobs.push_back({target, src, util::file_size(src)});
+            jobs.push_back({target, src, util::file_size(src), "", ""});
         } else {
             TransferItem item;
             item.source = src;
@@ -543,6 +585,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
     // Create remote directories (sorted, so parents come first).
     if (!opts.dry_run && opts.make_parents) {
         for (const auto &d : dirs) {
+            if (cancelled(opts)) break;   // the jobs report it
             Location dl = dest;
             dl.path = d;
             mkdir(dl, true);
@@ -552,6 +595,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
     size_t base_index = result.items.size();
     std::vector<int> todo;
     std::vector<Job> by_item(base_index + jobs.size());
+    std::set<std::string> targets;
     for (size_t k = 0; k < jobs.size(); ++k) {
         const Job &j = jobs[k];
         by_item[base_index + k] = j;
@@ -560,12 +604,21 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
         item.destination = j.remote.path;
         item.bytes = j.size;
         item.status = ItemStatus::Planned;
+        if (!targets.insert(j.remote.path).second) {
+            // As for downloads.  With --replace the jobs would delete each
+            // other's upload.
+            item.status = ItemStatus::Failed;
+            item.error = "another source in this transfer has the same destination " + j.remote.path;
+            item.code = static_cast<int>(ErrorCode::Usage);
+        } else if (!opts.dry_run) {
+            todo.push_back(static_cast<int>(base_index + k));
+        }
         result.items.push_back(std::move(item));
-        if (!opts.dry_run) todo.push_back(static_cast<int>(base_index + k));
     }
 
     int total = static_cast<int>(jobs.size());
     run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
+        if (cancelled(opts)) return mark_cancelled(item);
         const Job &j = by_item[static_cast<size_t>(idx)];
         auto &b = s.backend(j.remote.protocol);
         auto t0 = Clock::now();
@@ -584,6 +637,8 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                     item.code = static_cast<int>(ErrorCode::Exists);
                     return;
                 }
+                // Last chance to keep the existing file: from here on it is gone.
+                if (cancelled(opts)) return mark_cancelled(item);
                 b.remove(j.remote);
             }
         } catch (const std::exception &e) {   // never let an exception leave the OpenMP region
@@ -609,7 +664,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
                 item.code = static_cast<int>(e.code());
-                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
+                if (!transient(e) || attempt >= s.config.retries || cancelled(opts)) break;
                 // A failed PUT may leave a partial file behind; clear it before retrying.
                 try {
                     if (b.exists(j.remote)) b.remove(j.remote);

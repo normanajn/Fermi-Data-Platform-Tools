@@ -4,4 +4,5 @@ htgettoken>=2.0
 pybind11>=2.12
 scikit-build-core>=0.10
 pytest>=7
+h2>=4.1                  # HTTP/2 server of the trace redaction test
 PyYAML>=6.0

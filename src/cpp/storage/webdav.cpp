@@ -5,6 +5,7 @@
 #include <fdp/error.hpp>
 
 #include "../core/http.hpp"
+#include "../core/local_dest.hpp"
 #include "../core/util.hpp"
 
 #include <boost/property_tree/ptree.hpp>
@@ -14,11 +15,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <sstream>
 #include <thread>
 
-namespace fs = std::filesystem;
 namespace pt = boost::property_tree;
 
 namespace fdp {
@@ -56,6 +55,12 @@ void parse_checksums(const std::string &text, Entry &e) {
 }
 
 }  // namespace
+
+bool is_direct_child(const std::string &path, const std::string &dir) {
+    std::string prefix = dir == "/" ? "/" : dir + "/";
+    return path.size() > prefix.size() && util::starts_with(path, prefix) &&
+           path.find('/', prefix.size()) == std::string::npos;
+}
 
 std::vector<Entry> parse_multistatus(const std::string &xml) {
     pt::ptree tree;
@@ -141,6 +146,11 @@ public:
                 have_self = true;
                 continue;
             }
+            // Depth 1: anything but a direct child is a broken or hostile
+            // listing.  Refuse all of it: recursive rm and get act on these paths.
+            if (!is_direct_child(e.path, dir.path))
+                throw Error(ErrorCode::Server, "listing of " + dir.path + " contains " + e.path +
+                                                   ", which is not in that directory; refused");
             out.push_back(std::move(e));
         }
         if (out.empty() && have_self && !self.is_dir()) out.push_back(self);
@@ -167,13 +177,10 @@ public:
 
     std::string download(const Location &src, const std::string &local_path, const TransferOptions &opts,
                          const Progress &base) override {
-        std::string part = local_path + ".fdp-part";
+        LocalDest dest(local_path, opts.local_root, opts.part_suffix);
+        const std::string &part = dest.part();
         std::int64_t offset = 0;
-        if (opts.resume && util::is_file(part)) offset = util::file_size(part);
-        else std::remove(part.c_str());
-
-        FILE *f = std::fopen(part.c_str(), offset > 0 ? "ab" : "wb");
-        if (!f) throw Error(ErrorCode::Generic, "cannot write " + part);
+        FILE *f = dest.open_part(opts.resume, offset);
         Adler32 adler;
         bool stream_sum = offset == 0;
 
@@ -202,27 +209,27 @@ public:
         if (std::fflush(f) != 0 || std::ferror(f)) flush_errno = errno ? errno : EIO;
         if (std::fclose(f) != 0 && !flush_errno) flush_errno = errno ? errno : EIO;
         if (write_failed || flush_errno) {
-            std::remove(part.c_str());
+            dest.remove_part();
             throw Error(ErrorCode::Generic, "write error on " + part +
                                                 (flush_errno ? std::string(": ") + std::strerror(flush_errno) : ""));
         }
         // Second guard: the file on disk must hold everything received.
-        if (util::file_size(part) != offset + written) {
-            std::int64_t have = util::file_size(part);
-            std::remove(part.c_str());
+        if (dest.part_size() != offset + written) {
+            std::int64_t have = dest.part_size();
+            dest.remove_part();
             throw Error(ErrorCode::Generic, "write error on " + part + ": " + std::to_string(have) +
                                                 " bytes on disk, " + std::to_string(offset + written) + " expected");
         }
         if (!(r.status == 200 || (offset > 0 && r.status == 206)) || !r.error.empty()) {
-            if (!opts.resume) std::remove(part.c_str());
+            if (!opts.resume) dest.remove_part();
             if (r.status == 416 && offset > 0) {
                 // Range not satisfiable: the partial file may already be complete,
                 // but only if its size matches the remote file.
                 Entry e = stat(src, false);
-                if (e.size != util::file_size(part)) {
-                    std::remove(part.c_str());
+                if (e.size != dest.part_size()) {
+                    dest.remove_part();
                     throw Error(ErrorCode::Server, src.path + ": partial download does not match the remote size (" +
-                                                       std::to_string(util::file_size(part)) + " vs " +
+                                                       std::to_string(dest.part_size()) + " vs " +
                                                        std::to_string(e.size) + "); restart without --resume");
                 }
             } else {
@@ -232,7 +239,7 @@ public:
         if (offset > 0 && r.status == 200) {
             // Server ignored the Range header and sent the whole file; the
             // part file now holds old+new data.  Start over without resume.
-            std::remove(part.c_str());
+            dest.remove_part();
             TransferOptions o = opts;
             o.resume = false;
             return download(src, local_path, o, base);
@@ -247,22 +254,16 @@ public:
                 if (it != e.checksums.end()) expected = it->second;
             }
             if (!expected.empty()) {
-                std::string actual = stream_sum ? adler.hex() : file_checksum(part, "adler32");
+                std::string actual = stream_sum ? adler.hex() : dest.part_adler32();
                 if (actual != expected) {
-                    std::remove(part.c_str());
+                    dest.remove_part();
                     throw Error(ErrorCode::Checksum, src.path + ": adler32 mismatch (remote " + expected +
                                                          ", received " + actual + ")");
                 }
                 verified = "adler32:" + actual;
             }
         }
-        std::error_code ec;
-        fs::rename(part, local_path, ec);
-        if (ec) {
-            fs::remove(local_path, ec);
-            fs::rename(part, local_path, ec);
-            if (ec) throw Error(ErrorCode::Generic, "cannot rename " + part + " to " + local_path + ": " + ec.message());
-        }
+        dest.commit();
         return verified;
     }
 

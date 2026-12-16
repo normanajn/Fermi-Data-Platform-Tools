@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-16 (version 0.19.0: GUIs moved to their own repository; 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
+Last updated: 2026-12-16 (version 0.20.0: second security review, issues #10-#24; 0.19.0: GUIs moved to their own repository; 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,14 @@ Last updated: 2026-12-16 (version 0.19.0: GUIs moved to their own repository; 0.
 | P7 | Qt6 Widgets GUI fdp-qt | done (GUI repository) | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done (GUI repository) | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.20.0: the open issues of the second code review (#10-#12, #14-#16, #18-#24)
+fixed, each with a regression test (D57-D61).  Visible changes: `root://`
+servers other than `endpoints.xrootd` are refused; one new `fdp-meta login` is
+needed; downloads do not follow directory links inside the destination; two
+uploads to the same destination are refused; role names are restricted to
+letters, digits and `_ - . + @`.  Library ABI change: `TransferOptions` gains
+`local_root` and `part_suffix`, `MetaCatSession` gains `service`.
 
 0.19.0: `fdp-qt`, FDP Browser, the application icon and the macOS packaging moved
 to [Fermi-Data-Platform-GUI](https://github.com/normanajn/Fermi-Data-Platform-GUI)

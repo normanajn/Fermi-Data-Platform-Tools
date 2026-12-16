@@ -3,6 +3,12 @@ add_executable(fdp-c-api-tests test_c_api.c)
 target_link_libraries(fdp-c-api-tests PRIVATE FDP::fdp)
 add_test(NAME fdp-c-api-tests COMMAND fdp-c-api-tests)
 
+# Driven by the pytest suite: API calls the CLIs do not expose (pre-set cancel
+# flags) and a stand-in for htgettoken that records its argv.  Next to the CLIs.
+add_executable(fdp-test-helper test_helper.cpp)
+target_link_libraries(fdp-test-helper PRIVATE FDP::fdp)
+set_target_properties(fdp-test-helper PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
 # End-to-end CLI / Python tests against the mock servers (pytest).
 if(FDP_BUILD_CLI)
     find_package(Python3 3.9 COMPONENTS Interpreter)
@@ -51,6 +57,7 @@ add_executable(fdp-unit-tests
     test_location.cpp
     test_webdav_parse.cpp
     test_checksum.cpp
+    test_security.cpp
 )
 target_include_directories(fdp-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/src/cpp)
 target_link_libraries(fdp-unit-tests PRIVATE FDP::fdp ${_cppunit_target})

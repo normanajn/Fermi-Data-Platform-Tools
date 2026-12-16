@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <random>
 #include <sstream>
 
 #if defined(_WIN32)
@@ -130,38 +132,46 @@ std::string read_file(const std::string &path) {
     return ss.str();
 }
 
+std::string random_suffix() {
+    static const char *tbl = "abcdefghijklmnopqrstuvwxyz0123456789";
+    std::random_device rd;
+    std::string s;
+    for (int i = 0; i < 12; ++i) s += tbl[rd() % 36];
+    return s;
+}
+
 void write_file_private(const std::string &path, const std::string &data) {
     fs::path p(path);
     if (p.has_parent_path()) make_dirs(p.parent_path().string());
-    std::string tmp = path + ".tmp" + std::to_string(now_epoch());
+    // The temporary file is always created here (O_EXCL) under an
+    // unpredictable name: an existing file or a symbolic link planted in a
+    // shared directory is never opened.  Mode 0600 from the start, without
+    // umask(): the umask is process-wide and would also apply to files other
+    // threads create meanwhile.
+    std::string tmp;
+    FILE *f = nullptr;
+    for (int attempt = 0; attempt < 8 && !f; ++attempt) {
+        tmp = path + ".tmp-" + random_suffix();
 #if defined(_WIN32)
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) throw Error(ErrorCode::Generic, "cannot write " + tmp);
-        out << data;
-    }
+        f = std::fopen(tmp.c_str(), "wbx");
 #else
-    {
-        // Mode 0600 from the start, without umask(): the umask is process-wide
-        // and would also apply to files other threads create meanwhile
-        // (.fdp-part downloads during parallel transfers).
-        int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-        FILE *f = fd >= 0 ? fdopen(fd, "wb") : nullptr;
-        if (!f) {
-            if (fd >= 0) ::close(fd);
-            throw Error(ErrorCode::Generic, "cannot write " + tmp);
+        int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (fd >= 0 && !(f = fdopen(fd, "wb"))) {
+            ::close(fd);
+            ::unlink(tmp.c_str());
         }
-        bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
-        ok = (std::fclose(f) == 0) && ok;
-        if (!ok) {
-            std::remove(tmp.c_str());
-            throw Error(ErrorCode::Generic, "write failed for " + tmp);
-        }
-        chmod(tmp.c_str(), 0600);
-    }
 #endif
+        if (!f && errno != EEXIST) break;
+    }
+    if (!f) throw Error(ErrorCode::Generic, "cannot write " + tmp);
+    bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+    ok = (std::fclose(f) == 0) && ok;
+    if (!ok) {
+        std::remove(tmp.c_str());
+        throw Error(ErrorCode::Generic, "write failed for " + tmp);
+    }
     std::error_code ec;
-    fs::rename(tmp, path, ec);
+    fs::rename(tmp, path, ec);   // replaces a symbolic link at path, not its target
     if (ec) {
         fs::remove(tmp, ec);
         throw Error(ErrorCode::Generic, "cannot replace " + path);
@@ -187,7 +197,8 @@ static int b64val(unsigned char c) {
 
 std::string base64_decode(const std::string &in) {
     std::string out;
-    int val = 0, bits = -8;
+    std::uint32_t val = 0;   // unsigned: the high bits are shifted out
+    int bits = -8;
     for (unsigned char c : in) {
         if (c == '=') break;
         int d = b64val(c);
@@ -195,7 +206,7 @@ std::string base64_decode(const std::string &in) {
             if (std::isspace(c)) continue;
             throw Error(ErrorCode::Generic, "invalid base64 data");
         }
-        val = (val << 6) | d;
+        val = (val << 6) | static_cast<std::uint32_t>(d);
         bits += 6;
         if (bits >= 0) {
             out.push_back(static_cast<char>((val >> bits) & 0xFF));
@@ -210,7 +221,8 @@ std::string base64url_decode(const std::string &in) { return base64_decode(in); 
 std::string base64_encode(const std::string &in) {
     static const char *tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
-    int val = 0, bits = -6;
+    std::uint32_t val = 0;
+    int bits = -6;
     for (unsigned char c : in) {
         val = (val << 8) | c;
         bits += 8;

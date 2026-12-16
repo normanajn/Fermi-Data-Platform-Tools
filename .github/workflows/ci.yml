@@ -18,6 +18,27 @@ jobs:
       - name: Bootstrap, build, test
         run: ./bootstrap.sh --no-xrootd
 
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev \
+            libcppunit-dev pkg-config python3-pytest python3-yaml python3-h2
+      - name: Build and test with ASan and UBSan
+        env:
+          FLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DFDP_WITH_XROOTD=OFF -DFDP_WITH_OPENMP=OFF \
+            "-DCMAKE_CXX_FLAGS=$FLAGS" "-DCMAKE_C_FLAGS=$FLAGS"
+          cmake --build build -j4
+          ctest --test-dir build --output-on-failure -R 'fdp-(unit|c-api)-tests'
+          # not the bindings: a sanitized module needs a sanitized Python
+          python3 -m pytest -q tests/python --ignore tests/python/test_python_api.py --bindir build
+
   linux-py39:
     runs-on: ubuntu-22.04
     container: almalinux:9

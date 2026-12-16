@@ -74,6 +74,8 @@ class State:
         self.corrupt_next_put = 0   # store damaged data (bypasses the Digest check)
         self.slow_get = 0.0         # seconds spread over each GET body (stall-free slow transfer)
         self.deny_propfind = set()  # namespace paths whose PROPFIND answers 403
+        self.extra_hrefs = {}       # path -> [(href, is_dir)] added to its listing (hostile server)
+        self.copy_delay = 0.0       # seconds of silence between COPY response headers and body
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -200,6 +202,11 @@ class Handler(BaseHTTPRequestHandler):
         if depth != "0" and os.path.isdir(fs_path):
             for name in sorted(os.listdir(fs_path)):
                 parts.append(self._entry_xml(path.rstrip("/") + "/" + name, os.path.join(fs_path, name)))
+            for href, is_dir in self.state.extra_hrefs.get(path.rstrip("/"), []):
+                kind = "<d:resourcetype><d:collection/></d:resourcetype>" if is_dir else \
+                       "<d:getcontentlength>1</d:getcontentlength>"
+                parts.append("<d:response><d:href>%s</d:href><d:propstat><d:prop>%s</d:prop>"
+                             "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>" % (escape(href), kind))
         body = ('<?xml version="1.0" encoding="utf-8" ?><d:multistatus xmlns:d="DAV:" '
                 'xmlns:ns1="http://www.dcache.org/2013/webdav">' + "".join(parts) + "</d:multistatus>")
         self._send(207, body, ctype="application/xml; charset=utf-8")
@@ -464,6 +471,17 @@ class Handler(BaseHTTPRequestHandler):
             size = os.path.getsize(dst_fs)
             body = ("Perf Marker\n    Timestamp: %d\n    Stripe Index: 0\n    Stripe Bytes Transferred: %d\n"
                     "    Total Stripe Count: 1\nEnd\nsuccess: Created\n" % (int(time.time()), size))
+        if self.state.copy_delay:
+            self.send_response(202)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.flush()
+            time.sleep(self.state.copy_delay)
+            try:
+                self.wfile.write(body.encode())
+            except OSError:     # the client cancelled
+                self.close_connection = True
+            return
         self._send(202, body, ctype="text/perf-marker-stream")
 
 
