@@ -24,6 +24,7 @@ struct FDP_API MetaCatSession {
     std::string user;
     std::int64_t expires = 0;
     std::string token_file;
+    std::string service;              // endpoints.metacat the session was issued for ("": a raw token file)
     std::int64_t seconds_left() const;
 };
 
@@ -72,8 +73,11 @@ private:
     std::string get(const std::string &uri, bool auth);
     std::string post(const std::string &uri, const std::string &body, bool auth);
     std::string session_token() const;   // throws Auth when no valid session
+    // Stored token if it belongs to endpoints.metacat, else "" and the reason.
+    std::string usable_token(std::string *why) const;
 
     Config config_;
+    bool default_token_file_ = false;    // metacat.token_file not set
     TokenManager &tokens_;
 };
 

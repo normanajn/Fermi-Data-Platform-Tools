@@ -347,6 +347,7 @@ PYBIND11_MODULE(_native, m) {
                  d["user"] = s->user;
                  d["expires"] = s->expires;
                  d["seconds_left"] = s->seconds_left();
+                 d["service"] = s->service;
                  return d;
              })
         .def("login",

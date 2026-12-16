@@ -87,14 +87,64 @@ std::int64_t MetaCatSession::seconds_left() const {
 }
 
 MetaCat::MetaCat(const Config &config, TokenManager &tokens) : config_(config), tokens_(tokens) {
-    if (config_.metacat_token_file.empty()) config_.metacat_token_file = util::join_path(user_config_dir(), "metacat_token");
+    default_token_file_ = config_.metacat_token_file.empty();
+    if (default_token_file_) config_.metacat_token_file = util::join_path(user_config_dir(), "metacat_token");
+}
+
+namespace {
+
+// Session file: {"token": ..., "service": <endpoints.metacat>, "auth": ...}
+// since 0.20.0.  Before, and in files written by hand, the bare token.
+struct StoredSession {
+    std::string token, service;
+};
+
+StoredSession load_session(const std::string &file) {
+    StoredSession s;
+    std::string text = util::trim(util::read_file(file));
+    if (text.empty() || text[0] != '{') {
+        s.token = text;
+        return s;
+    }
+    try {
+        auto v = json::parse(text, "MetaCat session file " + file);
+        if (v.is_object()) {
+            s.token = json::get_string(v.as_object(), "token");
+            s.service = json::get_string(v.as_object(), "service");
+        }
+    } catch (const Error &) {
+        // damaged: as if not logged in
+    }
+    return s;
+}
+
+}  // namespace
+
+// A session is only used with the catalog it was issued for: endpoints.metacat
+// can change through a config file, .env or the environment.  A bare token has
+// no such record; it is accepted only from a file named by metacat.token_file
+// (the user put it there), not from the default location.
+std::string MetaCat::usable_token(std::string *why) const {
+    const std::string &file = config_.metacat_token_file;
+    if (!util::is_file(file)) {
+        if (why) *why = "not logged in to MetaCat (fdp-meta login)";
+        return "";
+    }
+    StoredSession s = load_session(file);
+    if (s.service.empty() ? !default_token_file_ : s.service == strip_slash(config_.metacat_url)) return s.token;
+    if (why)
+        *why = s.service.empty() ? "the MetaCat session was saved by an older version; log in again (fdp-meta login)"
+                                 : "the MetaCat session belongs to " + s.service + ", not to " +
+                                       strip_slash(config_.metacat_url) + " (fdp-meta login)";
+    return "";
 }
 
 std::optional<MetaCatSession> MetaCat::session() const {
-    if (!util::is_file(config_.metacat_token_file)) return std::nullopt;
-    std::string raw = util::trim(util::read_file(config_.metacat_token_file));
+    std::string raw = usable_token(nullptr);
+    if (raw.empty()) return std::nullopt;
     MetaCatSession s;
     s.token_file = config_.metacat_token_file;
+    s.service = load_session(config_.metacat_token_file).service;
     try {
         TokenInfo t = decode_token(raw);
         s.user = t.subject;
@@ -106,10 +156,11 @@ std::optional<MetaCatSession> MetaCat::session() const {
 }
 
 std::string MetaCat::session_token() const {
+    std::string why, raw = usable_token(&why);
+    if (raw.empty()) throw Error(ErrorCode::Auth, why.empty() ? "empty MetaCat session (fdp-meta login)" : why);
     auto s = session();
-    if (!s) throw Error(ErrorCode::Auth, "not logged in to MetaCat (fdp-meta login)");
-    if (s->seconds_left() <= 0) throw Error(ErrorCode::Auth, "MetaCat session expired (fdp-meta login)");
-    return util::trim(util::read_file(config_.metacat_token_file));
+    if (s && s->seconds_left() <= 0) throw Error(ErrorCode::Auth, "MetaCat session expired (fdp-meta login)");
+    return raw;
 }
 
 MetaCatSession MetaCat::login(const std::string &username, const std::string &role) {
@@ -129,9 +180,14 @@ MetaCatSession MetaCat::login(const std::string &username, const std::string &ro
     if (!r.ok()) raise_metacat(r, "MetaCat login as " + user);
     std::string tok = r.header("x-authentication-token");
     if (tok.empty()) throw Error(ErrorCode::Auth, "MetaCat login: server returned no X-Authentication-Token");
-    util::write_file_private(config_.metacat_token_file, tok + "\n");
+    json::bj::object o;
+    o["token"] = tok;
+    o["service"] = strip_slash(config_.metacat_url);
+    o["auth"] = strip_slash(config_.metacat_auth_url);
+    util::write_file_private(config_.metacat_token_file, json::serialize(o) + "\n");
     auto s = session();
-    if (s && s->user.empty()) s->user = user;
+    if (!s) throw Error(ErrorCode::Generic, "cannot read back the MetaCat session from " + config_.metacat_token_file);
+    if (s->user.empty()) s->user = user;
     return *s;
 }
 
@@ -145,7 +201,7 @@ std::string MetaCat::get(const std::string &uri, bool auth) {
     req.headers.push_back("Accept: application/json-seq, application/json, text/json");
     if (auth) req.origin_headers.push_back("X-Authentication-Token: " + session_token());
     else if (auto s = session(); s && s->seconds_left() > 0)
-        req.origin_headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
+        req.origin_headers.push_back("X-Authentication-Token: " + usable_token(nullptr));
     auto r = http::perform_retry(req, config_.retries);
     if (!r.ok()) raise_metacat(r, "GET " + uri);
     return json::serialize(unpack(r, "GET " + uri));
@@ -157,7 +213,7 @@ std::string MetaCat::post(const std::string &uri, const std::string &body, bool 
     req.headers.push_back("Content-Type: text/json");
     if (auth) req.origin_headers.push_back("X-Authentication-Token: " + session_token());
     else if (auto s = session(); s && s->seconds_left() > 0)
-        req.origin_headers.push_back("X-Authentication-Token: " + util::trim(util::read_file(config_.metacat_token_file)));
+        req.origin_headers.push_back("X-Authentication-Token: " + usable_token(nullptr));
     req.body = body;
     req.has_body = true;
     // Writes are not idempotent: only reads are retried.
