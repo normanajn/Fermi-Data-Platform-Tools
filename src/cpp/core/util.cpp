@@ -187,7 +187,8 @@ static int b64val(unsigned char c) {
 
 std::string base64_decode(const std::string &in) {
     std::string out;
-    int val = 0, bits = -8;
+    std::uint32_t val = 0;   // unsigned: the high bits are shifted out
+    int bits = -8;
     for (unsigned char c : in) {
         if (c == '=') break;
         int d = b64val(c);
@@ -195,7 +196,7 @@ std::string base64_decode(const std::string &in) {
             if (std::isspace(c)) continue;
             throw Error(ErrorCode::Generic, "invalid base64 data");
         }
-        val = (val << 6) | d;
+        val = (val << 6) | static_cast<std::uint32_t>(d);
         bits += 6;
         if (bits >= 0) {
             out.push_back(static_cast<char>((val >> bits) & 0xFF));
@@ -210,7 +211,8 @@ std::string base64url_decode(const std::string &in) { return base64_decode(in); 
 std::string base64_encode(const std::string &in) {
     static const char *tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
-    int val = 0, bits = -6;
+    std::uint32_t val = 0;
+    int bits = -6;
     for (unsigned char c : in) {
         val = (val << 8) | c;
         bits += 8;
