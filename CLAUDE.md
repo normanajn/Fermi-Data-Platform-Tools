@@ -8,8 +8,8 @@ downloading and uploading files (relative paths resolve against a remote
 working directory kept by `fdp-cd` / `fdp-pwd`) on the FDP dCache (`amsc.fnal.gov`, WebDAV port
 2880 and XRootD), third-party copy, MetaCat / AmSC catalog metadata
 (generate, validate, declare, query) and Globus transfers through the AmSC data
-movement API; plus two GUIs on the same core: **fdp-qt** (Qt6 Widgets, all
-platforms) and **FDP Browser** (SwiftUI, macOS 14+).  Bearer tokens come from
+movement API. The GUIs (fdp-qt, FDP Browser) and the macOS packages are in the separate repository
+`normanajn/Fermi-Data-Platform-GUI`, which pins this one as a submodule (D56).  Bearer tokens come from
 `htgettoken` (vault `htvaultprod.fnal.gov`, issuer `amsc` or per project
 `roles.<p>.issuer`), one cached token per (issuer, role), written `ISSUER:ROLE`.  Status: `docs/STATUS.md`; decisions: `docs/DECISIONS.md`.
 
@@ -17,7 +17,6 @@ platforms) and **FDP Browser** (SwiftUI, macOS 14+).  Bearer tokens come from
 
 ```sh
 ./bootstrap.sh --install-deps                 # brew/dnf/apt deps, venv/, build/, ctest
-./bootstrap.sh --with-qt --aqt-qt 6.11.3      # also fdp-qt (private Qt 6 in ~/Qt if brew qt@5 is linked)
 source venv/bin/activate                      # htgettoken on PATH
 build/fdp-diag                                # endpoints, htgettoken, tokens
 build/fdp-ls -l /amsc/public/treasure/aoj/data
@@ -29,13 +28,10 @@ build/fdp-put -R ./results /amsc/dune/scratch/$USER/     # dunewrite
 build/fdp-cp results.h5 /amsc/nova/scratch/$USER/r.h5     # cp rules: DEST required
 build/fdp-meta generate --data-directory /amsc/dune/scratch/$USER/results --namespace dune_x --dataset r1 -o m.json
 build/fdp-meta login && build/fdp-meta declare --namespace dune_x --dataset r1 --metadatafile m.json
-./start-fdp-qt.sh  /  ./stop-fdp-qt.sh
-./start-fdp-browser.sh  /  ./stop-fdp-browser.sh          # macOS
-scripts/package-macos.sh --build              # dist/FDP-Browser-*.{pkg,dmg,zip}; FDP_SIGN_IDENTITY etc. to sign
 PYTHONPATH=build/python venv/bin/python -c 'import fdptools; print(fdptools.FDP().ls("/amsc"))'
 ```
 
-Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps -WithQt`.
+Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps`.
 
 ## 3. Architecture
 
@@ -45,7 +41,6 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
   `src/cpp/meta` (MetaCat REST, AmSC helpers), `src/cpp/globus`,
   `src/cpp/cli` (one executable per tool, Boost.Program_options; fdp-put and
   fdp-cp share `upload_main` in common_cli),
-  `src/cpp/qt` (fdp-qt), `src/swift` (XcodeGen project, FDP Browser),
   `python/bindings.cpp` + `src/fdptools` (Python).
 - Relative remote paths resolve against `storage.cwd` (`Location::parse`),
   default `storage.base_path`.  The CLIs fill it from the fdp-cd state file
@@ -63,9 +58,8 @@ Windows 11: `powershell -ExecutionPolicy Bypass -File bootstrap.ps1 -InstallDeps
 - Downloads go to `*.fdp-part`, are adler32-verified, then renamed.  Uploads send
   `Digest: adler32=` and compare with PROPFIND `Checksums`.  dCache never
   overwrites: `--replace` deletes first.
-- GUIs: fdp-qt runs work in `Job` (QRunnable) objects and updates widgets only
-  from queued signals; FDP Browser uses `Task.detached` + `MainActor`.  Both set
-  htgettoken to `--headless` and show the device URL.
+- The public headers and the C ABI are consumed by the GUI repository: after an API
+  change, update its `extern/fdp-tools` submodule and build it.
 
 ## 4. Configuration Schema
 
@@ -95,11 +89,9 @@ transfer: {parallel: 4, retries: 3, timeout: 600, verify_checksum: true}
 ## 5. Testing
 
 ```sh
-ctest --test-dir build --output-on-failure        # CppUnit, C ABI, pytest (mock dCache/MetaCat), QtTest
+ctest --test-dir build --output-on-failure        # CppUnit, C ABI, pytest (mock dCache/MetaCat)
 venv/bin/python -m pytest tests/python --bindir build
 venv/bin/python -m pytest tests/python --live --bindir build    # production FDP; auth tests need cached tokens
-cd src/swift && xcodegen generate && xcodebuild -project FDPBrowser.xcodeproj -scheme FDPBrowser \
-    -derivedDataPath ../../build/xcode FDP_BUILD_DIR=$PWD/../../build test
 python3 tests/python/mock_dcache.py --port 8080 --root /tmp/mockroot   # standalone mock server
 ```
 

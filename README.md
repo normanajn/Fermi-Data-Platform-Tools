@@ -1,6 +1,6 @@
 # Fermi Data Platform Tools
 
-Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
+Command-line tools, a C/C++ library and Python bindings for the
 [Fermi Data Platform](https://fnal-scd.github.io/fdpdocs/) (FDP):
 
 - **Storage**: list, download and upload files on the FDP dCache (`amsc.fnal.gov`)
@@ -25,11 +25,10 @@ Command-line tools, a C/C++ library and Python bindings, and two GUIs for the
 | `fdp-token`, `fdp-diag` | tokens, connectivity and token diagnostics |
 | `fdp-globus` | AmSC data movement API (Globus) |
 | `libfdp` (C++), `fdp_c.h` (C ABI), `fdptools` (Python) | libraries |
-| `fdp-qt` | Qt6 GUI (Linux, macOS, Windows) |
-| **FDP Browser** | native macOS app (SwiftUI) |
 
-![fdp-qt](docs/images/fdp-qt-metadata.png)
-![FDP Browser](docs/images/fdp-browser.png)
+The graphical applications, **fdp-qt** (Qt 6; Linux, macOS, Windows) and **FDP
+Browser** (SwiftUI, macOS), and the macOS installer packages are in [Fermi-Data-Platform-GUI](https://github.com/normanajn/Fermi-Data-Platform-GUI),
+which builds on this library.
 
 ## Quick start
 
@@ -41,12 +40,7 @@ build/fdp-ls -l /amsc/public/treasure/aoj/data
 build/fdp-token get --role duneread             # browser login the first time
 build/fdp-get /amsc/public/amsc.txt .
 build/fdp-put -R mydir /amsc/dune/scratch/$USER/
-./start-fdp-qt.sh                           # or ./start-fdp-browser.sh on macOS
 ```
-
-macOS installer (self-contained app + CLIs): `scripts/package-macos.sh --build`,
-then `sudo installer -pkg dist/FDP-Browser-*.pkg -target /`
-(see [INSTALL §7](docs/INSTALL.md#macos-packages-installer-disk-image-zip)).
 
 Website: <https://fdp.andrewnorman.org> (sources in [web/](web/)).
 

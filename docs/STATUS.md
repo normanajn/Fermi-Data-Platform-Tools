@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-30 (version 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
+Last updated: 2026-12-16 (version 0.19.0: GUIs moved to their own repository; 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -12,9 +12,15 @@ Last updated: 2026-11-30 (version 0.18.1: new application icon (FDP-v2) for FDP 
 | P4 | MetaCat REST client, AmSC generate/validate/declare/update; fdp-meta | done | live: reads and token login; **declare not run against production** (awaiting a namespace choice) |
 | P5 | Globus PKCE login, AmSC data API (fdp-globus) | done (code) | live: API /health ok, authorize URL accepted by Globus Auth; **login/submit need the user's Globus login** |
 | P6 | Python bindings (fdptools, pybind11) | done | tested on Python 3.12 and 3.9 |
-| P7 | Qt6 Widgets GUI fdp-qt | done | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
-| P8 | SwiftUI macOS app FDP Browser | done | live listing + inspector verified; XCTests |
+| P7 | Qt6 Widgets GUI fdp-qt | done (GUI repository) | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
+| P8 | SwiftUI macOS app FDP Browser | done (GUI repository) | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.19.0: `fdp-qt`, FDP Browser, the application icon and the macOS packaging moved
+to [Fermi-Data-Platform-GUI](https://github.com/normanajn/Fermi-Data-Platform-GUI)
+(D56).  No change to libfdp, the CLIs or fdptools.  `bootstrap.sh --with-qt`,
+`--qt-prefix` and `--aqt-qt` now exit 2 with a pointer to that repository.
+P7, P8 and the macOS part of P9 are tracked there.
 
 0.18.1: new application icon, master `data/icon/fdp-v2.icns`, used by FDP
 Browser (AppIcon.appiconset extracted from it) and now also by fdp-qt (bundle

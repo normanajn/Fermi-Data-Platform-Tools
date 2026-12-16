@@ -14,6 +14,19 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.19.0: GUIs moved to Fermi-Data-Platform-GUI (2026-12-16)
+
+GUI results from here on are in that repository.
+
+| Check | Result |
+|---|---|
+| macOS 26 arm64, `./bootstrap.sh`: ctest 3/3 (CppUnit, C ABI, pytest mock) | pass |
+| `cmake --install` into a scratch prefix: 15 tools, libfdp, headers, man pages, completion | pass |
+| `bootstrap.sh --with-qt` exits 2 and names the GUI repository | pass |
+| Built as a submodule of the GUI repository (`add_subdirectory`), macOS | pass |
+| Ubuntu 24.04 arm64 container, CMake without XRootD: ctest | pass (3/3) |
+| Windows 11 | not run |
+
 ### 0.18.1: application icon FDP-v2 (2026-11-30, macOS 26.7.2, worktree feature/icon-v2)
 
 | Check | Result |
