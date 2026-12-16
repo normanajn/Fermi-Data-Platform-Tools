@@ -279,6 +279,14 @@ void run_jobs(std::vector<TransferItem> &items, const std::vector<int> &todo, in
 #endif
 }
 
+bool cancelled(const TransferOptions &opts) { return opts.cancel && opts.cancel->load(); }
+
+void mark_cancelled(TransferItem &item) {
+    item.status = ItemStatus::Failed;
+    item.error = "cancelled";
+    item.code = static_cast<int>(ErrorCode::Cancelled);
+}
+
 bool transient(const Error &e) { return e.code() == ErrorCode::Network || e.code() == ErrorCode::Server; }
 
 // A relative remote name that can be stored below a local directory: no
@@ -455,6 +463,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
 
     int total = static_cast<int>(jobs.size());
     run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
+        if (cancelled(opts)) return mark_cancelled(item);
         const Job &j = by_item[static_cast<size_t>(idx)];
         TransferOptions o = opts;
         o.local_root = j.root;
@@ -478,7 +487,7 @@ TransferResult Client::get(const std::vector<std::string> &remotes, const std::s
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
                 item.code = static_cast<int>(e.code());
-                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
+                if (!transient(e) || attempt >= s.config.retries || cancelled(opts)) break;
                 o.resume = true;   // keep what already arrived in the .fdp-part file
             } catch (const std::exception &e) {
                 item.status = ItemStatus::Failed;
@@ -576,6 +585,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
     // Create remote directories (sorted, so parents come first).
     if (!opts.dry_run && opts.make_parents) {
         for (const auto &d : dirs) {
+            if (cancelled(opts)) break;   // the jobs report it
             Location dl = dest;
             dl.path = d;
             mkdir(dl, true);
@@ -599,6 +609,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
 
     int total = static_cast<int>(jobs.size());
     run_jobs(result.items, todo, opts.parallel > 0 ? opts.parallel : s.config.parallel, [&](TransferItem &item, int idx) {
+        if (cancelled(opts)) return mark_cancelled(item);
         const Job &j = by_item[static_cast<size_t>(idx)];
         auto &b = s.backend(j.remote.protocol);
         auto t0 = Clock::now();
@@ -617,6 +628,8 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                     item.code = static_cast<int>(ErrorCode::Exists);
                     return;
                 }
+                // Last chance to keep the existing file: from here on it is gone.
+                if (cancelled(opts)) return mark_cancelled(item);
                 b.remove(j.remote);
             }
         } catch (const std::exception &e) {   // never let an exception leave the OpenMP region
@@ -642,7 +655,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 item.status = ItemStatus::Failed;
                 item.error = e.what();
                 item.code = static_cast<int>(e.code());
-                if (!transient(e) || attempt >= s.config.retries || (opts.cancel && opts.cancel->load())) break;
+                if (!transient(e) || attempt >= s.config.retries || cancelled(opts)) break;
                 // A failed PUT may leave a partial file behind; clear it before retrying.
                 try {
                     if (b.exists(j.remote)) b.remove(j.remote);
