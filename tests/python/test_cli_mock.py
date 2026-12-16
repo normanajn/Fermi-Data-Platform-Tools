@@ -731,7 +731,7 @@ def test_force_gets_a_newly_issued_full_lifetime_token(run, tmp_path):
     # token while it has more than --minsecs left, so --force must ask for
     # minsecs = lifetime - 60 to get a new one (D51).
     import sys, time
-    fake = tmp_path / "htgettoken"
+    fake = tmp_path / ("htgettoken.py" if os.name == "nt" else "htgettoken")
     fake.write_text("#!%s\n%s" % (sys.executable, _FAKE_VAULT))
     fake.chmod(0o755)
     vault = tmp_path / "vault"

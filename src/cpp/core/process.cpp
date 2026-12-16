@@ -6,7 +6,12 @@
 #include <string>
 
 #if defined(_WIN32)
-#  include <stdio.h>
+#  include <cctype>
+#  include <filesystem>
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
 #else
 #  include <cerrno>
 #  include <fcntl.h>
@@ -43,21 +48,118 @@ static std::string quote(const std::string &a) {
     return q + "\"";
 }
 
-int run(const std::vector<std::string> &argv, const std::function<void(const std::string &)> &on_line) {
+static std::wstring widen(const std::string &s) { return std::filesystem::path(s).wstring(); }
+
+// CreateProcess starts the program directly: no cmd.exe, which would
+// interpret & | < > ^ % in the arguments (a role or path may contain them).
+// Batch files are the exception, Windows runs them through cmd.exe: their
+// arguments are refused when they contain anything cmd would interpret.
+int run(const std::vector<std::string> &argv_in, const std::function<void(const std::string &)> &on_line) {
+    if (argv_in.empty()) return -1;
+    std::vector<std::string> argv = argv_in;
+    std::string ext = std::filesystem::path(argv[0]).extension().string();
+    for (char &c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == ".bat" || ext == ".cmd") {
+        for (const auto &a : argv)
+            if (a.find_first_of("&|<>^%!\"\r\n") != std::string::npos) return -1;
+    } else if (ext == ".py") {
+        argv.insert(argv.begin(), {std::string("py.exe"), std::string("-3")});   // the Python launcher
+    }
     std::string cmd;
     for (const auto &a : argv) cmd += (cmd.empty() ? "" : " ") + quote(a);
-    if (!on_line) return std::system(("\"" + cmd + "\"").c_str());
-    // cmd.exe /c strips the outermost quotes when the line has more than two,
-    // so wrap the whole command in one more pair (as for std::system above).
-    FILE *p = _popen(("\"" + cmd + " 2>&1\"").c_str(), "r");
-    if (!p) return -1;
-    char buf[4096];
-    while (std::fgets(buf, sizeof buf, p)) {
-        std::string line(buf);
-        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
-        on_line(line);
+    std::wstring wcmd = widen(cmd);
+    bool has_dir = argv[0].find_first_of("/\\") != std::string::npos;
+    std::wstring app = has_dir ? widen(argv[0]) : std::wstring();   // else searched on PATH
+
+    STARTUPINFOEXW si{};
+    si.StartupInfo.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    HANDLE rd = nullptr, wr = nullptr, nul = INVALID_HANDLE_VALUE;
+    std::vector<unsigned char> attrs;
+    DWORD flags = 0;
+    auto close_all = [&] {
+        if (rd) CloseHandle(rd);
+        if (wr) CloseHandle(wr);
+        if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+        if (si.lpAttributeList) DeleteProcThreadAttributeList(si.lpAttributeList);
+    };
+    HANDLE inherit[2];
+    if (on_line) {
+        SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+        if (!CreatePipe(&rd, &wr, &sa, 0)) return -1;
+        SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+        nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+        if (nul == INVALID_HANDLE_VALUE) {
+            close_all();
+            return -1;
+        }
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = nul;
+        si.StartupInfo.hStdOutput = si.StartupInfo.hStdError = wr;
+        // Only these handles, not every inheritable one of a parallel transfer.
+        inherit[0] = nul;
+        inherit[1] = wr;
+        SIZE_T size = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+        attrs.resize(size);
+        auto list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrs.data());
+        if (!InitializeProcThreadAttributeList(list, 1, 0, &size)) {
+            close_all();
+            return -1;
+        }
+        si.lpAttributeList = list;
+        if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof inherit, nullptr, nullptr)) {
+            close_all();
+            return -1;
+        }
+        flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
+    } else {
+        si.StartupInfo.cb = sizeof si.StartupInfo;
     }
-    return _pclose(p);
+    BOOL ok = CreateProcessW(app.empty() ? nullptr : app.c_str(), wcmd.data(), nullptr, nullptr, TRUE, flags, nullptr,
+                             nullptr, &si.StartupInfo, &pi);
+    if (wr) {
+        CloseHandle(wr);
+        wr = nullptr;
+    }
+    if (!ok) {
+        close_all();
+        return -1;
+    }
+    if (on_line) {
+        std::string pending;
+        auto emit = [&](std::string line) {
+            while (!line.empty() && line.back() == '\r') line.pop_back();
+            on_line(line);
+        };
+        char buf[4096];
+        DWORD n = 0;
+        try {
+            while (ReadFile(rd, buf, sizeof buf, &n, nullptr) && n > 0) {
+                pending.append(buf, n);
+                size_t nl;
+                while ((nl = pending.find('\n')) != std::string::npos) {
+                    emit(pending.substr(0, nl));
+                    pending.erase(0, nl + 1);
+                }
+            }
+            if (!pending.empty()) emit(pending);
+        } catch (...) {
+            TerminateProcess(pi.hProcess, 1);
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            close_all();
+            throw;
+        }
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    close_all();
+    return static_cast<int>(code);
 }
 
 #else

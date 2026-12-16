@@ -8,6 +8,7 @@
 #include "util.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -427,10 +428,20 @@ std::string TokenManager::htgettoken_path() const {
     return p;
 }
 
+// Issuer and role become htgettoken arguments and part of a file name, and a
+// role may be derived from a remote directory name (/amsc/<project>).
+static void check_name(const std::string &what, const std::string &name) {
+    bool ok = name.empty() || name[0] != '-';
+    for (unsigned char c : name) ok = ok && (std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '+' || c == '@');
+    if (!ok) throw Error(ErrorCode::Usage, "invalid " + what + " name '" + name + "' (letters, digits and _ - . + @)");
+}
+
 TokenInfo TokenManager::get(const TokenSpec &spec_in, bool interactive, bool force, bool headless) {
     std::lock_guard<std::mutex> lock(mutex_);
     TokenSpec spec = spec_in;
     if (spec.issuer.empty()) spec.issuer = config_.issuer;
+    check_name("issuer", spec.issuer);
+    check_name("role", spec.role);
     if (!force) {
         if (auto c = cached(spec); c && c->seconds_left() > config_.min_lifetime) return *c;
     }
