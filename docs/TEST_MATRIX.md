@@ -14,6 +14,22 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.20.0: security review issues (2026-12-16, macOS 26 arm64)
+
+`tests/python/test_security.py` (32 tests) and `SecurityTest` (CppUnit).  On the
+0.19.0 code 28 of the 32 failed; the other 4 cover behaviour that must stay, and
+#10, which is specific to Windows.
+
+| Check | Result |
+|---|---|
+| pytest (mock servers) 112 passed, CppUnit 39 | pass |
+| Same with AddressSanitizer and UndefinedBehaviorSanitizer (no XRootD, OpenMP, Python) | pass, no reports |
+| HTTP/2 trace against a local h2 server | pass, no token in the output |
+| Live, anonymous: `fdp-ls -R /amsc/public` (359247 entries) with the listing check | pass |
+| fdp-qt built against this version, QtTest | pass |
+| XRootD with a token (live) after the token selection change | **not run: no cached token** |
+| Windows 11: #10 | CI only, see the pull request |
+
 ### 0.19.0: GUIs moved to Fermi-Data-Platform-GUI (2026-12-16)
 
 GUI results from here on are in that repository.

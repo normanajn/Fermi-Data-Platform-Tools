@@ -209,6 +209,12 @@ How a download proceeds:
 
 `--no-verify` skips the comparison.
 
+DEST itself may be a symbolic link to a directory (e.g. to another disk), but
+links inside it are not followed: an item that would go through one fails and
+the rest is transferred.  `--resume` continues only a regular `.fdp-part` file
+that you own.  If a file of the same transfer is itself called `x.fdp-part`, the
+scratch file gets another name (`x.fdp-part2`).
+
 ## 5. Uploading
 
 ```sh
@@ -316,7 +322,9 @@ Declaring a dataset has four steps: generate, check, log in, declare.
    fdp-meta validate --namespace dune_fdp --metadatafile run42.json
    ```
 
-3. **Log in** (the session is stored in `~/.config/fdp/metacat_token`, mode 600):
+3. **Log in** (the session is stored in `~/.config/fdp/metacat_token`, mode 600,
+   and used only with the `endpoints.metacat` it was issued for; sessions saved
+   before 0.20.0 need a new login):
 
    ```sh
    fdp-meta login

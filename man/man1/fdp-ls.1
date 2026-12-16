@@ -124,7 +124,9 @@ required\fP), so XRootD access always sends a token, also for public data;
 the project's read role is used, or the amsc read role (\fBamscana\fP) when the path names
 no project. Over XRootD the token reaches the server through XrdCl's \fBztn\fP
 security plugin, which reads \fB$BEARER_TOKEN_FILE\fP; the tools point it at the
-chosen token and use one connection per role (\fIroot://<role>@host\fP).
+chosen token and use one connection per role (\fIroot://<role>@host\fP). Only the
+server in \fBendpoints.xrootd\fP is accessed over XRootD: XRootD would offer your
+bearer token to any other.
 .PP
 Tokens are obtained by running \fBhtgettoken \-a\fP \fItoken.vault\fP
 \fB\-i\fP \fIissuer\fP \fB\-r\fP \fIrole\fP \fB\-o\fP \fIfile\fP when the
