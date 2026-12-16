@@ -24,7 +24,8 @@ std::string temp_dir();
 std::string join_path(const std::string &a, const std::string &b);
 std::string base_name(const std::string &path);
 std::string read_file(const std::string &path);     // throws Error(Generic)
-void write_file_private(const std::string &path, const std::string &data);  // mode 0600, atomic rename
+void write_file_private(const std::string &path, const std::string &data);  // mode 0600, O_EXCL temp file, atomic rename
+std::string random_suffix();                        // 12 unpredictable [a-z0-9] characters
 long current_uid();                                 // -1 on Windows
 
 std::string base64url_decode(const std::string &in);
