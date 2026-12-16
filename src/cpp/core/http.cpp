@@ -86,27 +86,15 @@ int seek_cb(void *ud, curl_off_t offset, int origin) {
 #endif
 }
 
-// transfer.verbose trace in curl -v style, with credential header values
-// replaced: CURLOPT_VERBOSE alone prints bearer and session tokens.
-int debug_cb(CURL *, curl_infotype type, char *data, size_t size, void *) {
-    static const char *secret[] = {"authorization:", "proxy-authorization:", "x-authentication-token:",
-                                   "transferheaderauthorization:", "cookie:", "set-cookie:"};
+// transfer.verbose trace in curl -v style without credentials (redact_trace):
+// CURLOPT_VERBOSE alone prints bearer and session tokens.
+int debug_cb(CURL *, curl_infotype type, char *data, size_t size, void *ud) {
     const char *mark = type == CURLINFO_TEXT ? "* " : type == CURLINFO_HEADER_IN ? "< " : type == CURLINFO_HEADER_OUT ? "> " : nullptr;
     if (!mark) return 0;   // no bodies
-    std::string text(data, size), out;
-    size_t pos = 0;
-    while (pos < text.size()) {
-        size_t eol = text.find('\n', pos);
-        std::string line = text.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
-        pos = eol == std::string::npos ? text.size() : eol + 1;
+    std::string text = redact_trace(std::string(data, size), static_cast<Ctx *>(ud)->req->headers), out;
+    for (auto &line : util::split(text, '\n')) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() && type != CURLINFO_TEXT) continue;
-        std::string low = util::lower(line);
-        for (const char *s : secret)
-            if (util::starts_with(low, s)) {
-                line = line.substr(0, std::strlen(s)) + " <redacted>";
-                break;
-            }
         out += mark + line + "\n";
     }
     std::fputs(out.c_str(), stderr);
@@ -126,6 +114,47 @@ int xferinfo_cb(void *ud, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultot
 }
 
 }  // namespace
+
+std::string redact_trace(const std::string &text, const std::vector<std::string> &request_headers) {
+    // Header names whose values are secret.  Matched anywhere in a line, not
+    // only at its start: for HTTP/2 libcurl also prints the headers in its
+    // informational text ("[HTTP/2] [1] [authorization: Bearer ...]"), in a
+    // format that differs between versions.
+    static const char *secret[] = {"authorization", "x-authentication-token", "cookie"};
+    std::string out;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        std::string line = text.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+        pos = eol == std::string::npos ? text.size() : eol + 1;
+        std::string low = util::lower(line);
+        size_t cut = std::string::npos;
+        for (const char *s : secret) {
+            size_t at = low.find(s);
+            if (at != std::string::npos) cut = std::min(cut, at + std::strlen(s));
+        }
+        if (cut != std::string::npos) line = line.substr(0, cut) + ": <redacted>";
+        out += line;
+        if (eol != std::string::npos) out += '\n';
+    }
+    // Second guard: the secret values of this request, wherever they appear.
+    for (const auto &h : request_headers) {
+        auto colon = h.find(':');
+        if (colon == std::string::npos) continue;
+        std::string name = util::lower(h.substr(0, colon));
+        if (std::none_of(std::begin(secret), std::end(secret),
+                         [&](const char *s) { return name.find(s) != std::string::npos; }))
+            continue;
+        std::string value = util::trim(h.substr(colon + 1));
+        auto sp = value.rfind(' ');   // "Bearer TOKEN"
+        if (sp != std::string::npos) value = value.substr(sp + 1);
+        if (value.size() < 6) continue;
+        static const std::string mask = "<redacted>";
+        for (size_t at = 0; (at = out.find(value, at)) != std::string::npos; at += mask.size())
+            out.replace(at, value.size(), mask);
+    }
+    return out;
+}
 
 std::string Response::header(const std::string &name) const {
     std::string key = util::lower(name);
@@ -255,6 +284,7 @@ Response perform_once(const Request &req) {
     if (!req.ca_file.empty()) curl_easy_setopt(c, CURLOPT_CAINFO, req.ca_file.c_str());
     if (req.verbose) {
         curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, debug_cb);
+        curl_easy_setopt(c, CURLOPT_DEBUGDATA, &ctx);
         curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
     }
 

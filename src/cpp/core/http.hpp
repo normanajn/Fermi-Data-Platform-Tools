@@ -60,6 +60,10 @@ Request make_transfer_request(const Config &config, const std::string &method, c
 
 Response perform(const Request &req);
 
+// libcurl trace text with the values of credential headers removed, whatever
+// the line format (exported for the unit tests).
+FDP_API std::string redact_trace(const std::string &text, const std::vector<std::string> &request_headers);
+
 // True when both URLs have the same scheme, host and port (default ports
 // filled in, host compared case-insensitively).
 FDP_API bool same_origin(const std::string &a, const std::string &b);   // exported for the unit tests
