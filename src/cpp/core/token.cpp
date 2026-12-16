@@ -5,6 +5,7 @@
 
 #include "json.hpp"
 #include "process.hpp"
+#include "bearer_env.hpp"
 #include "util.hpp"
 
 #include <algorithm>
@@ -126,8 +127,8 @@ TokenInfo decode_token(const std::string &jwt) {
 }
 
 TokenManager::TokenManager(const Config &config)
-    : config_(config), env_token_(util::trim(util::getenv_str("BEARER_TOKEN"))),
-      env_token_file_(util::getenv_str("BEARER_TOKEN_FILE")) {}
+    : config_(config), env_token_(util::trim(bearer_env::user_value("BEARER_TOKEN"))),
+      env_token_file_(bearer_env::user_value("BEARER_TOKEN_FILE")) {}
 
 std::string TokenManager::project_of(const std::string &path) const {
     std::string base = config_.base_path;

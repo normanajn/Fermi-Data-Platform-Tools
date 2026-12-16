@@ -4,6 +4,7 @@
 #include <fdp/checksum.hpp>
 #include <fdp/error.hpp>
 
+#include "../core/bearer_env.hpp"
 #include "../core/cadir.hpp"
 #include "../core/http.hpp"
 #include "../core/util.hpp"
@@ -19,7 +20,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <mutex>
 
 namespace fdp {
 
@@ -177,44 +177,43 @@ private:
     time_t timeout() const { return static_cast<time_t>(config_.timeout); }
 
     // Token authentication uses the ztn security protocol, which reads the
-    // token from $BEARER_TOKEN_FILE when a channel authenticates (the FDP
-    // door ignores tokens passed as an authz CGI and rejects anonymous
-    // requests).  Each role gets its own channel (root://<role>@host), so
-    // connections authenticated with different tokens are not shared.
+    // token from the environment when a channel authenticates (the FDP door
+    // ignores tokens passed as an authz CGI and rejects anonymous requests).
+    // Each role gets its own channel (root://<role>@host), so connections
+    // authenticated with different tokens are not shared.
     // Limitation: the environment is process-wide; a channel that must
-    // re-authenticate while another role's token is selected uses that file.
+    // re-authenticate while another role's token is selected uses that one.
     std::string channel(const Location &loc, Access access) {
-        // As for WebDAV: tokens only for the configured XRootD endpoint.
-        std::optional<TokenInfo> tok;
-        if (http::same_origin(loc.server + "/", config_.xrootd_url)) tok = tokens_.for_path(loc.path, access, false);
-        std::string user = "anon";
-        if (tok) {
-            std::lock_guard<std::mutex> lock(env_mutex());
-            if (tok->source == "$BEARER_TOKEN") {
-                user = "env";
-            } else {
-                user = tok->source.substr(tok->source.find_last_of("/\\") + 1);
-                auto us = user.rfind('_');
-                if (us != std::string::npos) user = user.substr(us + 1);   // role name
-                set_env("BEARER_TOKEN_FILE", tok->source);
-            }
+        // ztn offers whatever bearer token it finds ($BEARER_TOKEN, ...,
+        // /tmp/bt_u<uid>) to every server that asks, and no setting restricts
+        // it to one server.  So other servers are refused, not accessed
+        // "anonymously" as over WebDAV.
+        if (!configured_server(loc.server))
+            throw Error(ErrorCode::Unsupported,
+                        loc.server + " is not the configured XRootD endpoint (" + config_.xrootd_url +
+                            "); refused, because XRootD would offer it your bearer token. "
+                            "Set endpoints.xrootd to use this server, or use WebDAV");
+        auto tok = tokens_.for_path(loc.path, access, false);
+        if (!tok) throw Error(ErrorCode::Auth, loc.path + ": XRootD access needs a token with a role");
+        std::string user;
+        if (tok->source == "$BEARER_TOKEN") {
+            user = "env";
+            bearer_env::select_user();
+        } else {
+            user = tok->source.substr(tok->source.find_last_of("/\\") + 1);
+            auto us = user.rfind('_');
+            if (us != std::string::npos) user = user.substr(us + 1);   // role name
+            bearer_env::select_file(tok->source);
         }
         std::string server = loc.server;
         auto scheme = server.find("://");
         return server.substr(0, scheme + 3) + user + "@" + server.substr(scheme + 3);
     }
 
-    static std::mutex &env_mutex() {
-        static std::mutex m;
-        return m;
-    }
-
-    static void set_env(const char *name, const std::string &value) {
-#if defined(_WIN32)
-        _putenv_s(name, value.c_str());
-#else
-        setenv(name, value.c_str(), 1);
-#endif
+    // Same host and port; root:// and roots:// are the same service.
+    bool configured_server(const std::string &server) const {
+        auto plain = [](const std::string &u) { return util::starts_with(u, "roots://") ? "root://" + u.substr(8) : u; };
+        return http::same_origin(plain(server) + "/", plain(config_.xrootd_url));
     }
 
     // XrdCl::CopyProcess parses both ends as URLs: a relative local path
