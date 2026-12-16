@@ -10,13 +10,7 @@ core/*
 !core/.gitkeep
 .env
 .DS_Store
-*.xcodeproj/xcuserdata/
-DerivedData/
 .pytest_cache/
-aqtinstall.log
-
-# Xcode per-user state
-xcuserdata/
 
 # Large local data dumps (over GitHub's 100 MB file limit)
 nd-all-*.json

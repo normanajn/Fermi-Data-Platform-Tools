@@ -1,9 +1,8 @@
 # bootstrap.ps1 - set up Fermi Data Platform Tools on Windows 11.
 # Dependencies come from vcpkg (manifest-free classic mode); the Python venv is venv\.
-# Usage: powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-InstallDeps] [-WithQt] [-Debug] [-NoTests]
+# Usage: powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-InstallDeps] [-Debug] [-NoTests]
 param(
     [switch]$InstallDeps,
-    [switch]$WithQt,
     [switch]$Debug,
     [switch]$NoBuild,
     [switch]$NoTests,
@@ -32,7 +31,6 @@ if ($InstallDeps) {
     # Python3_INCLUDE_DIR/LIBRARY to that interpreter with NO_DEFAULT_PATH and
     # makes find_package(Python3 COMPONENTS Development.Module) fail here.
     $pkgs = @("curl", "openssl", "boost-json", "boost-program-options", "boost-property-tree", "yaml-cpp", "cppunit")
-    if ($WithQt) { $pkgs += "qtbase" }
     & "$Vcpkg\vcpkg.exe" install --triplet $triplet @pkgs; Assert-Native "vcpkg install"
 }
 
@@ -44,11 +42,10 @@ if ($HtgettokenSrc) { & venv\Scripts\python.exe -m pip install -q --upgrade $Htg
 if ($NoBuild) { exit 0 }
 
 $type = if ($Debug) { "Debug" } else { "RelWithDebInfo" }
-$qt = if ($WithQt) { "ON" } else { "OFF" }
 $pybind = & venv\Scripts\python.exe -m pybind11 --cmakedir; Assert-Native "pybind11 --cmakedir"
 cmake -S . -B $BuildDir -A x64 `
     "-DCMAKE_TOOLCHAIN_FILE=$Vcpkg\scripts\buildsystems\vcpkg.cmake" `
-    "-DFDP_WITH_XROOTD=OFF" "-DFDP_BUILD_QT=$qt" "-DFDP_BUILD_PYTHON=ON" `
+    "-DFDP_WITH_XROOTD=OFF" "-DFDP_BUILD_PYTHON=ON" `
     "-DPython3_EXECUTABLE=$PWD\venv\Scripts\python.exe" "-Dpybind11_DIR=$pybind"
 Assert-Native "cmake configure"
 cmake --build $BuildDir --config $type --parallel; Assert-Native "cmake --build"

@@ -1,3 +1,0 @@
-// fdp-qt.rc - Windows application icon for fdp-qt (Explorer, task bar, Alt-Tab).
-// Built from data/icon/fdp-v2.icns; see man/man1/make-icon.1.
-IDI_ICON1 ICON "../../../data/icon/fdp-v2.ico"

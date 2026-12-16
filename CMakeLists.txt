@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" FDP_VERSION LIMIT_COUNT 1)
-# The macOS app (FDP Browser) targets macOS 14; build libfdp for the same.
+# FDP Browser (Fermi-Data-Platform-GUI) targets macOS 14; build libfdp for the same.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
 project(fermi-data-platform-tools VERSION ${FDP_VERSION} LANGUAGES C CXX)
 
@@ -21,11 +21,10 @@ else()
     set(_fdp_xrootd_default ON)
 endif()
 
-option(FDP_SHARED "Build libfdp as a shared library (needed by the Swift app and Python wheel)" ON)
+option(FDP_SHARED "Build libfdp as a shared library (needed by the GUIs and the Python wheel)" ON)
 option(FDP_BUILD_CLI "Build the fdp-* command-line tools" ON)
 option(FDP_BUILD_PYTHON "Build the fdptools Python extension (pybind11)" OFF)
 option(FDP_BUILD_TESTS "Build the CppUnit tests" ON)
-option(FDP_BUILD_QT "Build the fdp-qt Qt6 GUI" OFF)
 option(FDP_WITH_XROOTD "XRootD backend (XrdCl); skipped with a warning if not found" ${_fdp_xrootd_default})
 option(FDP_WITH_OPENMP "Parallel transfers with OpenMP (serial without it)" ON)
 
@@ -193,11 +192,6 @@ if(FDP_BUILD_PYTHON)
     endif()
 endif()
 
-# ---------------------------------------------------------------- Qt GUI
-if(FDP_BUILD_QT)
-    add_subdirectory(src/cpp/qt)
-endif()
-
 # ---------------------------------------------------------------- tests
 if(FDP_BUILD_TESTS)
     add_subdirectory(tests/cpp)
@@ -249,4 +243,4 @@ if(NOT SKBUILD)
     )
 endif()
 
-message(STATUS "fdp ${PROJECT_VERSION}: xrootd=${FDP_HAVE_XROOTD} openmp=${FDP_HAVE_OPENMP} cli=${FDP_BUILD_CLI} python=${FDP_BUILD_PYTHON} qt=${FDP_BUILD_QT} tests=${FDP_BUILD_TESTS}")
+message(STATUS "fdp ${PROJECT_VERSION}: xrootd=${FDP_HAVE_XROOTD} openmp=${FDP_HAVE_OPENMP} cli=${FDP_BUILD_CLI} python=${FDP_BUILD_PYTHON} tests=${FDP_BUILD_TESTS}")

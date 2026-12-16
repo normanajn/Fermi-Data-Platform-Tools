@@ -7,8 +7,9 @@ description: What the FDP Tools project is, its dependencies, how it is tested, 
 <h1>About</h1>
 <p class="lead">Fermi Data Platform Tools is a client suite for the Fermi Data Platform (FDP): storage on
 the dCache instance <code>amsc.fnal.gov</code>, the MetaCat / AmSC catalog, and the AmSC data movement service.
-It is written by Andrew Norman (Fermilab) and kept in a private GitHub repository,
-<code>normanajn/Fermi-Data-Platform-Tools</code>.  FDP itself is documented at
+It is written by Andrew Norman (Fermilab) and kept in two private GitHub repositories:
+<code>normanajn/Fermi-Data-Platform-Tools</code> (library, command-line tools, Python) and
+<code>normanajn/Fermi-Data-Platform-GUI</code> (fdp-qt, FDP Browser, macOS packages).  FDP itself is documented at
 <a href="https://fnal-scd.github.io/fdpdocs/">fnal-scd.github.io/fdpdocs</a>.</p>
 
 <h2>Design in brief</h2>
@@ -18,7 +19,7 @@ It is written by Andrew Norman (Fermilab) and kept in a private GitHub repositor
   <li>Transfers are verified with dCache's adler32; files are only renamed into place when verified.</li>
   <li>Tokens per vault role from <code>htgettoken</code>; sent only to the configured endpoints.</li>
   <li>Design decisions are recorded with alternatives and reasons in <code>docs/DECISIONS.md</code>
-      (D1–D46); status and test results in <code>docs/STATUS.md</code> and <code>docs/TEST_MATRIX.md</code>.</li>
+      (D1–D56); status and test results in <code>docs/STATUS.md</code> and <code>docs/TEST_MATRIX.md</code>.</li>
 </ul>
 
 <h2>Dependencies</h2>

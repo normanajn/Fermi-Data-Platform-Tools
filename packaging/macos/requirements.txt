@@ -1,2 +1,0 @@
-# Build-time requirements of scripts/package-macos.sh (htgettoken helper).
-pyinstaller>=6.0

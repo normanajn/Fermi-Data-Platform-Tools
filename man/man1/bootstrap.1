@@ -21,16 +21,11 @@ disabled there.
 .TP
 .B \-\-install\-deps
 Install system packages: Homebrew on macOS (cmake boost yaml-cpp openssl@3
-cppunit pkg-config libomp pybind11, xrootd, qtbase); dnf or apt on Linux
+cppunit pkg-config libomp pybind11, xrootd); dnf or apt on Linux
 (uses sudo).
 .TP
 .B \-\-no\-build
 Only set up the venv.
-.TP
-.B \-\-with\-qt
-Also build the
-.BR fdp\-qt (1)
-GUI.
 .TP
 .B \-\-no\-xrootd
 Build without the XRootD backend.
@@ -50,26 +45,13 @@ Discard the CMake cache before configuring.
 .B \-\-no\-tests
 Do not run ctest.
 .TP
-.BI \-\-qt\-prefix " DIR"
-Qt 6 installation to use (implies \fB\-\-with\-qt\fP). Default: Homebrew
-qtbase, else the newest \fB~/Qt/6.*/{macos,gcc_64}\fP.
-.TP
-.BI \-\-aqt\-qt " VERSION"
-Download Qt \fIVERSION\fP into \fB~/Qt\fP with aqtinstall (implies
-\fB\-\-with\-qt\fP). Use this on macOS when a linked qt@5 conflicts with
-Homebrew's qtbase.
-.TP
 .BR \-h ", " \-\-help
 Show the help.
 .SH WINDOWS PARAMETERS
 .TP
 .B \-InstallDeps
 Clone and bootstrap vcpkg if needed, then install curl, openssl, boost-json,
-boost-program-options, boost-property-tree, yaml-cpp, cppunit, pybind11
-(qtbase with \-WithQt).
-.TP
-.B \-WithQt
-Build the Qt GUI.
+boost-program-options, boost-property-tree, yaml-cpp and cppunit.
 .TP
 .B \-Debug
 Debug configuration.
@@ -99,12 +81,9 @@ Extra arguments passed to cmake.
 .nf
 \&./bootstrap.sh \-\-install\-deps
 \&./bootstrap.sh \-\-fresh \-\-htgettoken\-src ../htgettoken
-\&./bootstrap.sh \-\-aqt\-qt 6.11.3
 CMAKE_ARGS="\-DFDP_WITH_OPENMP=OFF" ./bootstrap.sh \-\-debug \-\-build\-dir build\-dbg
 .fi
 .SH EXIT STATUS
 0 on success, 2 on unknown options, non-zero if a step fails.
 .SH SEE ALSO
-.BR start\-fdp\-qt (1),
-.BR start\-fdp\-browser (1),
 .BR fdp\-diag (1)
