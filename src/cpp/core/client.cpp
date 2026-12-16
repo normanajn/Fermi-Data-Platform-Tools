@@ -222,6 +222,11 @@ TransferResult Client::remove(const std::string &remote, bool recursive, bool dr
         // list() is pre-order; deleting in reverse gives children first.
         order.assign(all.rbegin(), all.rend());
     }
+    // The backends only return entries of the listed directory; check the
+    // whole plan again before anything is deleted.
+    for (const auto &e : order)
+        if (!util::starts_with(e.path, loc.path == "/" ? "/" : loc.path + "/"))
+            throw Error(ErrorCode::Server, e.path + " is not below " + loc.path + "; nothing was removed");
     top.path = loc.path;
     order.push_back(top);
     for (const auto &e : order) {

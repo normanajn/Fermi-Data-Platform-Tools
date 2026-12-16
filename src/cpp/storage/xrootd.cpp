@@ -106,6 +106,11 @@ public:
         for (auto it = dl->Begin(); it != dl->End(); ++it) {
             const std::string &name = (*it)->GetName();
             if (name == "." || name == "..") continue;
+            if (name.empty() || name.find('/') != std::string::npos) {
+                std::string bad = name;
+                delete dl;
+                throw Error(ErrorCode::Server, "listing of " + dir.path + " contains the invalid name '" + bad + "'; refused");
+            }
             out.push_back(to_entry(normalize_path(dir.path + "/" + name), (*it)->GetStatInfo()));
         }
         delete dl;

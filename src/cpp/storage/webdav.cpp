@@ -57,6 +57,12 @@ void parse_checksums(const std::string &text, Entry &e) {
 
 }  // namespace
 
+bool is_direct_child(const std::string &path, const std::string &dir) {
+    std::string prefix = dir == "/" ? "/" : dir + "/";
+    return path.size() > prefix.size() && util::starts_with(path, prefix) &&
+           path.find('/', prefix.size()) == std::string::npos;
+}
+
 std::vector<Entry> parse_multistatus(const std::string &xml) {
     pt::ptree tree;
     std::istringstream in(xml);
@@ -141,6 +147,11 @@ public:
                 have_self = true;
                 continue;
             }
+            // Depth 1: anything but a direct child is a broken or hostile
+            // listing.  Refuse all of it: recursive rm and get act on these paths.
+            if (!is_direct_child(e.path, dir.path))
+                throw Error(ErrorCode::Server, "listing of " + dir.path + " contains " + e.path +
+                                                   ", which is not in that directory; refused");
             out.push_back(std::move(e));
         }
         if (out.empty() && have_self && !self.is_dir()) out.push_back(self);
