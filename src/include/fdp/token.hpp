@@ -195,8 +195,10 @@ public:
     // Receives htgettoken's output lines (stdout+stderr merged).  When unset,
     // htgettoken inherits the caller's terminal.
     void set_output_callback(OutputCallback cb) {
+        // The old callback is destroyed after the lock is released: its
+        // destructor may wait for the Python GIL.
         std::lock_guard<std::mutex> lock(output_mutex_);
-        output_ = std::move(cb);
+        output_.swap(cb);
     }
 
     // Take over another manager's login mode and output callback

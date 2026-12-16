@@ -12,6 +12,21 @@ namespace {
 
 py::object g_error;   // fdptools._native.FDPError
 
+// A Python callable owned by C++ callbacks.  The last reference may go away on
+// a libfdp thread or inside a call that released the GIL, so the deleter takes
+// it (not after interpreter shutdown: the object is leaked then).
+std::shared_ptr<py::object> hold_callable(const py::object &cb) {
+    return std::shared_ptr<py::object>(new py::object(cb), [](py::object *p) {
+        if (!Py_IsInitialized()) {
+            p->release();
+            delete p;
+            return;
+        }
+        py::gil_scoped_acquire gil;
+        delete p;
+    });
+}
+
 TransferOptions make_options(bool recursive, bool skip_existing, bool replace, bool resume, bool verify, bool dry_run,
                              bool make_parents, int parallel, py::object progress) {
     TransferOptions o;
@@ -25,7 +40,7 @@ TransferOptions make_options(bool recursive, bool skip_existing, bool replace, b
     o.parallel = parallel;
     if (!progress.is_none()) {
         // Called from libfdp worker threads: take the GIL for the callback.
-        auto fn = std::make_shared<py::object>(progress);
+        auto fn = hold_callable(progress);
         o.progress = [fn](const Progress &p) {
             py::gil_scoped_acquire gil;
             try {
@@ -162,7 +177,7 @@ PYBIND11_MODULE(_native, m) {
                 t.set_output_callback({});
                 return;
             }
-            auto fn = std::make_shared<py::object>(cb);
+            auto fn = hold_callable(cb);
             t.set_output_callback([fn](const std::string &line) {
                 py::gil_scoped_acquire gil;
                 (*fn)(line);
