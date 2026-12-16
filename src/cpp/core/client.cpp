@@ -564,14 +564,14 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
                 } else if (it->is_symlink() && !fs::exists(it->path())) {
                     skip(it->path().string(), "dangling symbolic link", ItemStatus::Skipped, ErrorCode::Ok);
                 } else if (it->is_regular_file()) {
-                    jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size())});
+                    jobs.push_back({target, it->path().string(), static_cast<std::int64_t>(it->file_size()), "", ""});
                 }
             }
         } else if (util::is_file(src)) {
             Location target = dest_is_dir ? dest.child(util::base_name(src)) : dest;
             if (dest_is_dir) dirs.insert(dest.path);
             else dirs.insert(dest.parent().path);
-            jobs.push_back({target, src, util::file_size(src)});
+            jobs.push_back({target, src, util::file_size(src), "", ""});
         } else {
             TransferItem item;
             item.source = src;
@@ -595,6 +595,7 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
     size_t base_index = result.items.size();
     std::vector<int> todo;
     std::vector<Job> by_item(base_index + jobs.size());
+    std::set<std::string> targets;
     for (size_t k = 0; k < jobs.size(); ++k) {
         const Job &j = jobs[k];
         by_item[base_index + k] = j;
@@ -603,8 +604,16 @@ TransferResult Client::put(const std::vector<std::string> &locals, const std::st
         item.destination = j.remote.path;
         item.bytes = j.size;
         item.status = ItemStatus::Planned;
+        if (!targets.insert(j.remote.path).second) {
+            // As for downloads.  With --replace the jobs would delete each
+            // other's upload.
+            item.status = ItemStatus::Failed;
+            item.error = "another source in this transfer has the same destination " + j.remote.path;
+            item.code = static_cast<int>(ErrorCode::Usage);
+        } else if (!opts.dry_run) {
+            todo.push_back(static_cast<int>(base_index + k));
+        }
         result.items.push_back(std::move(item));
-        if (!opts.dry_run) todo.push_back(static_cast<int>(base_index + k));
     }
 
     int total = static_cast<int>(jobs.size());
