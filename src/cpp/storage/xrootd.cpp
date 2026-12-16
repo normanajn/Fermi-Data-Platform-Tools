@@ -7,6 +7,7 @@
 #include "../core/bearer_env.hpp"
 #include "../core/cadir.hpp"
 #include "../core/http.hpp"
+#include "../core/local_dest.hpp"
 #include "../core/util.hpp"
 
 #if defined(FDP_HAVE_XROOTD)
@@ -136,25 +137,31 @@ public:
 
     std::string download(const Location &src, const std::string &local_path, const TransferOptions &opts,
                          const Progress &base) override {
-        std::string part = local_path + ".fdp-part";
-        std::remove(part.c_str());
-        copy(full_url(src, Access::Read), local_url(part), opts, base, "get " + src.path);
+        // XrdCl opens the file itself, by path, so the scratch name is an
+        // unpredictable one that nobody can have planted (no resume over
+        // XRootD).  force stays off: the file must not exist.
+        LocalDest dest(local_path, opts.local_root, "." + util::random_suffix() + ".fdp-part");
+        TransferOptions o = opts;
+        o.replace = false;
         std::string verified;
-        if (opts.verify_checksum) {
-            std::string remote = checksum(src);
-            if (!remote.empty()) {
-                std::string local = file_checksum(part, "adler32");
-                if (local != remote) {
-                    std::remove(part.c_str());
-                    throw Error(ErrorCode::Checksum, src.path + ": adler32 mismatch (remote " + remote +
-                                                         ", received " + local + ")");
+        try {
+            copy(full_url(src, Access::Read), local_url(dest.part()), o, base, "get " + src.path);
+            if (dest.part_size() < 0) throw Error(ErrorCode::Generic, dest.part() + ": not a plain file after the download");
+            if (opts.verify_checksum) {
+                std::string remote = checksum(src);
+                if (!remote.empty()) {
+                    std::string local = dest.part_adler32();
+                    if (local != remote)
+                        throw Error(ErrorCode::Checksum, src.path + ": adler32 mismatch (remote " + remote +
+                                                             ", received " + local + ")");
+                    verified = "adler32:" + local;
                 }
-                verified = "adler32:" + local;
             }
+            dest.commit();
+        } catch (...) {
+            dest.remove_part();
+            throw;
         }
-        std::remove(local_path.c_str());
-        if (std::rename(part.c_str(), local_path.c_str()) != 0)
-            throw Error(ErrorCode::Generic, "cannot rename " + part + " to " + local_path);
         return verified;
     }
 

@@ -82,6 +82,10 @@ struct TransferOptions {
     int parallel = 1;
     ProgressCallback progress;
     std::atomic<bool> *cancel = nullptr;
+    // Set by Client::get for the backends.  No symbolic link is followed below
+    // local_root ("": the destination's parent directory).
+    std::string local_root;
+    std::string part_suffix = ".fdp-part";
 };
 
 enum class ItemStatus { Done, Skipped, Failed, Planned };
