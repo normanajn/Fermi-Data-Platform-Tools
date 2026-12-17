@@ -63,6 +63,9 @@ print("  https ok")
 tests = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "python")
 if os.path.isdir(tests):
     env.update(os.environ)
+    env["PYTHONUTF8"] = "1"   # Windows before Python 3.15: the programs write UTF-8
     env["FDP_PYTHONPATH"] = os.path.dirname(os.path.dirname(fdptools.__file__))
     sys.exit(subprocess.call([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", tests,
+                              # not in the wheel, and it types with fixed delays
+                              "--ignore", os.path.join(tests, "test_completion.py"),
                               "--bindir", os.path.join(os.path.dirname(fdptools.__file__), "bin")], env=env))

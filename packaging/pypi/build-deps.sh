@@ -13,7 +13,11 @@ case "$(uname -s)" in
     # krb5-devel: the test environment compiles gssapi (a dependency of
     # htgettoken without Linux wheels).
     dnf install -y -q zip unzip tar git perl-IPC-Cmd perl-Time-Piece kernel-headers krb5-devel
-    case "$(uname -m)" in x86_64) triplet=x64-linux ;; aarch64) triplet=arm64-linux; export VCPKG_FORCE_SYSTEM_BINARIES=1 ;; esac
+    case "$(uname -m)" in x86_64) triplet=x64-linux ;; aarch64)   # vcpkg downloads no tools for this platform
+        triplet=arm64-linux; export VCPKG_FORCE_SYSTEM_BINARIES=1
+        /opt/python/cp312-cp312/bin/python -m pip install -q ninja
+        ln -sf /opt/python/cp312-cp312/bin/ninja /usr/local/bin/ninja ;;
+    esac
     pkgs+=("curl[core,openssl,http2]") ;;
   Darwin)   # libcurl comes from macOS
     root="$HOME/fdp-vcpkg"; triplet=arm64-osx-wheel ;;
