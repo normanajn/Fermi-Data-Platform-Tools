@@ -171,7 +171,7 @@ fdp = fdptools.FDP()
 for e in fdp.ls("/amsc/public/treasure/aoj/data")[:3]:
     print(e.name, fdptools.human_size(e.size), e.checksums.get("adler32"))
 
-r = fdp.get("/amsc/public/amsc.txt", "/tmp/",
+r = fdp.get("/amsc/amsc.txt", "/tmp/",
             progress=lambda p: print(p.bytes_done, "/", p.bytes_total) or True)
 assert r.failed == 0
 

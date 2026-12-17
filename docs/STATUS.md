@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17 (version 0.20.1: PyPI package; 0.20.0: second security review, issues #10-#24; 0.19.0: GUIs moved to their own repository; 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
+Last updated: 2026-12-17 (version 0.20.2: FDP storage root CA; 0.20.1: PyPI package; 0.20.0: second security review, issues #10-#24; 0.19.0: GUIs moved to their own repository; 0.18.1: new application icon (FDP-v2) for FDP Browser and fdp-qt; 0.18.0: FDP Browser context menus and per-window state, merged per-project token issuers (0.16.0 branch); 0.17.2: GUI Renew gets full-lifetime tokens; 0.17.1: XRootD relative local paths; 0.17.0: fdp-tree, fdp-cp).  Phases follow the approved plan;
 "live" means verified against the production FDP services from macOS.
 
 | Phase | Scope | State | Notes |
@@ -15,6 +15,9 @@ Last updated: 2026-12-17 (version 0.20.1: PyPI package; 0.20.0: second security 
 | P7 | Qt6 Widgets GUI fdp-qt | done (GUI repository) | live listing + MetaCat panel verified by offscreen screenshots; QtTest suite |
 | P8 | SwiftUI macOS app FDP Browser | done (GUI repository) | live listing + inspector verified; XCTests |
 | P9 | Packaging (pkg/dmg, RPM, Windows installer), dependency bundling | macOS done; Linux/Windows not started | `scripts/package-macos.sh`: self-contained FDP Browser.app (dylibs, XRootD plugins, CLIs, htgettoken helper), pkg/dmg/zip, Developer ID signing verified; notarized (0.10.0, 2026-10-21: pkg/dmg/zip accepted by Gatekeeper as Notarized Developer ID); minimum macOS 26 with Homebrew-built deps |
+
+0.20.2: access to the FDP storage from systems without the emSign root CA, such as
+Ubuntu and WSL2 (D66).  Examples use the existing file `/amsc/amsc.txt`.
 
 0.20.1: PyPI package Fermi-Data-Platform-Tools (D62-D64, `docs/PYPI.md`), BSD
 license.  Parallel transfers without OpenMP (std::thread); libfdp finds the

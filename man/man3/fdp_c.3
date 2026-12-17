@@ -208,7 +208,7 @@ MetaCat and AmSC operations, see below.
 .TP
 Entry
 .nf
-{"path":"/amsc/public/amsc.txt","name":"amsc.txt","type":"file|dir|other",
+{"path":"/amsc/amsc.txt","name":"amsc.txt","type":"file|dir|other",
  "size":348,"mtime":1764803760,"mtime_utc":"2025-12-03T23:16:00Z",
  "checksums":{"adler32":"8d685310"},"locality":"..."}
 .fi
@@ -359,7 +359,7 @@ int main(void) {
     if (fdp_list(c, "/amsc/public/treasure/aoj/data", 0, &json, &err) == FDP_OK) {
         puts(json); fdp_free(json);
     }
-    const char *src[] = {"/amsc/public/amsc.txt"};
+    const char *src[] = {"/amsc/amsc.txt"};
     int rc = fdp_get(c, src, 1, "./", "{\\"parallel\\":2}", progress, NULL, &json, &err);
     if (rc) fprintf(stderr, "%s: %s\\n", fdp_error_name(rc), err ? err : json);
     fdp_free(json); fdp_free(err);

@@ -47,7 +47,7 @@ endif()
 
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)
-find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto SSL)
 # BoostConfig.cmake where the distribution ships it; else CMake's FindBoost
 # module (Amazon Linux 2023's boost-devel 1.75 has no CMake package files).
 find_package(Boost 1.75 CONFIG QUIET COMPONENTS json program_options)
@@ -105,6 +105,7 @@ add_library(fdp ${_fdp_lib_type}
     src/cpp/core/config.cpp
     src/cpp/core/diag.cpp
     src/cpp/core/error.cpp
+    src/cpp/core/fdp_root.cpp
     src/cpp/core/format.cpp
     src/cpp/core/http.cpp
     src/cpp/core/json.cpp
@@ -131,6 +132,12 @@ target_include_directories(fdp
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(fdp PRIVATE CURL::libcurl OpenSSL::Crypto Boost::json Boost::headers ${FDP_YAML_TARGET})
+if(UNIX AND NOT APPLE)
+    # libcurl on OpenSSL: add the FDP root CA to its SSL_CTX (fdp_root.hpp).
+    # macOS trusts that root, and its libcurl does not use our OpenSSL.
+    target_compile_definitions(fdp PRIVATE FDP_HAVE_SSL_CTX)
+    target_link_libraries(fdp PRIVATE OpenSSL::SSL)
+endif()
 if(FDP_HAVE_XROOTD)
     target_compile_definitions(fdp PRIVATE FDP_HAVE_XROOTD)
     target_link_libraries(fdp PRIVATE XRootD::XrdCl)

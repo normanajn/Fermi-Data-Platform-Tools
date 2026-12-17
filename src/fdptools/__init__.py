@@ -4,7 +4,7 @@
     fdp = fdptools.FDP()                         # config: ./config/fdp.yaml, ~/.config/fdp/fdp.yaml, $FDP_*
     for e in fdp.ls("/amsc/public/treasure/aoj/data"):
         print(e.name, e.size)
-    fdp.get("/amsc/public/amsc.txt", "/tmp/")    # public: no token needed
+    fdp.get("/amsc/amsc.txt", "/tmp/")    # public: no token needed
     fdp.put(["results.h5"], "/amsc/dune/scratch/")   # dunewrite token via htgettoken
     meta = fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")
 

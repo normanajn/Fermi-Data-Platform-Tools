@@ -36,6 +36,7 @@ struct Request {
     long connect_timeout = 30;
     std::string ca_path;
     std::string ca_file;
+    bool fdp_root = false;                    // also accept the FDP storage root CA (fdp_root.hpp)
     bool verbose = false;
 };
 

@@ -14,6 +14,15 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.20.2: FDP storage root CA (2026-12-17)
+
+| Check | Result |
+|---|---|
+| Ubuntu 24.04 arm64 container, system libcurl: anonymous listing and two downloads from production (failed with 0.20.1) | pass |
+| Same: refused with `transfer.ca_file` set to Ubuntu's bundle, and when `amsc.fnal.gov` is not the configured endpoint | pass |
+| CppUnit 40: fingerprint of the certificate, scope | pass |
+| 0.20.1 installed from TestPyPI on macOS 15, Ubuntu 22.04, Ubuntu 24.04 arm64: dependencies, 15 commands | pass |
+
 ### 0.20.1: wheels (2026-12-17)
 
 | Check | Result |

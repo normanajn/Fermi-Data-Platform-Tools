@@ -52,7 +52,7 @@ client installed to get it:
 ```sh
 fdp-diag                                       # endpoints, htgettoken, tokens
 fdp-ls -l /amsc/public/treasure/aoj/data       # public data needs no token
-fdp-get /amsc/public/amsc.txt .
+fdp-get /amsc/amsc.txt .
 fdp-token get --role duneread                  # browser login the first time
 fdp-put -R ./results /amsc/dune/scratch/$USER/
 ```
@@ -63,7 +63,7 @@ import fdptools
 fdp = fdptools.FDP()
 for e in fdp.ls("/amsc/public/treasure/aoj/data"):
     print(e.name, e.size)
-fdp.get("/amsc/public/amsc.txt", "/tmp/")
+fdp.get("/amsc/amsc.txt", "/tmp/")
 ```
 
 Documentation:

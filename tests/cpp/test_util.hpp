@@ -33,6 +33,24 @@ inline std::string b64url(const std::string &in) {
     return out;
 }
 
+inline std::string b64decode(const std::string &in) {
+    static const std::string tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    std::uint32_t val = 0;
+    int bits = -8;
+    for (char c : in) {
+        auto d = tbl.find(c);
+        if (d == std::string::npos) break;   // '='
+        val = (val << 6) | static_cast<std::uint32_t>(d);
+        bits += 6;
+        if (bits >= 0) {
+            out.push_back(static_cast<char>((val >> bits) & 0xFF));
+            bits -= 8;
+        }
+    }
+    return out;
+}
+
 // Unsigned JWT with the given JSON payload.
 inline std::string make_jwt(const std::string &payload_json) {
     return b64url("{\"alg\":\"RS256\",\"typ\":\"JWT\"}") + "." + b64url(payload_json) + ".c2ln";

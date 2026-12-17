@@ -361,7 +361,7 @@ int main() {
     opts.parallel = 4;
     opts.progress = [](const fdp::Progress &p) {
         std::cerr << p.source << " " << p.bytes_done << "\\n"; return true; };
-    auto r = client.get({"/amsc/public/amsc.txt"}, "./", opts);
+    auto r = client.get({"/amsc/amsc.txt"}, "./", opts);
     return r.failed() ? 1 : 0;
 }
 .fi

@@ -3,9 +3,16 @@
 
 #include <fdp/error.hpp>
 
+#include "fdp_root.hpp"
 #include "util.hpp"
 
 #include <curl/curl.h>
+
+#if defined(FDP_HAVE_SSL_CTX)
+#  include <openssl/err.h>
+#  include <openssl/pem.h>
+#  include <openssl/ssl.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -49,6 +56,32 @@ const std::string &system_ca_file() {
         return std::string();
     }();
     return file;
+}
+#endif
+
+#if defined(FDP_HAVE_SSL_CTX)
+// The SSL_CTX handed to the callback is only ours to use if libcurl runs on
+// OpenSSL (not GnuTLS, as in some Debian packages).
+bool curl_uses_openssl() {
+    static const bool yes = [] {
+        const auto *v = curl_version_info(CURLVERSION_NOW);
+        return v && v->ssl_version && util::starts_with(v->ssl_version, "OpenSSL/");
+    }();
+    return yes;
+}
+
+// Add the FDP root to the CAs libcurl has loaded.  A failure is not fatal here:
+// verification then decides with the system's CAs alone.
+CURLcode ssl_ctx_cb(CURL *, void *ssl_ctx, void *) {
+    BIO *bio = BIO_new_mem_buf(kFdpRootPem, -1);
+    X509 *cert = bio ? PEM_read_bio_X509(bio, nullptr, nullptr, nullptr) : nullptr;
+    if (cert) {
+        X509_STORE_add_cert(SSL_CTX_get_cert_store(static_cast<SSL_CTX *>(ssl_ctx)), cert);
+        X509_free(cert);
+    }
+    BIO_free(bio);
+    ERR_clear_error();   // "already in hash table" where the system has it
+    return CURLE_OK;
 }
 #endif
 
@@ -198,6 +231,7 @@ Request make_request(const Config &config, const std::string &method, const std:
     r.connect_timeout = config.connect_timeout;
     r.ca_path = config.ca_path;
     r.ca_file = config.ca_file;
+    r.fdp_root = fdp_root_applies(config, url);
     r.verbose = config.verbose;
     return r;
 }
@@ -311,6 +345,9 @@ Response perform_once(const Request &req) {
 #if !defined(_WIN32) && !defined(__APPLE__)
     else if (req.ca_path.empty() && !system_ca_file().empty())
         curl_easy_setopt(c, CURLOPT_CAINFO, system_ca_file().c_str());
+#endif
+#if defined(FDP_HAVE_SSL_CTX)
+    if (req.fdp_root && curl_uses_openssl()) curl_easy_setopt(c, CURLOPT_SSL_CTX_FUNCTION, ssl_ctx_cb);
 #endif
     if (req.verbose) {
         curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, debug_cb);
