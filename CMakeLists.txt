@@ -226,6 +226,7 @@ if(NOT SKBUILD)
         endforeach()
     endif()
     install(FILES config/fdp.yaml DESTINATION ${CMAKE_INSTALL_DATADIR}/fdp)
+    install(FILES COPYING DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/fdp-tools)
 
     write_basic_package_version_file(
         ${CMAKE_CURRENT_BINARY_DIR}/fdp-config-version.cmake

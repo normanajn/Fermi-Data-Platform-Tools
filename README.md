@@ -52,3 +52,8 @@ Documentation: [INSTALL](docs/INSTALL.md) · [USAGE](docs/USAGE.md) · [TAB comp
 Getting access: request the *Fermi Data Platform* affiliation and the
 experiment affiliation roles in ServiceNow, as described in the
 [FDP getting-started guide](https://fnal-scd.github.io/fdpdocs/getting_started.html).
+
+## License
+
+BSD 3-Clause, Copyright (c) 2026 Fermi National Accelerator Laboratory; see
+[COPYING](COPYING).
