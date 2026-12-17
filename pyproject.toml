@@ -3,33 +3,69 @@ requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
 build-backend = "scikit_build_core.build"
 
 [project]
-name = "fdptools"
+name = "Fermi-Data-Platform-Tools"
 dynamic = ["version"]
-description = "Python bindings to libfdp: Fermi Data Platform storage (WebDAV/XRootD), tokens and MetaCat"
-readme = "README.md"
+description = "Command-line tools (fdp-*) and Python API (fdptools) for the Fermi Data Platform: dCache storage, tokens, MetaCat metadata and Globus transfers"
+readme = "packaging/pypi/README.md"
 requires-python = ">=3.9"
 license = { text = "BSD-3-Clause" }
 authors = [{ name = "Andrew Norman", email = "anorman@fnal.gov" }]
-dependencies = ["htgettoken>=2.0"]
+keywords = ["Fermilab", "dCache", "WebDAV", "MetaCat", "AmSC", "htgettoken"]
+# Bearer tokens come from the htgettoken command of this distribution; the
+# distribution called "htgettoken" is the older upstream version (same module).
+dependencies = ["Fermi-Data-Platform-htgettoken>=2.7.2"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
     "License :: OSI Approved :: BSD License",
     "Programming Language :: C++",
     "Programming Language :: Python :: 3",
-    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: MacOS :: MacOS X",
     "Operating System :: POSIX :: Linux",
-    "Operating System :: Microsoft :: Windows",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: System :: Archiving",
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
 
+[project.scripts]
+fdp-ls = "fdptools._cli:main"
+fdp-cd = "fdptools._cli:main"
+fdp-pwd = "fdptools._cli:main"
+fdp-get = "fdptools._cli:main"
+fdp-put = "fdptools._cli:main"
+fdp-cp = "fdptools._cli:main"
+fdp-tree = "fdptools._cli:main"
+fdp-rm = "fdptools._cli:main"
+fdp-mkdir = "fdptools._cli:main"
+fdp-stat = "fdptools._cli:main"
+fdp-tpc = "fdptools._cli:main"
+fdp-meta = "fdptools._cli:main"
+fdp-globus = "fdptools._cli:main"
+fdp-token = "fdptools._cli:main"
+fdp-diag = "fdptools._cli:main"
+
 [project.urls]
+Homepage = "https://fdp.andrewnorman.org"
 Source = "https://github.com/normanajn/Fermi-Data-Platform-Tools"
+Issues = "https://github.com/normanajn/Fermi-Data-Platform-Tools/issues"
+Documentation = "https://github.com/normanajn/Fermi-Data-Platform-Tools/blob/main/docs/USAGE.md"
 
 [tool.scikit-build]
 cmake.build-type = "Release"
 wheel.packages = ["src/fdptools"]
 wheel.license-files = ["COPYING"]
+# The source distribution builds the library, the tools and the bindings.
+sdist.exclude = [
+    "/.github", "/.gitignore", "/CLAUDE.md", "/core", "/data", "/infra", "/web",
+    "/docs/images", "/docs/STATUS.md", "/docs/TEST_*.md",
+    "/packaging/pypi/triplets", "/packaging/pypi/build-deps.sh",
+    "/scripts/build-website.py", "/scripts/deploy-website.py",
+    "/man/man1/build-website.1", "/man/man1/deploy-website.1",
+]
 
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"
@@ -38,9 +74,24 @@ regex = "(?P<value>[0-9]+\\.[0-9]+\\.[0-9]+)"
 
 [tool.scikit-build.cmake.define]
 FDP_BUILD_PYTHON = "ON"
-FDP_BUILD_CLI = "OFF"
+FDP_BUILD_CLI = "ON"
 FDP_BUILD_TESTS = "OFF"
-FDP_SHARED = "ON"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
+
+# Wheels (docs/PYPI.md).  The C++ dependencies are static libraries from vcpkg.
+[tool.cibuildwheel]
+build = "cp3*"
+skip = ["*-musllinux_*", "*-win*", "*-manylinux_i686", "cp3??t-*"]
+build-frontend = "build"
+before-all = "bash {project}/packaging/pypi/build-deps.sh"
+test-requires = ["pytest", "h2"]
+test-command = "python {project}/packaging/pypi/test_wheel.py"
+
+[tool.cibuildwheel.linux]
+environment = { CMAKE_TOOLCHAIN_FILE = "/opt/vcpkg/scripts/buildsystems/vcpkg.cmake", SKBUILD_CMAKE_DEFINE = "FDP_WITH_XROOTD=OFF;FDP_WITH_OPENMP=OFF" }
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "14.0", CMAKE_TOOLCHAIN_FILE = "$HOME/fdp-vcpkg/scripts/buildsystems/vcpkg.cmake", SKBUILD_CMAKE_DEFINE = "FDP_WITH_XROOTD=OFF;FDP_WITH_OPENMP=OFF;VCPKG_TARGET_TRIPLET=arm64-osx-wheel" }

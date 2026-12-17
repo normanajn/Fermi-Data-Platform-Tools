@@ -1,0 +1,119 @@
+name: Publish to PyPI
+
+# Builds the source distribution and wheels of Fermi-Data-Platform-Tools.
+#
+#   pull request touching the packaging  -> build and test only
+#   push to testpypi/*, or a manual run  -> build, TestPyPI, install test
+#   push a tag X.Y.Z                     -> build, TestPyPI, install test, PyPI
+#
+# Trusted Publishing (OIDC), no API token.  One-time setup under "Publishing"
+# on test.pypi.org and pypi.org ("pending publisher" before the first upload):
+#   project Fermi-Data-Platform-Tools, owner normanajn,
+#   repository Fermi-Data-Platform-Tools, workflow pypi.yml,
+#   environment testpypi (test.pypi.org) or pypi (pypi.org).
+# The GitHub environment "pypi" needs a required reviewer.  See docs/PYPI.md.
+
+on:
+  push:
+    branches: ["testpypi/**"]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+    paths: [pyproject.toml, CMakeLists.txt, "packaging/pypi/**", "src/fdptools/**", .github/workflows/pypi.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdist:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Tag matches VERSION
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "$(cat VERSION)"
+      - run: python -m pip install build twine && python -m build --sdist
+      - name: The sdist builds on a plain system
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libcurl4-openssl-dev libssl-dev libboost-all-dev libyaml-cpp-dev libkrb5-dev
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.tar.gz
+          cp packaging/pypi/test_wheel.py /tmp/ && cd /tmp && /tmp/v/bin/python test_wheel.py
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with: {name: dist-sdist, path: dist/*.tar.gz, if-no-files-found: error}
+
+  wheels:
+    name: wheels ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x86_64, os: ubuntu-24.04}
+          - {name: linux-aarch64, os: ubuntu-24.04-arm}
+          - {name: macos-arm64, os: macos-15}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install cibuildwheel==4.4.0 twine
+      - run: python -m cibuildwheel --output-dir dist
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with: {name: "dist-${{ matrix.name }}", path: dist/*.whl, if-no-files-found: error}
+
+  testpypi:
+    needs: [sdist, wheels]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: {name: testpypi, url: "https://test.pypi.org/p/Fermi-Data-Platform-Tools"}
+    permissions: {id-token: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: dist-*, path: dist, merge-multiple: true}
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: {repository-url: "https://test.pypi.org/legacy/", skip-existing: true}
+
+  install-test:
+    name: install from TestPyPI ${{ matrix.os }}
+    needs: testpypi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: {os: [ubuntu-22.04, ubuntu-24.04-arm, macos-15]}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libkrb5-dev
+      # Dependencies from PyPI first; then only this package from TestPyPI, so
+      # that nothing else can be taken from there.
+      - name: Install
+        run: |
+          python -m pip install "Fermi-Data-Platform-htgettoken>=2.7.2"
+          v=$(cat VERSION)
+          for i in 1 2 3 4 5 6; do
+            python -m pip install --no-deps --only-binary :all: --index-url https://test.pypi.org/simple/ "Fermi-Data-Platform-Tools==$v" && break
+            sleep 30
+          done
+          python -m pip check
+          cp packaging/pypi/test_wheel.py "$RUNNER_TEMP/" && cd "$RUNNER_TEMP" && python test_wheel.py
+      - name: Public listing from the real FDP (information only)
+        continue-on-error: true
+        run: fdp-ls -l /amsc/public
+
+  pypi:
+    needs: install-test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    environment: {name: pypi, url: "https://pypi.org/p/Fermi-Data-Platform-Tools"}
+    permissions: {id-token: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: dist-*, path: dist, merge-multiple: true}
+      - uses: pypa/gh-action-pypi-publish@release/v1

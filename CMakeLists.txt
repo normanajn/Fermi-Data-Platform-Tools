@@ -26,7 +26,7 @@ option(FDP_BUILD_CLI "Build the fdp-* command-line tools" ON)
 option(FDP_BUILD_PYTHON "Build the fdptools Python extension (pybind11)" OFF)
 option(FDP_BUILD_TESTS "Build the CppUnit tests" ON)
 option(FDP_WITH_XROOTD "XRootD backend (XrdCl); skipped with a warning if not found" ${_fdp_xrootd_default})
-option(FDP_WITH_OPENMP "Parallel transfers with OpenMP (serial without it)" ON)
+option(FDP_WITH_OPENMP "Parallel transfers with OpenMP (std::thread without it)" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(FDP_BUILD_TESTS)
@@ -41,9 +41,13 @@ if(WIN32)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
+if(SKBUILD AND WIN32)
+    message(FATAL_ERROR "On Windows, Fermi-Data-Platform-Tools is supported through WSL2: run pip inside WSL.")
+endif()
+
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)
-find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)
+find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto SSL)
 # BoostConfig.cmake where the distribution ships it; else CMake's FindBoost
 # module (Amazon Linux 2023's boost-devel 1.75 has no CMake package files).
 find_package(Boost 1.75 CONFIG QUIET COMPONENTS json program_options)
@@ -82,7 +86,7 @@ if(FDP_WITH_OPENMP)
     if(OpenMP_CXX_FOUND)
         set(FDP_HAVE_OPENMP ON)
     else()
-        message(WARNING "OpenMP not found: transfers will run serially")
+        message(STATUS "OpenMP not found: parallel transfers use std::thread")
     endif()
 endif()
 
@@ -101,6 +105,7 @@ add_library(fdp ${_fdp_lib_type}
     src/cpp/core/config.cpp
     src/cpp/core/diag.cpp
     src/cpp/core/error.cpp
+    src/cpp/core/fdp_root.cpp
     src/cpp/core/format.cpp
     src/cpp/core/http.cpp
     src/cpp/core/json.cpp
@@ -127,12 +132,21 @@ target_include_directories(fdp
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(fdp PRIVATE CURL::libcurl OpenSSL::Crypto Boost::json Boost::headers ${FDP_YAML_TARGET})
+if(UNIX AND NOT APPLE)
+    # libcurl on OpenSSL: add the FDP root CA to its SSL_CTX (fdp_root.hpp).
+    # macOS trusts that root, and its libcurl does not use our OpenSSL.
+    target_compile_definitions(fdp PRIVATE FDP_HAVE_SSL_CTX)
+    target_link_libraries(fdp PRIVATE OpenSSL::SSL)
+endif()
 if(FDP_HAVE_XROOTD)
     target_compile_definitions(fdp PRIVATE FDP_HAVE_XROOTD)
     target_link_libraries(fdp PRIVATE XRootD::XrdCl)
 endif()
 if(FDP_HAVE_OPENMP)
     target_link_libraries(fdp PRIVATE OpenMP::OpenMP_CXX)
+else()   # std::thread instead (client.cpp)
+    find_package(Threads REQUIRED)
+    target_link_libraries(fdp PRIVATE Threads::Threads)
 endif()
 # Executables find libfdp next to them in the build tree and in ../lib once installed.
 if(APPLE)
@@ -144,9 +158,10 @@ set_target_properties(fdp PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
     POSITION_INDEPENDENT_CODE YES
-    VERSION ${PROJECT_VERSION}
-    SOVERSION ${PROJECT_VERSION_MAJOR}
 )
+if(NOT SKBUILD)   # a wheel cannot hold symbolic links: one unversioned library there
+    set_target_properties(fdp PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
+endif()
 if(MSVC)
     # C4251/C4275 fire on every exported class holding a std:: member. Harmless
     # while the DLL and its callers share one runtime (vcpkg guarantees that),
@@ -190,7 +205,15 @@ if(FDP_BUILD_PYTHON)
     if(SKBUILD)
         # Wheel: ship libfdp next to the extension.
         set_target_properties(_native PROPERTIES INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path,$ORIGIN>")
-        install(TARGETS _native fdp LIBRARY DESTINATION fdptools RUNTIME DESTINATION fdptools)
+        install(TARGETS _native LIBRARY DESTINATION fdptools RUNTIME DESTINATION fdptools)
+        if(FDP_SHARED)
+            install(TARGETS fdp LIBRARY DESTINATION fdptools RUNTIME DESTINATION fdptools)
+        endif()
+        if(FDP_BUILD_CLI)   # started by fdptools._cli
+            set_target_properties(${FDP_CLI_TOOLS} PROPERTIES
+                INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path/..,$ORIGIN/..>")
+            install(TARGETS ${FDP_CLI_TOOLS} RUNTIME DESTINATION fdptools/bin)
+        endif()
     endif()
 endif()
 

@@ -1,6 +1,6 @@
 # Python dependencies for development, tests and the fdptools bindings.
 # Runtime: htgettoken obtains bearer tokens from vault (htvaultprod.fnal.gov).
-htgettoken>=2.0
+Fermi-Data-Platform-htgettoken>=2.7.2
 pybind11>=2.12
 scikit-build-core>=0.10
 pytest>=7

@@ -3,9 +3,16 @@
 
 #include <fdp/error.hpp>
 
+#include "fdp_root.hpp"
 #include "util.hpp"
 
 #include <curl/curl.h>
+
+#if defined(FDP_HAVE_SSL_CTX)
+#  include <openssl/err.h>
+#  include <openssl/pem.h>
+#  include <openssl/ssl.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -25,6 +32,58 @@ std::once_flag g_curl_init;
 void ensure_init() {
     std::call_once(g_curl_init, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+// CA bundle of this system when libcurl's built-in one does not exist: the
+// libcurl in a wheel was built on another distribution.  "" = leave it alone.
+const std::string &system_ca_file() {
+    static const std::string file = [] {
+        const auto *v = curl_version_info(CURLVERSION_NOW);
+#  if LIBCURL_VERSION_NUM >= 0x074600
+        if (v && v->cainfo && util::is_file(v->cainfo)) return std::string();
+        if (v && v->capath && util::is_dir(v->capath)) return std::string();
+#  else
+        if (v) return std::string();
+#  endif
+        for (const char *name : {"SSL_CERT_FILE", "CURL_CA_BUNDLE"}) {
+            std::string f = util::getenv_str(name);
+            if (util::is_file(f)) return f;
+        }
+        for (const char *f : {"/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt",
+                              "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem",
+                              "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"})
+            if (util::is_file(f)) return std::string(f);
+        return std::string();
+    }();
+    return file;
+}
+#endif
+
+#if defined(FDP_HAVE_SSL_CTX)
+// The SSL_CTX handed to the callback is only ours to use if libcurl runs on
+// OpenSSL (not GnuTLS, as in some Debian packages).
+bool curl_uses_openssl() {
+    static const bool yes = [] {
+        const auto *v = curl_version_info(CURLVERSION_NOW);
+        return v && v->ssl_version && util::starts_with(v->ssl_version, "OpenSSL/");
+    }();
+    return yes;
+}
+
+// Add the FDP root to the CAs libcurl has loaded.  A failure is not fatal here:
+// verification then decides with the system's CAs alone.
+CURLcode ssl_ctx_cb(CURL *, void *ssl_ctx, void *) {
+    BIO *bio = BIO_new_mem_buf(kFdpRootPem, -1);
+    X509 *cert = bio ? PEM_read_bio_X509(bio, nullptr, nullptr, nullptr) : nullptr;
+    if (cert) {
+        X509_STORE_add_cert(SSL_CTX_get_cert_store(static_cast<SSL_CTX *>(ssl_ctx)), cert);
+        X509_free(cert);
+    }
+    BIO_free(bio);
+    ERR_clear_error();   // "already in hash table" where the system has it
+    return CURLE_OK;
+}
+#endif
 
 struct Ctx {
     const Request *req;
@@ -172,6 +231,7 @@ Request make_request(const Config &config, const std::string &method, const std:
     r.connect_timeout = config.connect_timeout;
     r.ca_path = config.ca_path;
     r.ca_file = config.ca_file;
+    r.fdp_root = fdp_root_applies(config, url);
     r.verbose = config.verbose;
     return r;
 }
@@ -282,6 +342,13 @@ Response perform_once(const Request &req) {
     if (req.connect_timeout > 0) curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, req.connect_timeout);
     if (!req.ca_path.empty()) curl_easy_setopt(c, CURLOPT_CAPATH, req.ca_path.c_str());
     if (!req.ca_file.empty()) curl_easy_setopt(c, CURLOPT_CAINFO, req.ca_file.c_str());
+#if !defined(_WIN32) && !defined(__APPLE__)
+    else if (req.ca_path.empty() && !system_ca_file().empty())
+        curl_easy_setopt(c, CURLOPT_CAINFO, system_ca_file().c_str());
+#endif
+#if defined(FDP_HAVE_SSL_CTX)
+    if (req.fdp_root && curl_uses_openssl()) curl_easy_setopt(c, CURLOPT_SSL_CTX_FUNCTION, ssl_ctx_cb);
+#endif
     if (req.verbose) {
         curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, debug_cb);
         curl_easy_setopt(c, CURLOPT_DEBUGDATA, &ctx);

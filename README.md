@@ -38,7 +38,7 @@ source venv/bin/activate
 build/fdp-diag
 build/fdp-ls -l /amsc/public/treasure/aoj/data
 build/fdp-token get --role duneread             # browser login the first time
-build/fdp-get /amsc/public/amsc.txt .
+build/fdp-get /amsc/amsc.txt .
 build/fdp-put -R mydir /amsc/dune/scratch/$USER/
 ```
 

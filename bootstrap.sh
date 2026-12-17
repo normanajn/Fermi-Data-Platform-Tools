@@ -82,6 +82,10 @@ if [[ ! -x venv/bin/python ]]; then
     "$PYTHON" -m venv venv
 fi
 venv/bin/python -m pip install -q --upgrade pip
+# The upstream distribution "htgettoken" installs the same files as ours.
+if venv/bin/python -m pip show -q htgettoken 2>/dev/null; then
+    venv/bin/python -m pip uninstall -q -y htgettoken Fermi-Data-Platform-htgettoken 2>/dev/null
+fi
 venv/bin/python -m pip install -q --upgrade -r requirements.txt
 if [[ -n $HTG_SRC ]]; then
     venv/bin/python -m pip install -q --upgrade "$HTG_SRC"

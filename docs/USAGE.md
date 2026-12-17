@@ -192,11 +192,11 @@ How to enable it in zsh and bash: [COMPLETION.md](COMPLETION.md) and
 
 ```sh
 fdp-get /amsc/public/treasure/aoj/data/RunG_batch0.h5 .
-fdp-get /amsc/public/amsc.txt /tmp/amsc.txt
+fdp-get /amsc/amsc.txt /tmp/amsc.txt
 fdp-get -R -j 8 /amsc/public/treasure/aoj/data ./aoj-data   # recursive, 8 parallel
 fdp-get -Rn /amsc/public/treasure/aoj ./aoj                  # dry run: show the plan
 fdp-get --skip-existing -R /amsc/dune/scratch/run42 ./       # only missing files
-fdp-get -f /amsc/public/amsc.txt ./                          # overwrite local copy
+fdp-get -f /amsc/amsc.txt ./                          # overwrite local copy
 fdp-get --resume /amsc/public/treasure/aoj/data/RunG_batch1.h5 ./RunG_batch1.h5
 ```
 
@@ -368,7 +368,7 @@ for e in fdp.ls("/amsc/public/treasure/aoj/data")[:5]:
 
 entries, errors = fdp.walk("/amsc/public/treasure", max_depth=2)   # pre-order; errors: {dir: msg}
 
-r = fdp.get("/amsc/public/amsc.txt", "/tmp/",
+r = fdp.get("/amsc/amsc.txt", "/tmp/",
             progress=lambda p: print(f"{p.bytes_done}/{p.bytes_total}") or True)
 print(r.done, r.failed, r.items[0].checksum)
 

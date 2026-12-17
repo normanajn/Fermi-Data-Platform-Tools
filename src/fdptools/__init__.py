@@ -4,7 +4,7 @@
     fdp = fdptools.FDP()                         # config: ./config/fdp.yaml, ~/.config/fdp/fdp.yaml, $FDP_*
     for e in fdp.ls("/amsc/public/treasure/aoj/data"):
         print(e.name, e.size)
-    fdp.get("/amsc/public/amsc.txt", "/tmp/")    # public: no token needed
+    fdp.get("/amsc/amsc.txt", "/tmp/")    # public: no token needed
     fdp.put(["results.h5"], "/amsc/dune/scratch/")   # dunewrite token via htgettoken
     meta = fdp.metacat.find_by_path("/amsc/public/treasure/aoj/data/RunG_batch0.h5")
 
@@ -138,6 +138,15 @@ class FDP:
         cfg = Config.load(config_path, env_file)
         for key, value in overrides.items():
             cfg.set(key.replace("__", "."), str(value))
+        if cfg.get("token.htgettoken") == "htgettoken":
+            # Installed as a dependency, but not on PATH when the virtual
+            # environment is not activated.  One on PATH still wins.
+            import shutil
+            import sysconfig
+            if not shutil.which("htgettoken"):
+                own = shutil.which("htgettoken", path=sysconfig.get_path("scripts"))
+                if own:
+                    cfg.set("token.htgettoken", own)
         self.client = Client(cfg)
         self._headless = headless
         self.client.tokens().set_login_mode(interactive, headless)
