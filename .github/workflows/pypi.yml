@@ -104,6 +104,9 @@ jobs:
           done
           python -m pip check
           cp packaging/pypi/test_wheel.py "$RUNNER_TEMP/" && cd "$RUNNER_TEMP" && python test_wheel.py
+      - name: Public listing from the real FDP (information only)
+        continue-on-error: true
+        run: fdp-ls -l /amsc/public
 
   pypi:
     needs: install-test

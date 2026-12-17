@@ -77,8 +77,23 @@ std::optional<bool> parse_bool(const std::string &s) {
 }
 
 std::string getenv_str(const char *name) {
+#if defined(_WIN32)
+    // The environment of the process, not the C runtime's copy: a statically
+    // linked runtime (Python wheel) does not see later changes by others, such
+    // as os.environ[...] = ... in Python.
+    std::wstring wname(name, name + std::char_traits<char>::length(name));
+    DWORD n = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
+    if (n == 0) return "";
+    std::wstring w(n, L'\0');
+    w.resize(GetEnvironmentVariableW(wname.c_str(), w.data(), n));
+    int len = WideCharToMultiByte(CP_ACP, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string s(static_cast<size_t>(len), '\0');
+    WideCharToMultiByte(CP_ACP, 0, w.data(), static_cast<int>(w.size()), s.data(), len, nullptr, nullptr);
+    return s;
+#else
     const char *v = std::getenv(name);
     return v ? std::string(v) : std::string();
+#endif
 }
 
 bool is_file(const std::string &path) {
