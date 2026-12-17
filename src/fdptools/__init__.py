@@ -138,6 +138,15 @@ class FDP:
         cfg = Config.load(config_path, env_file)
         for key, value in overrides.items():
             cfg.set(key.replace("__", "."), str(value))
+        if cfg.get("token.htgettoken") == "htgettoken":
+            # Installed as a dependency, but not on PATH when the virtual
+            # environment is not activated.  One on PATH still wins.
+            import shutil
+            import sysconfig
+            if not shutil.which("htgettoken"):
+                own = shutil.which("htgettoken", path=sysconfig.get_path("scripts"))
+                if own:
+                    cfg.set("token.htgettoken", own)
         self.client = Client(cfg)
         self._headless = headless
         self.client.tokens().set_login_mode(interactive, headless)

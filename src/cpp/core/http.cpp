@@ -26,6 +26,32 @@ void ensure_init() {
     std::call_once(g_curl_init, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// CA bundle of this system when libcurl's built-in one does not exist: the
+// libcurl in a wheel was built on another distribution.  "" = leave it alone.
+const std::string &system_ca_file() {
+    static const std::string file = [] {
+        const auto *v = curl_version_info(CURLVERSION_NOW);
+#  if LIBCURL_VERSION_NUM >= 0x074600
+        if (v && v->cainfo && util::is_file(v->cainfo)) return std::string();
+        if (v && v->capath && util::is_dir(v->capath)) return std::string();
+#  else
+        if (v) return std::string();
+#  endif
+        for (const char *name : {"SSL_CERT_FILE", "CURL_CA_BUNDLE"}) {
+            std::string f = util::getenv_str(name);
+            if (util::is_file(f)) return f;
+        }
+        for (const char *f : {"/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt",
+                              "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem",
+                              "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"})
+            if (util::is_file(f)) return std::string(f);
+        return std::string();
+    }();
+    return file;
+}
+#endif
+
 struct Ctx {
     const Request *req;
     Response *resp;
@@ -282,6 +308,10 @@ Response perform_once(const Request &req) {
     if (req.connect_timeout > 0) curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, req.connect_timeout);
     if (!req.ca_path.empty()) curl_easy_setopt(c, CURLOPT_CAPATH, req.ca_path.c_str());
     if (!req.ca_file.empty()) curl_easy_setopt(c, CURLOPT_CAINFO, req.ca_file.c_str());
+#if !defined(_WIN32) && !defined(__APPLE__)
+    else if (req.ca_path.empty() && !system_ca_file().empty())
+        curl_easy_setopt(c, CURLOPT_CAINFO, system_ca_file().c_str());
+#endif
     if (req.verbose) {
         curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, debug_cb);
         curl_easy_setopt(c, CURLOPT_DEBUGDATA, &ctx);

@@ -6,10 +6,14 @@
 #include "local_dest.hpp"
 #include "util.hpp"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <exception>
 #include <filesystem>
 #include <set>
+#include <system_error>
+#include <thread>
 
 #if defined(_OPENMP)
 #  include <omp.h>
@@ -18,6 +22,35 @@
 namespace fs = std::filesystem;
 
 namespace fdp {
+
+namespace {
+
+// fn(0) ... fn(n-1) on up to `threads` threads, next free index first.  fn must
+// not throw.  Without OpenMP (the Python wheels: a second OpenMP runtime in a
+// process that also loads e.g. PyTorch can abort it) plain threads do the same.
+template <typename Fn>
+void parallel_for(int n, int threads, Fn &&fn) {
+    threads = std::max(1, std::min(threads, n));
+#if defined(_OPENMP)
+#  pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
+    for (int k = 0; k < n; ++k) fn(k);
+#else
+    std::atomic<int> next{0};
+    auto work = [&] {
+        for (int k; (k = next.fetch_add(1)) < n;) fn(k);
+    };
+    std::vector<std::thread> pool;
+    try {
+        for (int t = 1; t < threads; ++t) pool.emplace_back(work);
+    } catch (const std::system_error &) {
+        // no more threads available: go on with those that started
+    }
+    work();
+    for (auto &t : pool) t.join();
+#endif
+}
+
+}  // namespace
 
 std::unique_ptr<StorageBackend> make_backend(Protocol protocol, const Config &config, TokenManager &tokens) {
     switch (protocol) {
@@ -134,13 +167,7 @@ std::vector<Entry> Client::walk(const std::string &remote, int max_depth, std::m
                 bad[static_cast<size_t>(k)] = std::current_exception();
             }
         };
-#if defined(_OPENMP)
-        int threads = std::max(1, std::min(s.config.parallel, n));
-#  pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
-        for (int k = 0; k < n; ++k) one(k);
-#else
-        for (int k = 0; k < n; ++k) one(k);
-#endif
+        parallel_for(n, s.config.parallel, one);
         for (size_t k = 0; k < next.size(); ++k) {
             if (bad[k]) {
                 if (!errors) std::rethrow_exception(bad[k]);
@@ -270,13 +297,10 @@ void run_jobs(std::vector<TransferItem> &items, const std::vector<int> &todo, in
     int n = static_cast<int>(todo.size());
     if (n == 0) return;
     int threads = std::max(1, std::min(parallel, n));
-#if defined(_OPENMP)
-#  pragma omp parallel for schedule(dynamic, 1) num_threads(threads)
-    for (int k = 0; k < n; ++k) fn(items[static_cast<size_t>(todo[static_cast<size_t>(k)])], todo[static_cast<size_t>(k)]);
-#else
-    (void)threads;
-    for (int k = 0; k < n; ++k) fn(items[static_cast<size_t>(todo[static_cast<size_t>(k)])], todo[static_cast<size_t>(k)]);
-#endif
+    parallel_for(n, threads, [&](int k) {
+        int i = todo[static_cast<size_t>(k)];
+        fn(items[static_cast<size_t>(i)], i);
+    });
 }
 
 bool cancelled(const TransferOptions &opts) { return opts.cancel && opts.cancel->load(); }

@@ -95,7 +95,7 @@ cmake --install build --prefix $HOME/.local
 | `FDP_BUILD_PYTHON` | OFF (ON in bootstrap and the wheel) | the `fdptools._native` pybind11 module, assembled in `build/python/fdptools` |
 | `FDP_BUILD_TESTS` | ON | CppUnit, C ABI and pytest tests (ctest) |
 | `FDP_WITH_XROOTD` | ON (OFF on Windows) | XrdCl backend for root:// (skipped with a warning if not found) |
-| `FDP_WITH_OPENMP` | ON | parallel file transfers (serial without OpenMP) |
+| `FDP_WITH_OPENMP` | ON | parallel file transfers with OpenMP (std::thread without it) |
 | `CMAKE_OSX_DEPLOYMENT_TARGET` | 14.0 | minimum macOS |
 
 Installation puts the CLIs in `bin/`, libfdp and its CMake package in `lib/`
@@ -124,6 +124,9 @@ location, frameworks such as oh-my-zsh, bash with and without
 bash-completion, and troubleshooting: [COMPLETION.md](COMPLETION.md).
 
 ## 6. Python package
+
+From PyPI, with the `fdp-*` commands: `pip install Fermi-Data-Platform-Tools`
+(prerequisites on Linux: `packaging/pypi/README.md`; releases: [PYPI.md](PYPI.md)).
 
 Wheel build (scikit-build-core compiles libfdp and the extension and ships
 libfdp next to it):
@@ -161,7 +164,7 @@ standalone: `python3 tests/python/mock_dcache.py --port 8080 --root /tmp/mockroo
    venv (`source venv/bin/activate`) or set the path explicitly:
 
    ```sh
-   venv/bin/pip install htgettoken                  # or: venv/bin/pip install ../htgettoken
+   venv/bin/pip install Fermi-Data-Platform-htgettoken   # or: venv/bin/pip install ../htgettoken
    mkdir -p ~/.config/fdp
    printf 'token:\n  htgettoken: %s\n' "$PWD/venv/bin/htgettoken" > ~/.config/fdp/fdp.yaml
    ```

@@ -14,6 +14,13 @@
 
 A correctness review (14 findings, docs/DECISIONS.md D20-D22) was fixed with regression tests above.
 
+### 0.20.1: wheels (2026-12-17)
+
+| Check | Result |
+|---|---|
+| macOS 26 arm64, wheel for 14.0 built from the sdist, installed in a clean venv: `test_wheel.py` (dependencies, 15 commands without activated venv, htgettoken found, HTTPS) and pytest against the installed programs: 107 passed, 12 skipped; also after delocate | pass |
+| Linux x86_64/aarch64, Windows x64, Python 3.9-3.15 | CI, `.github/workflows/pypi.yml` |
+
 ### 0.20.0: security review issues (2026-12-16, macOS 26 arm64)
 
 `tests/python/test_security.py` (32 tests) and `SecurityTest` (CppUnit).  On the

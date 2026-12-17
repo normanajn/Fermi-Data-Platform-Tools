@@ -37,6 +37,9 @@ if ($InstallDeps) {
 # Python virtual environment
 if (-not (Test-Path "venv\Scripts\python.exe")) { py -3 -m venv venv; Assert-Native "python -m venv" }
 & venv\Scripts\python.exe -m pip install -q --upgrade pip; Assert-Native "pip install pip"
+# The upstream distribution "htgettoken" installs the same files as ours.
+$installed = & venv\Scripts\python.exe -m pip list --format=freeze
+if ($installed -match "^htgettoken==") { & venv\Scripts\python.exe -m pip uninstall -q -y htgettoken Fermi-Data-Platform-htgettoken; Assert-Native "pip uninstall htgettoken" }
 & venv\Scripts\python.exe -m pip install -q --upgrade -r requirements.txt; Assert-Native "pip install -r requirements.txt"
 if ($HtgettokenSrc) { & venv\Scripts\python.exe -m pip install -q --upgrade $HtgettokenSrc; Assert-Native "pip install htgettoken" }
 if ($NoBuild) { exit 0 }
