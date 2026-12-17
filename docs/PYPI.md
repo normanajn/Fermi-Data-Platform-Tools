@@ -45,7 +45,7 @@ fdp-diag
 | CA certificates | of the system, searched at run time | system |
 | XRootD | no | no |
 
-Windows is not supported (D65).
+Windows is supported through WSL2, with the Linux wheels; not natively (D65).
 
 The programs are in `fdptools/bin`; pip's `fdp-*` scripts start them
 (`fdptools/_cli.py`). No Intel Mac wheels: current `cryptography`, which htgettoken

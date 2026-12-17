@@ -60,8 +60,11 @@ PYTHON=/usr/bin/python3.9 ./bootstrap.sh --fresh
 
 ## 4. Windows 11
 
-**Not a supported platform** (D65): the build works and its tests pass, but access to
-the production FDP from Windows is unconfirmed. Use WSL2, or at your own risk:
+Windows is supported **through WSL2** (D65): `wsl --install -d Ubuntu`, then follow
+section 3, or `pip install Fermi-Data-Platform-Tools`, inside WSL.
+
+The native build below works and its tests pass, but access to the production FDP
+from native Windows is unconfirmed and not supported.
 
 Dependencies come from vcpkg; XRootD is disabled. Run from a "Developer
 PowerShell for VS 2022":

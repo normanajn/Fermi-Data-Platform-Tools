@@ -42,7 +42,7 @@ if(WIN32)
 endif()
 
 if(SKBUILD AND WIN32)
-    message(FATAL_ERROR "The Python package Fermi-Data-Platform-Tools does not support Windows; use WSL2.")
+    message(FATAL_ERROR "On Windows, Fermi-Data-Platform-Tools is supported through WSL2: run pip inside WSL.")
 endif()
 
 # ---------------------------------------------------------------- dependencies

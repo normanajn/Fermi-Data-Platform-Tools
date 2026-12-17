@@ -21,8 +21,8 @@ or, for the commands only, `pipx install --include-deps Fermi-Data-Platform-Tool
 (`--include-deps` also puts `htgettoken` on your PATH).
 
 Wheels: Linux x86_64 and aarch64 (glibc 2.28 or later: EL 8+, Ubuntu 20.04+),
-macOS 14+ on Apple silicon; Python 3.9 and later. Windows is not supported; use
-WSL2 there.
+macOS 14+ on Apple silicon; Python 3.9 and later.
+Windows 10/11: through WSL2, see below.
 
 **Linux:** the dependency `gssapi` (Kerberos, used by `htgettoken`) has no Linux
 wheels and is compiled during installation. Install its prerequisites first:
@@ -31,6 +31,10 @@ wheels and is compiled during installation. Install its prerequisites first:
 sudo dnf install gcc krb5-devel python3-devel        # RHEL, AlmaLinux, Fedora
 sudo apt install gcc libkrb5-dev python3-dev         # Debian, Ubuntu
 ```
+
+**Windows:** supported through WSL2, with the Linux package. In PowerShell run
+`wsl --install -d Ubuntu`, then follow the Debian/Ubuntu steps above in the Ubuntu
+terminal. Windows drives are under `/mnt/c`. Native Windows Python is not supported.
 
 **`htgettoken`:** this package depends on
 [Fermi-Data-Platform-htgettoken](https://pypi.org/project/Fermi-Data-Platform-htgettoken/).

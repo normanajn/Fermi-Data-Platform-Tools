@@ -67,8 +67,8 @@ build\RelWithDebInfo\fdp-ls.exe -l /amsc/public
 cmake --install build --config RelWithDebInfo --prefix $env:USERPROFILE\.local</code></pre>
 <p>Add <code>%USERPROFILE%\.local\bin</code> to the user <code>PATH</code>; <code>fdp.dll</code> is installed next
 to the executables, and the vcpkg DLLs must be on <code>PATH</code> or copied there.</p>
-<div class="note"><p><b>Windows is not a supported platform.</b>  The build and its tests pass, but access to the
-production FDP from Windows is unconfirmed.  Use WSL2, or the steps above at your own risk.</p></div>
+<div class="note"><p><b>Windows is supported through WSL2:</b> run <code>wsl --install -d Ubuntu</code> and follow the Linux steps
+there.  The native build above passes its tests, but access to the production FDP from it is unconfirmed.</p></div>
 
 <h2 id="user">Per-user installation</h2>
 <p>No root needed; the executables find <code>libfdp</code> through a relative RPATH
