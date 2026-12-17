@@ -41,6 +41,10 @@ if(WIN32)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
+if(SKBUILD AND WIN32)
+    message(FATAL_ERROR "The Python package Fermi-Data-Platform-Tools does not support Windows; use WSL2.")
+endif()
+
 # ---------------------------------------------------------------- dependencies
 find_package(CURL 7.62 REQUIRED)
 find_package(OpenSSL 1.1.1 REQUIRED COMPONENTS Crypto)

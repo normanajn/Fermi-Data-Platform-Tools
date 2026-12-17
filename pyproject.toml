@@ -24,7 +24,6 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Operating System :: MacOS :: MacOS X",
     "Operating System :: POSIX :: Linux",
-    "Operating System :: Microsoft :: Windows",
     "Topic :: Scientific/Engineering :: Physics",
     "Topic :: System :: Archiving",
 ]
@@ -84,7 +83,7 @@ testpaths = ["tests/python"]
 # Wheels (docs/PYPI.md).  The C++ dependencies are static libraries from vcpkg.
 [tool.cibuildwheel]
 build = "cp3*"
-skip = ["*-musllinux_*", "*-win32", "*-manylinux_i686", "cp3??t-*"]
+skip = ["*-musllinux_*", "*-win*", "*-manylinux_i686", "cp3??t-*"]
 build-frontend = "build"
 before-all = "bash {project}/packaging/pypi/build-deps.sh"
 test-requires = ["pytest", "h2"]
@@ -96,8 +95,3 @@ environment = { CMAKE_TOOLCHAIN_FILE = "/opt/vcpkg/scripts/buildsystems/vcpkg.cm
 [tool.cibuildwheel.macos]
 archs = ["arm64"]
 environment = { MACOSX_DEPLOYMENT_TARGET = "14.0", CMAKE_TOOLCHAIN_FILE = "$HOME/fdp-vcpkg/scripts/buildsystems/vcpkg.cmake", SKBUILD_CMAKE_DEFINE = "FDP_WITH_XROOTD=OFF;FDP_WITH_OPENMP=OFF;VCPKG_TARGET_TRIPLET=arm64-osx-wheel" }
-
-[tool.cibuildwheel.windows]
-archs = ["AMD64"]
-environment = { CMAKE_TOOLCHAIN_FILE = "C:/fdp-vcpkg/scripts/buildsystems/vcpkg.cmake", SKBUILD_CMAKE_DEFINE = "FDP_WITH_XROOTD=OFF;FDP_WITH_OPENMP=OFF;FDP_SHARED=OFF;VCPKG_TARGET_TRIPLET=x64-windows-static;CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded" }
-repair-wheel-command = ""

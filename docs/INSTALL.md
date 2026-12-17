@@ -60,6 +60,9 @@ PYTHON=/usr/bin/python3.9 ./bootstrap.sh --fresh
 
 ## 4. Windows 11
 
+**Not a supported platform** (D65): the build works and its tests pass, but access to
+the production FDP from Windows is unconfirmed. Use WSL2, or at your own risk:
+
 Dependencies come from vcpkg; XRootD is disabled. Run from a "Developer
 PowerShell for VS 2022":
 

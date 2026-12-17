@@ -21,14 +21,9 @@ case "$(uname -s)" in
     pkgs+=("curl[core,openssl,http2]") ;;
   Darwin)   # libcurl comes from macOS
     root="$HOME/fdp-vcpkg"; triplet=arm64-osx-wheel ;;
-  *)        # Windows (Git bash)
-    root=/c/fdp-vcpkg; triplet=x64-windows-static
-    pkgs+=(curl) ;;
+  *) echo "unsupported system" >&2; exit 1 ;;
 esac
 [ -d "$root/.git" ] || git clone -q --depth 1 --branch "$VCPKG_TAG" https://github.com/microsoft/vcpkg "$root"
-case "$(uname -s)" in
-  Linux|Darwin) "$root/bootstrap-vcpkg.sh" -disableMetrics ;;
-  *) (cd "$root" && cmd //c bootstrap-vcpkg.bat -disableMetrics) ;;
-esac
+"$root/bootstrap-vcpkg.sh" -disableMetrics
 "$root/vcpkg" install --triplet "$triplet" --host-triplet "$triplet" --overlay-triplets="$here/triplets" \
     --clean-after-build "${pkgs[@]}"

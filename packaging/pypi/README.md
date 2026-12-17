@@ -21,7 +21,8 @@ or, for the commands only, `pipx install --include-deps Fermi-Data-Platform-Tool
 (`--include-deps` also puts `htgettoken` on your PATH).
 
 Wheels: Linux x86_64 and aarch64 (glibc 2.28 or later: EL 8+, Ubuntu 20.04+),
-macOS 14+ on Apple silicon, Windows 10/11 x64; Python 3.9 and later.
+macOS 14+ on Apple silicon; Python 3.9 and later. Windows is not supported; use
+WSL2 there.
 
 **Linux:** the dependency `gssapi` (Kerberos, used by `htgettoken`) has no Linux
 wheels and is compiled during installation. Install its prerequisites first:
